@@ -12,7 +12,7 @@ RUN npm run build \
     && test -f /app/mcp_for_mcp/ui_dist/index.html
 
 # ---- Stage 2: Build Python wheel with bundled ui_dist ----
-FROM python:3.12-slim AS builder
+FROM python:3.15-slim AS builder
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /uvx /usr/local/bin/
 
@@ -24,7 +24,7 @@ COPY --from=frontend /app/mcp_for_mcp/ui_dist ./mcp_for_mcp/ui_dist
 RUN uv build --wheel --out-dir /wheels
 
 # ---- Stage 3: Minimal non-root multi-runtime image (Python 3.12 + uv + Node 22) ----
-FROM python:3.12-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
