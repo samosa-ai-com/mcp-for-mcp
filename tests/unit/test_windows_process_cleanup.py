@@ -79,7 +79,7 @@ def test_terminate_windows_process_tree_uses_existing_job_handle() -> None:
     )
     assert ok is True
     k32.CloseHandle.assert_called_once_with(555)
-    assert runner_calls == []
+    assert runner_calls == [["taskkill", "/T", "/F", "/PID", "12345"]]
 
 
 def test_terminate_windows_process_tree_falls_back_to_taskkill() -> None:

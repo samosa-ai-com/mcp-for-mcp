@@ -90,7 +90,7 @@ jobs:
 
   npm-licences:
     name: Web UI dependency licence allowlist (package-lock.json)
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, docker-node]
 
     steps:
       - name: Checkout repository

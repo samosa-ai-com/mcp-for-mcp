@@ -47,7 +47,7 @@ jobs:
 
   frontend-checks:
     name: Frontend Typecheck, Lint, Test, Build, E2E & Conformance (Node 22)
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, docker-node]
     timeout-minutes: 20
     defaults:
       run:

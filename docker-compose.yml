@@ -8,8 +8,9 @@ services:
     # Loopback-only host exposure by default: the container binds 0.0.0.0:8765 internally
     # so Docker bridge port-forwarding works, while host access stays restricted to 127.0.0.1.
     # To expose on your LAN, change to "8765:8765" (and use TLS via Tailscale/Caddy/reverse proxy).
+    # Override the host port with MFM_HOST_PORT when 8765 is already in use.
     ports:
-      - "127.0.0.1:8765:8765"
+      - "127.0.0.1:${MFM_HOST_PORT:-8765}:8765"
     environment:
       MFM_DATA_DIR: /data
       MFM_IN_CONTAINER: "1"

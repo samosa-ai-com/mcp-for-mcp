@@ -24,6 +24,7 @@ from tests.integration.test_cli_connect import (
 def test_is_pid_alive_win32_treats_winerror_87_and_esrch_as_not_alive(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(conftest_helpers, "_NATIVE_WINDOWS", False)
     monkeypatch.setattr(conftest_helpers.sys, "platform", "win32")
 
     def _raise_err_87(_pid: int, _sig: int) -> None:
@@ -51,6 +52,7 @@ def test_is_pid_alive_win32_treats_winerror_87_and_esrch_as_not_alive(
 def test_is_pid_alive_handles_permission_alive_nonpositive_and_other_oserror(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(conftest_helpers, "_NATIVE_WINDOWS", False)
     monkeypatch.setattr(conftest_helpers.sys, "platform", "win32")
 
     called = False

@@ -272,8 +272,12 @@ async def test_shared_pool_reuses_process_across_calls() -> None:
         assert pool.stats().total_processes == 1
         shared_slots = pool._shared_slots["stateful-shared"]
         assert len(shared_slots) == 1
-        assert shared_slots[0].pid == pids[0]
-        if sys.platform != "win32":
+        if sys.platform == "win32":
+            # uv venv python.exe is a trampoline that spawns the real Python child.
+            assert shared_slots[0].pid is not None and shared_slots[0].pid > 0
+            assert shared_slots[0].win_job_handle is not None
+        else:
+            assert shared_slots[0].pid == pids[0]
             assert shared_slots[0].win_job_handle is None
     finally:
         await pool.close_all()
@@ -310,9 +314,15 @@ async def test_per_session_isolates_two_sessions_and_teardown_kills_both() -> No
         assert is_pid_alive(pid_b)
         entry_a = pool._sessions[("stateful-sess", "session-alpha")]
         entry_b = pool._sessions[("stateful-sess", "session-beta")]
-        assert entry_a.pid == pid_a
-        assert entry_b.pid == pid_b
-        if sys.platform != "win32":
+        if sys.platform == "win32":
+            # uv venv python.exe is a trampoline that spawns the real Python child.
+            assert entry_a.pid is not None and entry_a.pid > 0
+            assert entry_b.pid is not None and entry_b.pid > 0
+            assert entry_a.win_job_handle is not None
+            assert entry_b.win_job_handle is not None
+        else:
+            assert entry_a.pid == pid_a
+            assert entry_b.pid == pid_b
             assert entry_a.win_job_handle is None
             assert entry_b.win_job_handle is None
 

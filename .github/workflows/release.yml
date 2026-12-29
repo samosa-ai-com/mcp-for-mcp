@@ -72,7 +72,7 @@ jobs:
   build:
     name: Build SPA, Wheel, Sdist & SHA256SUMS
     needs: validate
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, docker-node]
 
     steps:
       - name: Checkout repository
@@ -114,7 +114,7 @@ jobs:
   docker:
     name: Build Multi-Arch Docker Image
     needs: build
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, docker-node]
     permissions:
       contents: read
       packages: write

@@ -20,7 +20,7 @@ jobs:
       matrix:
         include:
           - os: linux
-            runs_on: [self-hosted, Linux, X64]
+            runs_on: [self-hosted, Linux, X64, docker-node]
           - os: macOS
             runs_on: [self-hosted, macOS, ARM64]
           - os: windows
@@ -76,7 +76,7 @@ jobs:
 
   docker-smoke:
     name: Docker Build, Compose & Live MCP Smoke (Linux)
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, docker-node]
     timeout-minutes: 20
 
     steps:
@@ -103,10 +103,14 @@ jobs:
           MFM_ADMIN_PASSWORD: ci-docker-compose-dummy-pw
           MFM_DISABLE_UPDATE_CHECK: "1"
         run: |
+          set -euo pipefail
+          MFM_HOST_PORT="$(uv run python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+          export MFM_HOST_PORT
+          echo "Docker compose smoke host port: $MFM_HOST_PORT"
           trap 'docker compose down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
           docker compose up -d
           for i in $(seq 1 45); do
-            if curl -fsS http://127.0.0.1:8765/healthz >/dev/null 2>&1; then
+            if curl -fsS "http://127.0.0.1:${MFM_HOST_PORT}/healthz" >/dev/null 2>&1; then
               echo "Compose /healthz OK on attempt $i"
               break
             fi

@@ -36,6 +36,41 @@ def free_port() -> int:
         return int(sock.getsockname()[1])
 
 
+# Captured at import time so unit tests can exercise the simulated win32
+# ``os.kill`` error path even when running on a real Windows host.
+_NATIVE_WINDOWS = os.name == "nt"
+
+
+def _is_pid_alive_windows(pid: int) -> bool:
+    """Query process liveness on real Windows without terminating the process."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        ERROR_ACCESS_DENIED = 5
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            return ctypes.get_last_error() == ERROR_ACCESS_DENIED
+        try:
+            code = wintypes.DWORD()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        return False
+
+
 def is_pid_alive(pid: int) -> bool:
     """Return True if ``pid`` still exists in the OS process table.
 
@@ -43,45 +78,15 @@ def is_pid_alive(pid: int) -> bool:
     when the PID has exited and ``PermissionError`` (``EPERM``) when it exists
     under another user.
 
-    On Windows (``sys.platform == "win32"``), ``os.kill(pid, 0)`` calls
-    ``OpenProcess`` and raises ``OSError`` with ``winerror == 87``
-    (``ERROR_INVALID_PARAMETER``) for exited/non-existent PIDs rather than
-    ``ProcessLookupError``. Those ``WinError 87`` / ``ESRCH``-equivalent errors
-    are treated as not alive; ``PermissionError`` (including
-    ``ERROR_ACCESS_DENIED``) means the process still exists; any other
-    ``OSError`` is re-raised so unexpected OS failures are not masked.
+    On real Windows, ``os.kill(pid, 0)`` would call ``TerminateProcess``, so
+    liveness is queried via ``kernel32.OpenProcess``/``GetExitCodeProcess``.
+    The ``os.kill`` branch retains WinError 87/ESRCH handling for simulated
+    win32/tests and non-NT platforms.
     """
     if pid <= 0:
         return False
-    if os.name == "nt":
-        # os.kill(pid, 0) on real Windows terminates the process (TerminateProcess),
-        # so query the process status through kernel32 instead.
-        try:
-            import ctypes
-            from ctypes import wintypes
-
-            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-            STILL_ACTIVE = 259
-            ERROR_ACCESS_DENIED = 5
-            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-            kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-            kernel32.OpenProcess.restype = wintypes.HANDLE
-            kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
-            kernel32.GetExitCodeProcess.restype = wintypes.BOOL
-            kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-            kernel32.CloseHandle.restype = wintypes.BOOL
-            handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-            if not handle:
-                return ctypes.get_last_error() == ERROR_ACCESS_DENIED
-            try:
-                code = wintypes.DWORD()
-                if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                    return False
-                return code.value == STILL_ACTIVE
-            finally:
-                kernel32.CloseHandle(handle)
-        except Exception:
-            return False
+    if _NATIVE_WINDOWS:
+        return _is_pid_alive_windows(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:

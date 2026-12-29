@@ -49,9 +49,10 @@ def _make_fake_uv(bin_dir: Path, log_file: Path, *, exit_code: int = 0) -> Path:
             f"raise SystemExit({exit_code})\n",
             encoding="utf-8",
         )
+        python_exe = getattr(sys, "_base_executable", None) or sys.executable
         uv_cmd = bin_dir / "uv.cmd"
         uv_cmd.write_text(
-            f'@echo off\r\n"{sys.executable}" "{py_script}" %*\r\n',
+            f'@echo off\r\n"{python_exe}" "{py_script}" %*\r\n',
             encoding="utf-8",
         )
         return uv_cmd
@@ -75,7 +76,9 @@ def _path_with_bin(bin_dir: Path) -> str:
 def _shim_command_runner(
     cmd: Sequence[str], env: Mapping[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
-    merged_env = dict(os.environ) if env is None else dict(env)
+    merged_env = dict(os.environ)
+    if env is not None:
+        merged_env.update(env)
     argv = list(cmd)
     resolved = shutil.which(argv[0], path=merged_env.get("PATH"))
     if resolved is not None:

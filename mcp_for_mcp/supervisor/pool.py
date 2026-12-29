@@ -206,7 +206,11 @@ def terminate_windows_process_tree(
     runner: Callable[[Sequence[str]], Any] | None = None,
     platform: str | None = None,
 ) -> bool:
-    """Terminate a Windows child process tree via Job Object or ``taskkill /T /F /PID``.
+    """Terminate a Windows child process tree via ``taskkill /T /F /PID`` and Job Object.
+
+    ``taskkill /T`` runs while the root PID is still alive so descendants spawned
+    before Job Object assignment (e.g. by uv/console-script trampolines) are
+    included. Closing the Job Object then reaps any remaining captured members.
 
     No-op on non-Windows platforms (returns ``False``) so POSIX process-group
     handling remains unchanged.
@@ -215,7 +219,17 @@ def terminate_windows_process_tree(
     if plat != "win32":
         return False
 
-    if job_handle and close_job_handle(job_handle, kernel32=kernel32, platform=plat):
+    exec_runner = _default_taskkill_runner if runner is None else runner
+    tree_terminated = False
+    if pid is not None and pid > 0:
+        proc = exec_runner(["taskkill", "/T", "/F", "/PID", str(pid)])
+        tree_terminated = getattr(proc, "returncode", 1) == 0
+
+    job_closed = False
+    if job_handle:
+        job_closed = close_job_handle(job_handle, kernel32=kernel32, platform=plat)
+
+    if tree_terminated or job_closed:
         return True
 
     if pid is None or pid <= 0:
@@ -227,10 +241,7 @@ def terminate_windows_process_tree(
         closed = close_job_handle(ephemeral_job, kernel32=kernel32, platform=plat)
         if assigned and closed:
             return True
-
-    exec_runner = _default_taskkill_runner if runner is None else runner
-    proc = exec_runner(["taskkill", "/T", "/F", "/PID", str(pid)])
-    return getattr(proc, "returncode", 1) == 0
+    return False
 
 
 _SPAWN_PID_CALLBACK: ContextVar[Callable[[int], None] | None] = ContextVar(
