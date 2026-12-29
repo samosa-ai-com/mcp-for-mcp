@@ -13,12 +13,18 @@ permissions:
 jobs:
   cross-os-matrix:
     name: ${{ matrix.os }} (Python 3.12)
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runs_on }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - os: linux
+            runs_on: [self-hosted, Linux, X64]
+          - os: macOS
+            runs_on: [self-hosted, macOS, ARM64]
+          - os: windows
+            runs_on: [self-hosted, Windows, X64]
 
     steps:
       - name: Checkout repository
@@ -65,12 +71,12 @@ jobs:
 
       - name: Run Windows installer smoke (parse + dry-run)
         if: runner.os == 'Windows'
-        shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tests/smoke/test_installer_smoke.ps1
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/smoke/test_installer_smoke.ps1
 
   docker-smoke:
-    name: Docker Build, Compose & Live MCP Smoke (Ubuntu)
-    runs-on: ubuntu-latest
+    name: Docker Build, Compose & Live MCP Smoke (Linux)
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 20
 
     steps:
