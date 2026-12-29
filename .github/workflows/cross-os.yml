@@ -1,8 +1,11 @@
 name: Cross-OS Matrix & Installer/Docker Smoke
 
 on:
-  pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: cross-os-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

@@ -138,6 +138,11 @@ def _terminate_process(proc: subprocess.Popen[str]) -> tuple[int, str, str]:
     return proc.returncode, stdout, stderr
 
 
+def _assert_clean_termination(rc: int, stderr: str) -> None:
+    allowed = (0, 1) if sys.platform == "win32" else (0, -signal.SIGTERM)
+    assert rc in allowed, stderr
+
+
 def _write_self_signed_cert(target_dir: Path) -> tuple[Path, Path]:
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     subject = issuer = x509.Name(
@@ -419,7 +424,7 @@ async def test_serve_restart_resolves_vault_secrets_and_isolates_missing_secret(
             finally:
                 rc, stdout, stderr = _terminate_process(proc)
 
-            assert rc in (0, -signal.SIGTERM), stderr
+            _assert_clean_termination(rc, stderr)
             assert stdio_secret not in stdout
             assert stdio_secret not in stderr
             assert http_bearer not in stdout
@@ -484,7 +489,7 @@ async def test_serve_applies_persisted_bind_port_and_tls_with_precedence(
             assert net["restart_required"] is False
     finally:
         rc, _stdout, stderr = _terminate_process(proc)
-    assert rc in (0, -signal.SIGTERM), stderr
+    _assert_clean_termination(rc, stderr)
 
     # 2. MFM_PORT env var overrides persisted bind_port.
     env_port = _free_port()
@@ -500,7 +505,7 @@ async def test_serve_applies_persisted_bind_port_and_tls_with_precedence(
         _wait_for_healthz(f"https://127.0.0.1:{env_port}", proc_env, verify_tls=False)
     finally:
         rc, _stdout, stderr = _terminate_process(proc_env)
-    assert rc in (0, -signal.SIGTERM), stderr
+    _assert_clean_termination(rc, stderr)
 
     # 3. CLI --port overrides both MFM_PORT and persisted bind_port.
     cli_port = _free_port()
@@ -515,7 +520,7 @@ async def test_serve_applies_persisted_bind_port_and_tls_with_precedence(
         _wait_for_healthz(f"https://127.0.0.1:{cli_port}", proc_cli, verify_tls=False)
     finally:
         rc, _stdout, stderr = _terminate_process(proc_cli)
-    assert rc in (0, -signal.SIGTERM), stderr
+    _assert_clean_termination(rc, stderr)
 
     # 4. Missing TLS cert file fails clearly with non-zero exit.
     cert_path.unlink()

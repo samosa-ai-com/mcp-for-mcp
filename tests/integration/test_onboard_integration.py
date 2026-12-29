@@ -405,6 +405,8 @@ async def test_onboard_connect_only_mode_idempotent_and_cli_aliases(tmp_path: Pa
     (home / ".cursor").mkdir(parents=True)
     env = os.environ.copy()
     env["HOME"] = str(home)
+    env["USERPROFILE"] = str(home)
+    env["APPDATA"] = str(tmp_path / "cli_appdata")
     env["XDG_CONFIG_HOME"] = str(tmp_path / "cli_xdg")
     env["MFM_TOKEN"] = raw_token
     env["PATH"] = ""
@@ -505,6 +507,8 @@ async def test_onboard_grant_all_exposes_live_upstream_tools(tmp_path: Path) -> 
         (cli_home / ".cursor").mkdir(parents=True)
         cli_env = os.environ.copy()
         cli_env["HOME"] = str(cli_home)
+        cli_env["USERPROFILE"] = str(cli_home)
+        cli_env["APPDATA"] = str(tmp_path / "live_appdata")
         cli_env["XDG_CONFIG_HOME"] = str(tmp_path / "live_xdg")
         cli_env["PATH"] = ""
         cli_env.pop("MFM_TOKEN", None)

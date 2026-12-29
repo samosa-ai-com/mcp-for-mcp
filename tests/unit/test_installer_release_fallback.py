@@ -6,8 +6,11 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 INSTALL_SH = REPO_ROOT / "install" / "install.sh"
@@ -60,6 +63,10 @@ def test_install_ps1_release_fallback_order_and_safety() -> None:
     assert pos_param < pos_dist < pos_release < pos_pypi
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="POSIX sh installer dry-run is exercised on POSIX runners",
+)
 def test_install_sh_dry_run_offline_shows_release_and_pypi_fallback(tmp_path: Path) -> None:
     version = _pyproject_version()
     standalone = tmp_path / "install.sh"

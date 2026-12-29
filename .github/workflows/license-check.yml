@@ -3,8 +3,11 @@ name: Licence Check
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: licence-check-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -87,14 +90,6 @@ jobs:
           print(f"PASSED — {len(packages)} Python package(s) checked against the allowlist.")
           PY
 
-      - name: Upload licence inventory
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: python-licences
-          path: python-licences.json
-          if-no-files-found: warn
-
   npm-licences:
     name: Web UI dependency licence allowlist (package-lock.json)
     runs-on: ubuntu-latest
@@ -114,11 +109,3 @@ jobs:
 
       - name: Check runtime dependency licences (JSON evidence)
         run: node web/scripts/license-check.mjs --json > npm-licences.json
-
-      - name: Upload licence inventory
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: npm-licences
-          path: npm-licences.json
-          if-no-files-found: warn

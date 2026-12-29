@@ -54,9 +54,13 @@ def _make_roots(
     if path_bins:
         bin_dir.mkdir(parents=True, exist_ok=True)
         for name in path_bins:
-            exe = bin_dir / (f"{name}.cmd" if platform.startswith("win") else name)
-            exe.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-            exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
+            on_windows = os.name == "nt"
+            exe = bin_dir / (f"{name}.cmd" if on_windows else name)
+            if on_windows:
+                exe.write_text("@echo off\r\nexit /b 0\r\n", encoding="utf-8")
+            else:
+                exe.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
     return ClientRoots(
         home_dir=home,
         cwd=cwd,
