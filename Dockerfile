@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # ---- Stage 1: Build React SPA into mcp_for_mcp/ui_dist ----
-FROM node:22-slim AS frontend
+FROM node:26-slim AS frontend
 
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
