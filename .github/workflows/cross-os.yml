@@ -1,0 +1,125 @@
+name: Cross-OS Matrix & Installer/Docker Smoke
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cross-os-matrix:
+    name: ${{ matrix.os }} (Python 3.12)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install Python dev dependencies
+        run: uv sync --dev
+
+      - name: Run ruff
+        run: uv run ruff check .
+
+      - name: Run pyright
+        run: uv run pyright
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build frontend SPA (for SPA-dependent tests & wheel packaging)
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Run unit, security, integration & API suites
+        run: uv run pytest -q tests/unit tests/security tests/integration tests/api
+
+      - name: Run MCP Inspector CLI conformance suite
+        run: uv run pytest -v tests/conformance/test_inspector_cli.py
+
+      - name: Build wheel & run POSIX installer smoke (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          uv build --wheel
+          bash tests/smoke/test_installer_smoke.sh
+
+      - name: Run Windows installer smoke (parse + dry-run)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tests/smoke/test_installer_smoke.ps1
+
+  docker-smoke:
+    name: Docker Build, Compose & Live MCP Smoke (Ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install Python dev dependencies
+        run: uv sync --dev
+
+      - name: Validate docker-compose.yml
+        run: docker compose config -q
+
+      - name: Build container image
+        run: docker build -t mcp-for-mcp:local .
+
+      - name: Smoke test docker compose up + /healthz
+        env:
+          MFM_ADMIN_PASSWORD: ci-docker-compose-dummy-pw
+          MFM_DISABLE_UPDATE_CHECK: "1"
+        run: |
+          trap 'docker compose down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
+          docker compose up -d
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:8765/healthz >/dev/null 2>&1; then
+              echo "Compose /healthz OK on attempt $i"
+              break
+            fi
+            if [ "$i" -eq 45 ]; then
+              docker compose logs || true
+              exit 1
+            fi
+            sleep 1
+          done
+          docker compose down -v --remove-orphans
+
+      - name: Run Docker live MCP & SPA smoke test
+        env:
+          MFM_DOCKER_IMAGE: mcp-for-mcp:local
+        run: uv run pytest -v tests/smoke/test_docker_smoke.py
+
+      - name: Verify zero orphan containers remain
+        if: always()
+        run: |
+          LEFT_OVER="$(docker ps -a -q --filter 'name=mfm-smoke-' --filter 'name=mcp-for-mcp')"
+          if [ -n "$LEFT_OVER" ]; then
+            echo "ERROR: Orphan containers found: $LEFT_OVER" >&2
+            docker rm -f $LEFT_OVER || true
+            exit 1
+          fi

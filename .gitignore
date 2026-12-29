@@ -1,0 +1,38 @@
+# Reference clones of third-party repos — research only, never commit/redistribute
+reference/
+
+# Secrets / local config
+.env
+.env.*
+!.env.example
+*.local.json
+
+# Build / OS noise
+node_modules/
+__pycache__/
+.venv/
+dist/
+build/
+mcp_for_mcp/ui_dist/
+.DS_Store
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Playwright E2E artifacts
+tests/e2e/test-results/
+tests/e2e/playwright-report/
+playwright/.cache/
+
+# Local gateway runtime state (root-level to avoid matching source/test dirs)
+/state.db
+/state.db-wal
+/state.db-shm
+/backups/
+/secrets.enc
+/master.key
+/data/
+/.mcp-for-mcp/
+
+# Local-only development documentation (never published)
+/development-docs/

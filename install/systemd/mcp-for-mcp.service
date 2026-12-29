@@ -1,0 +1,22 @@
+[Unit]
+Description=MCP for MCP Gateway
+Documentation=https://github.com/samosa-ai-com/mcp-for-mcp
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/mcp-for-mcp
+Environment=MFM_DATA_DIR=%h/.local/share/mcp-for-mcp
+# Loopback-only by default (127.0.0.1:8765).
+# To expose on LAN, first configure an admin password in the web UI,
+# then override ExecStart via `systemctl --user edit mcp-for-mcp.service`:
+#   [Service]
+#   ExecStart=
+#   ExecStart=%h/.local/bin/mcp-for-mcp serve --lan
+ExecStart=%h/.local/bin/mcp-for-mcp serve
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

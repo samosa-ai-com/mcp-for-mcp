@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/samosa-ai-com/mcp-for-mcp/security/advisories/new
+    about: Report privately through a GitHub security advisory — never in a public issue. See SECURITY.md.
+  - name: Documentation and setup help
+    url: https://github.com/samosa-ai-com/mcp-for-mcp/blob/main/README.md
+    about: Install, quick start, client matrix, CLI and configuration reference.
+  - name: Docker and LAN HTTPS guides
+    url: https://github.com/samosa-ai-com/mcp-for-mcp/tree/main/docs
+    about: Container walkthrough, TLS recipes and the rest of the docs.

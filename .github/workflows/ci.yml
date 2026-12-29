@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-checks:
+    name: Lint, Typecheck, OpenAPI & Tests (Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --dev --frozen
+
+      - name: Run ruff
+        run: uv run ruff check .
+
+      - name: Run pyright
+        run: uv run pyright
+
+      - name: Check OpenAPI snapshot drift
+        run: uv run python -m mcp_for_mcp.api.export_openapi --check
+
+      - name: Run backend test suite (unit, security, api, integration, fixtures, config, SPA mount)
+        # Docker smoke runs in cross-os.yml; MCP Inspector CLI conformance runs
+        # in frontend-checks below where Node.js 22 / npx is installed.
+        run: uv run pytest -q -m "not docker" --ignore=tests/conformance --ignore=tests/soak
+
+  frontend-checks:
+    name: Frontend Typecheck, Lint, Test, Build, E2E & Conformance (Node 22)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+        working-directory: .
+
+      - name: Install Python dependencies (for E2E gateway & fastmcp.Client)
+        run: uv sync --dev --frozen
+        working-directory: .
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check generated OpenAPI TypeScript types drift
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/lib/api-types.d.ts
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run Vitest
+        run: npm test
+
+      - name: Build SPA
+        run: npm run build
+
+      - name: Audit production npm dependencies (advisory)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E
+        run: npx playwright test -c ../tests/e2e/playwright.config.ts
+
+      - name: Run MCP Inspector CLI conformance suite
+        working-directory: .
+        run: uv run pytest -v tests/conformance/test_inspector_cli.py

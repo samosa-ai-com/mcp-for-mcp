@@ -1,0 +1,142 @@
+[project]
+name = "mcp-for-mcp"
+version = "1.0.0"
+description = "Single-endpoint LAN MCP proxy/gateway with per-machine and per-agent deny-by-default permissions"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md"]
+keywords = [
+    "mcp",
+    "model-context-protocol",
+    "gateway",
+    "proxy",
+    "ai-agents",
+    "llm",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Internet :: Proxy Servers",
+    "Topic :: Security",
+    "Topic :: Software Development :: Libraries :: Application Frameworks",
+    "Topic :: System :: Networking",
+]
+dependencies = [
+    "fastmcp==4.2.10",
+    "mcp==2.3.0",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "aiosqlite>=0.20.0",
+    "pydantic>=2.0.0",
+    "cryptography>=43.0.0",
+    "argon2-cffi>=23.1.0",
+    "keyring>=25.0.0",
+    "structlog>=24.4.0",
+    "httpx>=0.27.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.8.0",
+    "pyright>=1.1.390",
+]
+
+[project.scripts]
+mcp-for-mcp = "mcp_for_mcp.cli.main:main"
+mfm = "mcp_for_mcp.cli.main:main"
+
+[project.urls]
+Homepage = "https://github.com/samosa-ai-com/mcp-for-mcp"
+Repository = "https://github.com/samosa-ai-com/mcp-for-mcp"
+Issues = "https://github.com/samosa-ai-com/mcp-for-mcp/issues"
+Changelog = "https://github.com/samosa-ai-com/mcp-for-mcp/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/samosa-ai-com/mcp-for-mcp/tree/main/docs"
+
+[build-system]
+requires = ["hatchling>=1.26.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.sdist]
+exclude = [
+    "/reference",
+    "/spike",
+    "/.venv",
+    "/dist",
+    "/build",
+    "/mcp_for_mcp/ui_dist",
+    "/web/node_modules",
+    "/tests/e2e/test-results",
+    "/tests/e2e/playwright-report",
+    "/playwright",
+    "*.env",
+    ".env*",
+    "secrets.enc",
+    "master.key",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["mcp_for_mcp"]
+artifacts = [
+    "mcp_for_mcp/ui_dist/**",
+]
+exclude = [
+    "*.env",
+    ".env*",
+    "secrets.enc",
+    "master.key",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+exclude = [
+    ".venv",
+    "build",
+    "dist",
+    "reference",
+    "spike",
+    "web",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "F",
+    "I",
+    "UP",
+    "B",
+    "SIM",
+]
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+include = ["mcp_for_mcp"]
+exclude = [
+    ".venv",
+    "build",
+    "dist",
+    "reference",
+    "spike",
+    "web",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = ["spike", "reference", ".venv", "dist", "build", "web"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "docker: Docker container smoke tests",
+]

@@ -1,0 +1,808 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import {
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FlaskConical,
+  KeyRound,
+  Laptop,
+  Radio,
+  Server,
+} from "lucide-react";
+import { ApiClientError, api } from "@/lib/api";
+import { buildClientConnectPrompt } from "@/lib/agentPrompts";
+import { copyToClipboard } from "@/lib/clipboard";
+import { sseStore, type ClientConnectedEvent } from "@/lib/sse";
+import { cn } from "@/lib/utils";
+import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { pushToast } from "@/components/ui/toast";
+import {
+  slugify,
+  type AgentDTO,
+  type AgentSnippetsResponseDTO,
+  type ClientType,
+  type DiscoveryMode,
+  type MachineDTO,
+  type ServerTestResponseDTO,
+  type ToolCatalogListResponse,
+  type UpstreamServerDTO,
+} from "../types";
+import { Input, Label, Select } from "../ui";
+
+interface Step3ClientPulseProps {
+  servers: UpstreamServerDTO[];
+  onBack: () => void;
+  onFinish: () => Promise<void>;
+  finishing: boolean;
+}
+
+const CLIENT_TYPE_OPTIONS: Array<{ value: ClientType; label: string }> = [
+  { value: "claude_desktop", label: "Claude Desktop" },
+  { value: "cursor", label: "Cursor" },
+  { value: "claude_code", label: "Claude Code" },
+  { value: "vscode", label: "VS Code" },
+  { value: "codex", label: "Codex" },
+  { value: "opencode", label: "OpenCode" },
+  { value: "windsurf", label: "Windsurf" },
+  { value: "custom", label: "Custom Client" },
+];
+
+export function Step3ClientPulse({
+  servers,
+  onBack,
+  onFinish,
+  finishing,
+}: Step3ClientPulseProps) {
+  const [machineName, setMachineName] = useState("My Workstation");
+  const [machineSlug, setMachineSlug] = useState("my-workstation");
+  const [machineSlugTouched, setMachineSlugTouched] = useState(false);
+  const [allowedCidrs, setAllowedCidrs] = useState("");
+
+  const [agentName, setAgentName] = useState("Claude Desktop");
+  const [agentSlug, setAgentSlug] = useState("claude-desktop");
+  const [agentSlugTouched, setAgentSlugTouched] = useState(false);
+  const [clientType, setClientType] = useState<ClientType>("claude_desktop");
+  const [discoveryMode, setDiscoveryMode] = useState<DiscoveryMode>("direct");
+
+  const [selectedServerIds, setSelectedServerIds] = useState<Record<string, boolean>>(
+    () => {
+      const init: Record<string, boolean> = {};
+      for (const s of servers) init[s.id] = true;
+      return init;
+    }
+  );
+
+  // Keep newly added servers selected by default if not yet in map
+  useEffect(() => {
+    setSelectedServerIds((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const s of servers) {
+        if (!(s.id in next)) {
+          next[s.id] = true;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [servers]);
+
+  const [toolCountsByServer, setToolCountsByServer] = useState<Record<string, number>>(
+    {}
+  );
+  const [testResults, setTestResults] = useState<
+    Record<string, { ok: boolean; detail: string }>
+  >({});
+  const [testingServerId, setTestingServerId] = useState<string | null>(null);
+
+  const [createdMachine, setCreatedMachine] = useState<MachineDTO | null>(null);
+  const [createdAgent, setCreatedAgent] = useState<AgentDTO | null>(null);
+  const [snippetsRes, setSnippetsRes] = useState<AgentSnippetsResponseDTO | null>(
+    null
+  );
+  const [activeSnippetIdx, setActiveSnippetIdx] = useState(0);
+  // In-memory only: never persisted to storage or sent to /snippets.
+  const [oneTimeToken, setOneTimeToken] = useState("");
+  const [showToken, setShowToken] = useState(false);
+  const [issuingToken, setIssuingToken] = useState(false);
+
+  const [creating, setCreating] = useState(false);
+  const [savingRules, setSavingRules] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [connectedEvent, setConnectedEvent] =
+    useState<ClientConnectedEvent | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get<ToolCatalogListResponse>("/api/v1/tools", {
+        query: { limit: 500, offset: 0 },
+      })
+      .then((res) => {
+        if (!active) return;
+        const counts: Record<string, number> = {};
+        for (const item of res.items ?? []) {
+          counts[item.server_id] = (counts[item.server_id] ?? 0) + 1;
+        }
+        setToolCountsByServer(counts);
+      })
+      .catch(() => {
+        // Non-fatal: tool counts fall back to 0
+      });
+    return () => {
+      active = false;
+    };
+  }, [servers]);
+
+  useEffect(() => {
+    sseStore.connect({ topics: ["client.connected", "server.health"] });
+    const unsub = sseStore.subscribe("client.connected", (payload) => {
+      setConnectedEvent(payload);
+    });
+    return () => {
+      unsub();
+    };
+  }, []);
+
+  const checkedServerIds = useMemo(
+    () => servers.filter((s) => selectedServerIds[s.id]).map((s) => s.id),
+    [servers, selectedServerIds]
+  );
+
+  const applyServerPermissions = async (
+    machineId: string,
+    agentId: string,
+    serverIds: string[]
+  ) => {
+    const rules = serverIds.map((server_id) => ({
+      capability_type: "*" as const,
+      effect: "allow" as const,
+      server_id,
+      target_pattern: "*",
+    }));
+    await api.put(`/api/v1/rules/machine/${machineId}`, { rules });
+    await api.put(`/api/v1/rules/agent/${agentId}`, { rules });
+  };
+
+  const handleToggleServer = async (serverId: string, checked: boolean) => {
+    const nextMap = { ...selectedServerIds, [serverId]: checked };
+    setSelectedServerIds(nextMap);
+
+    if (createdMachine && createdAgent) {
+      const nextIds = servers.filter((s) => nextMap[s.id]).map((s) => s.id);
+      setSavingRules(true);
+      try {
+        await applyServerPermissions(createdMachine.id, createdAgent.id, nextIds);
+        pushToast("Updated server permissions");
+      } catch (err) {
+        const msg =
+          err instanceof ApiClientError
+            ? err.message
+            : "Failed to update permissions.";
+        pushToast(msg, "destructive");
+      } finally {
+        setSavingRules(false);
+      }
+    }
+  };
+
+  const handleTestServer = async (serverId: string) => {
+    setTestingServerId(serverId);
+    try {
+      const res = await api.post<ServerTestResponseDTO>("/api/v1/servers/test", {
+        server_id: serverId,
+        timeout_s: 20,
+        try_upgrade_streamable_http: false,
+      });
+      const count = res.discovered?.tools?.length ?? 0;
+      setTestResults((prev) => ({
+        ...prev,
+        [serverId]: {
+          ok: res.ok,
+          detail: res.ok
+            ? `Passed (${count} tools, ${res.total_duration_ms}ms)`
+            : "Test failed",
+        },
+      }));
+      if (res.ok && typeof count === "number") {
+        setToolCountsByServer((prev) => ({ ...prev, [serverId]: count }));
+      }
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError ? err.message : "Server test failed.";
+      setTestResults((prev) => ({
+        ...prev,
+        [serverId]: { ok: false, detail: msg },
+      }));
+      pushToast(msg, "destructive");
+    } finally {
+      setTestingServerId(null);
+    }
+  };
+
+  const handleCreateClient = async (e: FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    const mSlug = slugify(machineSlug || machineName);
+    const aSlug = slugify(agentSlug || agentName);
+    if (!machineName.trim() || !mSlug) {
+      setErrorMsg("Machine name and slug are required.");
+      return;
+    }
+    if (!agentName.trim() || !aSlug) {
+      setErrorMsg("Agent name and slug are required.");
+      return;
+    }
+
+    const cidrs = allowedCidrs
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    setCreating(true);
+    try {
+      const machine =
+        createdMachine ??
+        (await api.post<MachineDTO>("/api/v1/machines", {
+          display_name: machineName.trim(),
+          slug: mSlug,
+          allowed_cidrs: cidrs.length > 0 ? cidrs : null,
+          enabled: true,
+        }));
+      setCreatedMachine(machine);
+
+      const agent = await api.post<AgentDTO>(
+        `/api/v1/machines/${machine.id}/agents`,
+        {
+          display_name: agentName.trim(),
+          slug: aSlug,
+          client_type: clientType,
+          discovery_mode: discoveryMode,
+          enabled: true,
+          pinned_tools: [],
+        }
+      );
+      setCreatedAgent(agent);
+
+      if (checkedServerIds.length > 0) {
+        await applyServerPermissions(machine.id, agent.id, checkedServerIds);
+      }
+
+      const snippets = await api.get<AgentSnippetsResponseDTO>(
+        `/api/v1/agents/${agent.id}/snippets`
+      );
+      setSnippetsRes(snippets);
+      setActiveSnippetIdx(0);
+      pushToast(`Created ${machine.display_name} / ${agent.display_name}`);
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to create machine or agent.";
+      setErrorMsg(msg);
+      pushToast(msg, "destructive");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleIssueToken = async () => {
+    if (!createdAgent) return;
+    setErrorMsg(null);
+    setIssuingToken(true);
+    try {
+      const issued = await api.post<{ token: string }>(
+        `/api/v1/agents/${createdAgent.id}/tokens`,
+        { label: "setup-wizard" }
+      );
+      setOneTimeToken(issued.token);
+      pushToast("One-time token issued and filled in-memory");
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to issue client token.";
+      setErrorMsg(msg);
+      pushToast(msg, "destructive");
+    } finally {
+      setIssuingToken(false);
+    }
+  };
+
+  const activeSnippet = snippetsRes?.snippets?.[activeSnippetIdx] ?? null;
+  const renderedSnippetContent = useMemo(() => {
+    if (!activeSnippet) return "";
+    const placeholder = snippetsRes?.token_placeholder || "<YOUR_MFM_TOKEN>";
+    const trimmed = oneTimeToken.trim();
+    if (!trimmed) return activeSnippet.content;
+    return activeSnippet.content.split(placeholder).join(trimmed);
+  }, [activeSnippet, snippetsRes?.token_placeholder, oneTimeToken]);
+  const isConnected = Boolean(connectedEvent || createdAgent?.last_seen_at);
+
+  return (
+    <Card>
+      <CardHeader className="border-b border-border/60">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <CardTitle>Step 3 — First Machine, Agent &amp; Live Connection</CardTitle>
+            <CardDescription className="mt-1">
+              Register your client, grant explicit server access, copy the snippet, and verify the live connection pulse.
+            </CardDescription>
+          </div>
+          <div
+            data-testid="connection-pulse"
+            className={cn(
+              "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium",
+              isConnected
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                : "border-status-degraded/30 bg-status-degraded/10 text-status-degraded"
+            )}
+          >
+            {isConnected ? (
+              <>
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>Connected ✓</span>
+              </>
+            ) : (
+              <>
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-status-degraded opacity-75" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-status-degraded" />
+                </span>
+                <span>Waiting to connect…</span>
+              </>
+            )}
+          </div>
+        </div>
+      </CardHeader>
+
+      <CardContent className="space-y-6 pt-5">
+        <form onSubmit={handleCreateClient} className="space-y-5">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <Laptop className="h-4 w-4 text-primary" />
+                First Machine
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="machine-display-name">Machine name</Label>
+                <Input
+                  id="machine-display-name"
+                  value={machineName}
+                  disabled={Boolean(createdMachine)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setMachineName(val);
+                    if (!machineSlugTouched) setMachineSlug(slugify(val));
+                  }}
+                  placeholder="My Workstation"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="machine-slug">Machine slug</Label>
+                <Input
+                  id="machine-slug"
+                  className="font-mono"
+                  value={machineSlug}
+                  disabled={Boolean(createdMachine)}
+                  onChange={(e) => {
+                    setMachineSlugTouched(true);
+                    setMachineSlug(e.target.value);
+                  }}
+                  placeholder="my-workstation"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="machine-cidrs">
+                  Allowed CIDRs (optional, comma-separated)
+                </Label>
+                <Input
+                  id="machine-cidrs"
+                  className="font-mono text-xs"
+                  value={allowedCidrs}
+                  disabled={Boolean(createdMachine)}
+                  onChange={(e) => setAllowedCidrs(e.target.value)}
+                  placeholder="192.168.1.0/24"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <Radio className="h-4 w-4 text-primary" />
+                First Agent
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="agent-display-name">Agent name</Label>
+                  <Input
+                    id="agent-display-name"
+                    value={agentName}
+                    disabled={Boolean(createdAgent)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setAgentName(val);
+                      if (!agentSlugTouched) setAgentSlug(slugify(val));
+                    }}
+                    placeholder="Claude Desktop"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="agent-slug">Agent slug</Label>
+                  <Input
+                    id="agent-slug"
+                    className="font-mono"
+                    value={agentSlug}
+                    disabled={Boolean(createdAgent)}
+                    onChange={(e) => {
+                      setAgentSlugTouched(true);
+                      setAgentSlug(e.target.value);
+                    }}
+                    placeholder="claude-desktop"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="agent-client-type">Client type</Label>
+                <Select
+                  id="agent-client-type"
+                  value={clientType}
+                  disabled={Boolean(createdAgent)}
+                  onChange={(e) => setClientType(e.target.value as ClientType)}
+                >
+                  {CLIENT_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-medium leading-none text-foreground">
+                  Discovery mode
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-label="Discovery mode"
+                  className="grid grid-cols-2 gap-2"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={discoveryMode === "direct"}
+                    disabled={Boolean(createdAgent)}
+                    onClick={() => setDiscoveryMode("direct")}
+                    className={cn(
+                      "rounded-md border px-3 py-2 text-left text-xs transition-colors",
+                      discoveryMode === "direct"
+                        ? "border-primary bg-accent/60 font-medium"
+                        : "border-border bg-card hover:bg-muted/50"
+                    )}
+                  >
+                    <div className="font-mono">direct</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      Expose allowed tools directly
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={discoveryMode === "lazy_bm25"}
+                    disabled={Boolean(createdAgent)}
+                    onClick={() => setDiscoveryMode("lazy_bm25")}
+                    className={cn(
+                      "rounded-md border px-3 py-2 text-left text-xs transition-colors",
+                      discoveryMode === "lazy_bm25"
+                        ? "border-primary bg-accent/60 font-medium"
+                        : "border-border bg-card hover:bg-muted/50"
+                    )}
+                  >
+                    <div className="font-mono">lazy_bm25</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      Search &amp; load on demand
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Allowed Upstream Servers (Deny-by-default)
+              </h3>
+              {savingRules && (
+                <span className="text-xs text-muted-foreground">Saving rules…</span>
+              )}
+            </div>
+
+            {servers.length === 0 ? (
+              <div className="rounded-md border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+                No upstream servers configured yet. You can add servers later from the{" "}
+                <Link to="/servers" className="underline">
+                  Servers
+                </Link>{" "}
+                page.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {servers.map((srv) => {
+                  const toolCount = toolCountsByServer[srv.id] ?? 0;
+                  const testRes = testResults[srv.id];
+                  return (
+                    <div
+                      key={srv.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-3.5 py-2.5"
+                    >
+                      <label className="flex cursor-pointer items-center gap-3 text-sm">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded border-input"
+                          checked={Boolean(selectedServerIds[srv.id])}
+                          onChange={(e) =>
+                            handleToggleServer(srv.id, e.target.checked)
+                          }
+                        />
+                        <Server className="h-4 w-4 text-muted-foreground" />
+                        <span className="font-medium">{srv.display_name}</span>
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {srv.slug}
+                        </span>
+                        <Badge variant="outline" className="font-mono text-[11px]">
+                          {toolCount} {toolCount === 1 ? "tool" : "tools"}
+                        </Badge>
+                      </label>
+
+                      <div className="flex items-center gap-2">
+                        {testRes && (
+                          <Badge variant={testRes.ok ? "healthy" : "failed"}>
+                            {testRes.detail}
+                          </Badge>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={testingServerId === srv.id}
+                          onClick={() => handleTestServer(srv.id)}
+                        >
+                          <FlaskConical className="h-3.5 w-3.5" />
+                          {testingServerId === srv.id ? "Testing…" : "Test"}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {!createdAgent && (
+            <div className="flex justify-end">
+              <Button type="submit" disabled={creating}>
+                {creating
+                  ? "Creating Machine & Agent…"
+                  : "Create Machine, Agent & Generate Snippet"}
+              </Button>
+            </div>
+          )}
+        </form>
+
+        {errorMsg && (
+          <div
+            role="alert"
+            className="rounded-md border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
+          >
+            {errorMsg}
+          </div>
+        )}
+
+        {snippetsRes && (
+          <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold">Client Config Snippet</h3>
+                <p className="text-xs text-muted-foreground">
+                  {oneTimeToken.trim() ? (
+                    <>
+                      Your one-time token is substituted{" "}
+                      <strong className="text-foreground">in memory only</strong>{" "}
+                      (never persisted or sent to <code>/snippets</code>).
+                    </>
+                  ) : (
+                    <>
+                      Uses placeholder token{" "}
+                      <code className="font-mono text-foreground">
+                        {snippetsRes.token_placeholder}
+                      </code>
+                      . Issue a one-time token here or on the{" "}
+                      <Link
+                        to="/snippets"
+                        className="inline-flex items-center gap-1 font-medium text-primary underline"
+                      >
+                        Snippets screen
+                        <ExternalLink className="h-3 w-3" />
+                      </Link>
+                      .
+                    </>
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {createdAgent && (
+                  <AgentPromptButton
+                    label="Copy prompt for AI"
+                    modalTitle={`Connect ${createdAgent.display_name} with AI`}
+                    modalDescription="Hand this prompt to your coding agent to finish configuring this client via mcp-for-mcp onboard."
+                    buildPrompt={({ gatewayUrl, adminPat }) =>
+                      buildClientConnectPrompt({
+                        gatewayUrl,
+                        adminPat,
+                        machine: createdMachine
+                          ? {
+                              id: createdMachine.id,
+                              slug: createdMachine.slug,
+                              display_name: createdMachine.display_name,
+                            }
+                          : null,
+                        agent: {
+                          id: createdAgent.id,
+                          slug: createdAgent.slug,
+                          display_name: createdAgent.display_name,
+                          client_type: createdAgent.client_type,
+                          discovery_mode: createdAgent.discovery_mode,
+                        },
+                      })
+                    }
+                  />
+                )}
+                {createdAgent && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={issuingToken}
+                    onClick={() => void handleIssueToken()}
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                    {issuingToken
+                      ? "Issuing…"
+                      : oneTimeToken
+                        ? "Issue Another Token"
+                        : "Issue One-Time Token"}
+                  </Button>
+                )}
+                {activeSnippet && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="default"
+                    onClick={() =>
+                      copyToClipboard(renderedSnippetContent, {
+                        label: activeSnippet.title,
+                      })
+                    }
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy config for {activeSnippet.title}
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {createdAgent && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  type={showToken ? "text" : "password"}
+                  aria-label="In-memory client token"
+                  value={oneTimeToken}
+                  onChange={(e) => setOneTimeToken(e.target.value)}
+                  placeholder="Optional: paste or issue token (memory only)"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="h-8 min-w-[200px] flex-1 font-mono text-xs"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  aria-label={showToken ? "Hide token" : "Show token"}
+                  onClick={() => setShowToken((v) => !v)}
+                >
+                  {showToken ? (
+                    <EyeOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" />
+                  )}
+                </Button>
+                {oneTimeToken && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setOneTimeToken("")}
+                  >
+                    Clear
+                  </Button>
+                )}
+              </div>
+            )}
+
+            <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              <strong className="text-foreground">Merge carefully:</strong> paste
+              this entry into your existing config (inside{" "}
+              <code className="font-mono text-foreground">mcpServers</code>,{" "}
+              <code className="font-mono text-foreground">servers</code>,{" "}
+              <code className="font-mono text-foreground">context_servers</code>, or{" "}
+              <code className="font-mono text-foreground">[mcp_servers.*]</code>
+              ); don&apos;t overwrite other entries.
+            </div>
+
+            {snippetsRes.snippets.length > 1 && (
+              <div className="flex flex-wrap gap-1.5">
+                {snippetsRes.snippets.map((snip, idx) => (
+                  <Button
+                    key={snip.id}
+                    type="button"
+                    size="sm"
+                    variant={idx === activeSnippetIdx ? "default" : "outline"}
+                    onClick={() => setActiveSnippetIdx(idx)}
+                  >
+                    {snip.title}
+                  </Button>
+                ))}
+              </div>
+            )}
+
+            {activeSnippet && (
+              <div className="space-y-1.5">
+                <div className="font-mono text-[11px] text-muted-foreground">
+                  {activeSnippet.file_path_hint}
+                </div>
+                <pre className="overflow-x-auto rounded-md border border-border bg-card p-3 font-mono text-xs leading-relaxed">
+                  <code>{renderedSnippetContent}</code>
+                </pre>
+              </div>
+            )}
+          </div>
+        )}
+
+        {connectedEvent && (
+          <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-300">
+            Live client connected:{" "}
+            <span className="font-semibold">{connectedEvent.client_name}</span>{" "}
+            <span className="font-mono">({connectedEvent.client_version})</span> via{" "}
+            <span className="font-mono">{connectedEvent.transport}</span> from{" "}
+            <span className="font-mono">{connectedEvent.client_ip}</span>.
+          </div>
+        )}
+
+        <div className="flex items-center justify-between border-t border-border/60 pt-4">
+          <Button type="button" variant="outline" onClick={onBack}>
+            Back
+          </Button>
+          <Button type="button" onClick={onFinish} disabled={finishing}>
+            {finishing ? "Finishing…" : "Finish Setup"}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

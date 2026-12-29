@@ -1,0 +1,587 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import SetupPage from "./index";
+
+class MockEventSource {
+  static instances: MockEventSource[] = [];
+  static readonly CLOSED = 2;
+  readonly url: string;
+  readyState = 1;
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  private listeners = new Map<string, Array<(ev: MessageEvent<string>) => void>>();
+
+  constructor(url: string) {
+    this.url = url;
+    MockEventSource.instances.push(this);
+  }
+
+  addEventListener(type: string, cb: (ev: MessageEvent<string>) => void) {
+    const list = this.listeners.get(type) ?? [];
+    list.push(cb);
+    this.listeners.set(type, list);
+  }
+
+  emit(type: string, payload: unknown) {
+    const list = this.listeners.get(type) ?? [];
+    const ev = new MessageEvent("message", {
+      data: JSON.stringify(payload),
+      lastEventId: "evt-1",
+    });
+    for (const cb of list) cb(ev);
+  }
+
+  close() {
+    this.readyState = MockEventSource.CLOSED;
+  }
+}
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function createMockSettings(overrides: Record<string, unknown> = {}) {
+  return {
+    admin_session_ttl_hours: 24,
+    allowed_hosts: [],
+    allowed_origins: [],
+    audit_max_rows: 10000,
+    audit_retention_days: 30,
+    bind_host: "127.0.0.1",
+    bind_port: 8765,
+    global_max_sessions: 32,
+    idle_session_timeout_s: 300,
+    lan_mode_enabled: false,
+    network_info: {
+      candidate_urls: [
+        { kind: "loopback", label: "Localhost", url: "http://127.0.0.1:8765" },
+        { kind: "lan_ip", label: "LAN IPv4", url: "http://192.168.1.42:8765" },
+        { kind: "mdns", label: "mDNS", url: "http://my-host.local:8765" },
+      ],
+      data_dir: "/tmp/mfm",
+      detected_hostname: "my-host",
+      detected_lan_ips: ["192.168.1.42"],
+      detected_mdns_host: "my-host.local",
+      effective_bind_host: "127.0.0.1",
+      effective_bind_port: 8765,
+      effective_scheme: "http",
+      in_container: false,
+      password_set: false,
+      restart_required: false,
+      version: "1.0.0",
+    },
+    setup_completed: false,
+    theme_preference: "system",
+    tls_cert_path: null,
+    tls_enabled: false,
+    tls_key_path: null,
+    update_check_enabled: false,
+    updated_at: "2026-12-16T00:00:00Z",
+    ...overrides,
+  };
+}
+
+function createMockServer(id = "srv-1", slug = "github", displayName = "GitHub") {
+  return {
+    id,
+    slug,
+    display_name: displayName,
+    transport: "stdio",
+    command: "npx",
+    args: ["-y", "@modelcontextprotocol/server-github"],
+    cwd: null,
+    url: null,
+    env_refs: { GITHUB_PERSONAL_ACCESS_TOKEN: "${secret:github_personal_access_token}" },
+    headers_refs: {},
+    enabled: true,
+    accept_encoding_identity: false,
+    max_sessions: 8,
+    ping_interval_s: 30,
+    request_timeout_s: 60,
+    restart_policy: "on_failure",
+    session_mode: "shared_pool",
+    startup_mode: "eager",
+    namespace_prefix: slug,
+    oauth_config: null,
+    tags: [],
+    created_at: "2026-12-16T00:00:00Z",
+    updated_at: "2026-12-16T00:00:00Z",
+    runtime: {
+      health_state: "healthy",
+      breaker_state: "closed",
+      active_sessions: 0,
+      aliased_tool_count: 2,
+      consecutive_failures: 0,
+      crashes_in_window: 0,
+      has_started: true,
+      in_flight_calls: 0,
+    },
+  };
+}
+
+function renderSetup() {
+  return render(
+    <MemoryRouter initialEntries={["/setup"]}>
+      <Routes>
+        <Route path="/setup" element={<SetupPage />} />
+        <Route path="/" element={<div data-testid="dashboard-page">Dashboard</div>} />
+        <Route path="/snippets" element={<div data-testid="snippets-page">Snippets</div>} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+describe("SetupPage wizard", () => {
+  beforeEach(() => {
+    MockEventSource.instances = [];
+    vi.stubGlobal("EventSource", MockEventSource);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("validates mandatory admin password in LAN mode, shows candidate URLs & honest TLS badge, and saves Step 1", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url === "/api/v1/auth/status" && method === "GET") {
+        return jsonResponse({
+          auth_mode: "loopback_unlocked",
+          authenticated: true,
+          lan_mode_enabled: false,
+          password_set: false,
+          password_updated_at: null,
+          setup_completed: false,
+        });
+      }
+      if (url === "/api/v1/settings" && method === "GET") {
+        return jsonResponse(createMockSettings());
+      }
+      if (url === "/api/v1/servers" && method === "GET") {
+        return jsonResponse({ items: [], total: 0 });
+      }
+      if (url === "/api/v1/servers/templates" && method === "GET") {
+        return jsonResponse({ items: [], total: 0 });
+      }
+      if (url === "/api/v1/auth/password" && method === "POST") {
+        return jsonResponse({
+          password_set: true,
+          password_updated_at: "2026-12-16T00:00:00Z",
+          session_issued: true,
+        });
+      }
+      if (url === "/api/v1/settings" && method === "PATCH") {
+        return jsonResponse(
+          createMockSettings({ lan_mode_enabled: true, bind_host: "0.0.0.0" })
+        );
+      }
+      return jsonResponse({ error: { code: "NOT_FOUND", message: url } }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderSetup();
+
+    expect(
+      await screen.findByText(/Step 1 — Network Exposure/i)
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("tls-badge")).toHaveTextContent("Plain HTTP (No TLS)");
+
+    // Select LAN mode
+    fireEvent.click(screen.getByRole("radio", { name: /LAN \(All interfaces\)/i }));
+
+    expect(screen.getByText("http://192.168.1.42:8765")).toBeInTheDocument();
+    expect(screen.getByText("http://my-host.local:8765")).toBeInTheDocument();
+
+    // Submit without password -> validation alert
+    fireEvent.click(screen.getByRole("button", { name: /Save & Continue/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /at least 8 characters/i
+    );
+
+    // Fill matching password and submit
+    fireEvent.change(screen.getByLabelText(/Admin password \(min 8 characters\)/i), {
+      target: { value: "supersecret123" },
+    });
+    fireEvent.change(screen.getByLabelText(/Confirm admin password/i), {
+      target: { value: "supersecret123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Save & Continue/i }));
+
+    expect(
+      await screen.findByText(/Step 2 — Add Upstream MCP Servers/i)
+    ).toBeInTheDocument();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/auth/password",
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/settings",
+      expect.objectContaining({ method: "PATCH" })
+    );
+  });
+
+  it("prefills template in Step 2, supports importer local-scan/parse, and creates server", async () => {
+    const servers: ReturnType<typeof createMockServer>[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url === "/api/v1/auth/status") {
+        return jsonResponse({
+          auth_mode: "loopback_unlocked",
+          authenticated: true,
+          lan_mode_enabled: false,
+          password_set: false,
+          password_updated_at: null,
+          setup_completed: false,
+        });
+      }
+      if (url === "/api/v1/settings" && method === "GET") {
+        return jsonResponse(createMockSettings());
+      }
+      if (url === "/api/v1/servers" && method === "GET") {
+        return jsonResponse({ items: servers, total: servers.length });
+      }
+      if (url === "/api/v1/servers/templates" && method === "GET") {
+        return jsonResponse({ items: [], total: 0 });
+      }
+      if (url === "/api/v1/servers" && method === "POST") {
+        const srv = createMockServer("srv-gh", "github", "GitHub");
+        servers.push(srv);
+        return jsonResponse(srv, 201);
+      }
+      if (url === "/api/v1/importers/local-scan" && method === "GET") {
+        return jsonResponse({
+          sources: [
+            {
+              source_id: "claude_desktop",
+              client_type: "claude_desktop",
+              display_name: "Claude Desktop",
+              path: "/home/user/.config/Claude/claude_desktop_config.json",
+              exists: true,
+              readable: true,
+              server_count: 1,
+            },
+          ],
+        });
+      }
+      if (url === "/api/v1/importers/parse" && method === "POST") {
+        return jsonResponse({
+          detected_format: "mcp_servers_json",
+          candidates: [
+            {
+              source_key: "fetch",
+              slug: "fetch",
+              display_name: "Fetch",
+              transport: "stdio",
+              command: "uvx",
+              args: ["mcp-server-fetch"],
+              collision_status: "new",
+              default_action: "create",
+              session_mode: "shared_pool",
+              startup_mode: "eager",
+              detected_secrets: [],
+            },
+          ],
+          warnings: [],
+        });
+      }
+      return jsonResponse({ error: { code: "NOT_FOUND", message: url } }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderSetup();
+    await screen.findByText(/Step 1 — Network Exposure/i);
+
+    // Jump to Step 2 via stepper
+    fireEvent.click(screen.getByRole("button", { name: /Upstream Servers/i }));
+    expect(
+      await screen.findByText(/Step 2 — Add Upstream MCP Servers/i)
+    ).toBeInTheDocument();
+
+    // Select GitHub template and verify prefill
+    fireEvent.click(screen.getByRole("button", { name: /GitHub/i }));
+    expect(screen.getByLabelText("Slug")).toHaveValue("github");
+    expect(screen.getByLabelText("Command")).toHaveValue("npx");
+    expect(screen.getByLabelText("Env key 1")).toHaveValue(
+      "GITHUB_PERSONAL_ACCESS_TOKEN"
+    );
+    expect(screen.getByLabelText("Vault placeholder 1")).toHaveValue(
+      "${secret:github_personal_access_token}"
+    );
+
+    // Verify quoted stdio arguments (including Windows backslash paths) are preserved intact
+    fireEvent.change(screen.getByLabelText(/Arguments/i), {
+      target: {
+        value:
+          '-y @modelcontextprotocol/server-github "/tmp/my docs" "C:\\Program Files\\Tool\\config.json"',
+      },
+    });
+
+    // Add Server from template
+    fireEvent.click(screen.getByRole("button", { name: /Add Server/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Configured Servers \(1\)/i)).toBeInTheDocument();
+    });
+    const postCall = fetchMock.mock.calls.find(
+      ([u, init]) =>
+        String(u) === "/api/v1/servers" && (init?.method ?? "GET") === "POST"
+    );
+    expect(postCall).toBeDefined();
+    const submittedBody = JSON.parse(String(postCall?.[1]?.body)) as {
+      args: string[];
+      env_refs: Record<string, string>;
+    };
+    expect(submittedBody.args).toEqual([
+      "-y",
+      "@modelcontextprotocol/server-github",
+      "/tmp/my docs",
+      "C:\\Program Files\\Tool\\config.json",
+    ]);
+    expect(submittedBody.env_refs).toEqual({
+      GITHUB_PERSONAL_ACCESS_TOKEN: "${secret:github_personal_access_token}",
+    });
+
+    // Switch to Import Existing Config tab and test local-scan + parse
+    fireEvent.click(screen.getByRole("tab", { name: /Import Existing Config/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Scan Local Configs/i }));
+    expect(await screen.findByText("Claude Desktop")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Parse$/i }));
+    expect(await screen.findByText(/Parsed Preview \(1 server\)/i)).toBeInTheDocument();
+  });
+
+  it("creates machine + agent, displays snippet & server tool counts, updates SSE connected pulse, and finishes setup", async () => {
+    const srv = createMockServer("srv-1", "github", "GitHub");
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url === "/api/v1/auth/status") {
+        return jsonResponse({
+          auth_mode: "loopback_unlocked",
+          authenticated: true,
+          lan_mode_enabled: false,
+          password_set: false,
+          password_updated_at: null,
+          setup_completed: false,
+        });
+      }
+      if (url === "/api/v1/settings" && method === "GET") {
+        return jsonResponse(createMockSettings());
+      }
+      if (url === "/api/v1/servers" && method === "GET") {
+        return jsonResponse({ items: [srv], total: 1 });
+      }
+      if (url.startsWith("/api/v1/tools") && method === "GET") {
+        return jsonResponse({
+          items: [
+            {
+              server_id: "srv-1",
+              server_slug: "github",
+              server_display_name: "GitHub",
+              server_enabled: true,
+              original_name: "search_code",
+              exposed_name: "github__search_code",
+              full_namespaced_name: "github__search_code",
+              estimated_tokens: 120,
+              is_aliased: false,
+              last_seen_at: "2026-12-16T00:00:00Z",
+            },
+            {
+              server_id: "srv-1",
+              server_slug: "github",
+              server_display_name: "GitHub",
+              server_enabled: true,
+              original_name: "create_issue",
+              exposed_name: "github__create_issue",
+              full_namespaced_name: "github__create_issue",
+              estimated_tokens: 140,
+              is_aliased: false,
+              last_seen_at: "2026-12-16T00:00:00Z",
+            },
+          ],
+          total: 2,
+          limit: 500,
+          offset: 0,
+          has_more: false,
+        });
+      }
+      if (url === "/api/v1/machines" && method === "POST") {
+        return jsonResponse(
+          {
+            id: "mach-1",
+            slug: "my-workstation",
+            display_name: "My Workstation",
+            allowed_cidrs: null,
+            enabled: true,
+            os_hint: null,
+            agent_count: 0,
+            allowed_server_count: 0,
+            last_seen_at: null,
+            created_at: "2026-12-16T00:00:00Z",
+            updated_at: "2026-12-16T00:00:00Z",
+          },
+          201
+        );
+      }
+      if (url === "/api/v1/machines/mach-1/agents" && method === "POST") {
+        return jsonResponse(
+          {
+            id: "agent-1",
+            machine_id: "mach-1",
+            machine_slug: "my-workstation",
+            machine_display_name: "My Workstation",
+            slug: "claude-desktop",
+            display_name: "Claude Desktop",
+            client_type: "claude_desktop",
+            discovery_mode: "direct",
+            enabled: true,
+            pinned_tools: [],
+            active_token_count: 0,
+            effective_server_count: 1,
+            effective_tool_count: 2,
+            last_seen_at: null,
+            created_at: "2026-12-16T00:00:00Z",
+            updated_at: "2026-12-16T00:00:00Z",
+          },
+          201
+        );
+      }
+      if (url.startsWith("/api/v1/rules/") && method === "PUT") {
+        return jsonResponse({
+          policy_version: 2,
+          rules: [],
+          scope_id: "agent-1",
+          scope_type: "agent",
+          server_id: null,
+          broadcast: {
+            generation: 1,
+            handshake_sessions_failed: 0,
+            handshake_sessions_notified: 0,
+            subscriptions_listen_notified: true,
+          },
+        });
+      }
+      if (url === "/api/v1/agents/agent-1/tokens" && method === "POST") {
+        return jsonResponse(
+          {
+            token: "mfm_wiz12345_plaintextskeletonvalue",
+            token_prefix: "mfm_wiz12345",
+          },
+          201
+        );
+      }
+      if (url === "/api/v1/agents/agent-1/snippets" && method === "GET") {
+        return jsonResponse({
+          agent_id: "agent-1",
+          agent_slug: "claude-desktop",
+          agent_display_name: "Claude Desktop",
+          machine_id: "mach-1",
+          machine_slug: "my-workstation",
+          machine_display_name: "My Workstation",
+          base_url: "http://127.0.0.1:8765",
+          candidate_base_urls: [],
+          client_type: "claude_desktop",
+          endpoint_url: "http://127.0.0.1:8765/mcp",
+          explicit_endpoint_url: "http://127.0.0.1:8765/mcp/my-workstation/claude-desktop",
+          sse_endpoint_url: "http://127.0.0.1:8765/sse",
+          route_style: "unified",
+          token_placeholder: "<MFM_TOKEN>",
+          snippets: [
+            {
+              id: "claude-json",
+              client: "claude_desktop",
+              title: "Claude Desktop JSON",
+              variant: "unified",
+              language: "json",
+              file_path_hint: "~/.config/Claude/claude_desktop_config.json",
+              content: '{\n  "mcpServers": {\n    "gateway": { "url": "http://127.0.0.1:8765/mcp", "headers": { "Authorization": "Bearer <MFM_TOKEN>" } }\n  }\n}',
+            },
+          ],
+        });
+      }
+      if (url === "/api/v1/settings" && method === "PATCH") {
+        return jsonResponse(createMockSettings({ setup_completed: true }));
+      }
+      return jsonResponse({ error: { code: "NOT_FOUND", message: url } }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderSetup();
+    await screen.findByText(/Step 1 — Network Exposure/i);
+
+    // Jump to Step 3
+    fireEvent.click(screen.getByRole("button", { name: /Client & Live Pulse/i }));
+    expect(
+      await screen.findByText(/Step 3 — First Machine, Agent & Live Connection/i)
+    ).toBeInTheDocument();
+
+    // Live tool count badge should appear
+    expect(await screen.findByText("2 tools")).toBeInTheDocument();
+    expect(screen.getByTestId("connection-pulse")).toHaveTextContent(
+      "Waiting to connect…"
+    );
+
+    // Create Machine & Agent
+    fireEvent.click(
+      screen.getByRole("button", { name: /Create Machine, Agent & Generate Snippet/i })
+    );
+
+    expect(await screen.findByText("Client Config Snippet")).toBeInTheDocument();
+    expect(screen.getAllByText(/<MFM_TOKEN>/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Merge carefully:/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Copy config for Claude Desktop JSON/i })
+    ).toBeInTheDocument();
+
+    // Issue one-time token and confirm in-memory substitution without sending token to /snippets
+    fireEvent.click(
+      screen.getByRole("button", { name: /Issue One-Time Token/i })
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText(/mfm_wiz12345_plaintextskeletonvalue/)
+      ).toBeInTheDocument();
+    });
+    for (const [u] of fetchMock.mock.calls) {
+      if (String(u).includes("/snippets")) {
+        expect(String(u)).not.toContain("mfm_wiz12345_plaintextskeletonvalue");
+      }
+    }
+
+    // Emit SSE client.connected event
+    act(() => {
+      const es = MockEventSource.instances[MockEventSource.instances.length - 1];
+      es.emit("client.connected", {
+        ts: "2026-12-16T00:01:00Z",
+        machine_id: "mach-1",
+        machine_slug: "my-workstation",
+        machine_display_name: "My Workstation",
+        agent_id: "agent-1",
+        agent_slug: "claude-desktop",
+        agent_display_name: "Claude Desktop",
+        token_prefix: "mfm_1234",
+        transport: "streamable_http",
+        client_ip: "127.0.0.1",
+        client_name: "Claude Desktop",
+        client_version: "1.0.0",
+        protocol_version: "2025-03-26",
+      });
+    });
+
+    expect(screen.getByTestId("connection-pulse")).toHaveTextContent("Connected ✓");
+
+    // Finish setup -> navigates to /
+    fireEvent.click(screen.getByRole("button", { name: /Finish Setup/i }));
+    expect(await screen.findByTestId("dashboard-page")).toBeInTheDocument();
+  });
+});

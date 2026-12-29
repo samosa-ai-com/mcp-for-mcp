@@ -1,0 +1,132 @@
+name: Bug report
+description: Something in the gateway, UI, installer or client snippet does not work
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Before you continue:
+
+        - **Security problems do not belong here.** Use
+          [private vulnerability reporting](https://github.com/samosa-ai-com/mcp-for-mcp/security/advisories/new)
+          instead, as described in `SECURITY.md`.
+        - Search existing issues first; duplicates get closed.
+        - **Redact secrets.** Never paste tokens (`mfm_…`), admin passwords, API keys, vault
+          contents or `master.key`. Replace them with `<REDACTED>`.
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `mcp-for-mcp --version` (or the image tag).
+      placeholder: "mcp-for-mcp 1.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - install/install.sh (Linux/macOS)
+        - install/install.ps1 (Windows)
+        - Docker / docker compose
+        - Wheel from the GitHub Release
+        - Built locally from source
+        - Other (explain below)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Deployment mode
+      options:
+        - Loopback only (default, 127.0.0.1)
+        - LAN mode (--lan / 0.0.0.0), plain HTTP
+        - LAN mode behind a TLS proxy (Tailscale, Caddy, mkcert)
+        - Docker Compose (loopback-published port)
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Host OS and version
+      placeholder: "Ubuntu 24.04 / macOS 15.2 / Windows 11 23H2, Python 3.12.7"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: client
+    attributes:
+      label: Which MCP client is involved?
+      description: Pick the closest one, or "Server-side only" if no client is involved.
+      options:
+        - Cursor
+        - Claude Code
+        - Claude Desktop
+        - Codex CLI
+        - OpenCode
+        - VS Code / GitHub Copilot
+        - Windsurf
+        - Cline
+        - Gemini CLI
+        - Zed
+        - mcp-for-mcp connect (stdio bridge)
+        - Server-side only (no client involved)
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The exact sequence, with commands. A minimal config beats a full one.
+      placeholder: |
+        1. mcp-for-mcp serve --lan
+        2. Add a stdio upstream with command `npx -y @modelcontextprotocol/server-filesystem /tmp`
+        3. Grant `read_file` to machine `laptop` / agent `cursor`
+        4. Call `tools/call` from Cursor
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (redacted)
+      description: |
+        Paste the relevant gateway log lines, audit rows or browser console output. Replace
+        every secret with `<REDACTED>` — tokens, passwords, `Authorization` headers, API keys.
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Before submitting
+      options:
+        - label: I am on the latest `1.0.x` release.
+          required: true
+        - label: I removed all secrets, tokens, passwords and personal data from this report.
+          required: true
+        - label: This is not a security vulnerability (those go through private reporting).
+          required: true

@@ -1,0 +1,39 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mcp-for-mcp
+    restart: unless-stopped
+    # Loopback-only host exposure by default: the container binds 0.0.0.0:8765 internally
+    # so Docker bridge port-forwarding works, while host access stays restricted to 127.0.0.1.
+    # To expose on your LAN, change to "8765:8765" (and use TLS via Tailscale/Caddy/reverse proxy).
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      MFM_DATA_DIR: /data
+      MFM_IN_CONTAINER: "1"
+      # Required on first boot to seed the admin password hash in state.db (never logged).
+      # Provide via .env or shell: MFM_ADMIN_PASSWORD='...' docker compose up -d
+      MFM_ADMIN_PASSWORD: ${MFM_ADMIN_PASSWORD:-}
+    volumes:
+      - mfm-data:/data
+      # Opt-in host directory mounts for local filesystem / git stdio MCP servers.
+      # Host directories are NEVER mounted by default — uncomment and scope only what you need:
+      # - /path/on/host/projects:/workspace/projects:ro
+      # - /path/on/host/notes:/workspace/notes:rw
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request, sys; r = urllib.request.urlopen('http://127.0.0.1:8765/healthz', timeout=4); sys.exit(0 if r.status == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+volumes:
+  mfm-data:

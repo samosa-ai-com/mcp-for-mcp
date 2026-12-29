@@ -1,0 +1,226 @@
+#!/usr/bin/env node
+/**
+ * Dependency licence allowlist check for the web UI (`web/package-lock.json`).
+ *
+ * Parses `web/package.json` + `web/package-lock.json` with the Node.js standard
+ * library only (no `node_modules` install required) and fails when any package in
+ * the checked closure carries a licence that is not on the allowlist.
+ *
+ * Scope: the transitive closure of `dependencies` (what actually ships inside
+ * `mcp_for_mcp/ui_dist/`). `devDependencies` are build-time only; pass
+ * `--include-dev` to audit them as well.
+ *
+ * Usage:
+ *   node web/scripts/license-check.mjs [--include-dev] [--json]
+ *
+ * Exit codes: 0 = all licences allowlisted, 1 = violation, 2 = usage/config error.
+ */
+
+import { readFileSync, existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ALLOWLIST = new Set([
+  "0BSD",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BlueOak-1.0.0",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "Unlicense",
+]);
+
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+const WEB_DIR = resolve(SCRIPT_DIR, "..");
+const REPO_ROOT = resolve(WEB_DIR, "..");
+const DOC_PATH = join(REPO_ROOT, "THIRD_PARTY_LICENSES.md");
+
+function fail(message) {
+  process.stderr.write(`licence-check: ${message}\n`);
+  process.exit(2);
+}
+
+const argv = process.argv.slice(2);
+let includeDev = false;
+let asJson = false;
+for (const arg of argv) {
+  if (arg === "--include-dev") includeDev = true;
+  else if (arg === "--json") asJson = true;
+  else if (arg === "-h" || arg === "--help") {
+    process.stdout.write(
+      "Usage: node web/scripts/license-check.mjs [--include-dev] [--json]\n" +
+        "  --include-dev  also audit devDependencies (default: runtime dependencies only)\n" +
+        "  --json         emit machine-readable JSON instead of a table\n",
+    );
+    process.exit(0);
+  } else fail(`unknown argument: ${arg}`);
+}
+
+const packageJsonPath = join(WEB_DIR, "package.json");
+const lockPath = join(WEB_DIR, "package-lock.json");
+for (const path of [packageJsonPath, lockPath]) {
+  if (!existsSync(path)) fail(`missing required file: ${path}`);
+}
+
+let manifest;
+let lock;
+try {
+  manifest = JSON.parse(readFileSync(packageJsonPath, "utf8"));
+  lock = JSON.parse(readFileSync(lockPath, "utf8"));
+} catch (error) {
+  fail(`failed to parse manifest or lockfile: ${error.message}`);
+}
+
+const lockPackages = lock.packages;
+if (!lockPackages || typeof lockPackages !== "object") {
+  fail("package-lock.json has no `packages` map (lockfileVersion < 2 is unsupported)");
+}
+
+const runtimeRoots = Object.keys(manifest.dependencies ?? {});
+const devRoots = Object.keys(manifest.devDependencies ?? {});
+const roots = includeDev ? [...runtimeRoots, ...devRoots] : runtimeRoots;
+if (roots.length === 0) fail("package.json declares no dependencies to check");
+
+const lockKey = (name) => `node_modules/${name}`;
+
+/** Normalise a licence expression into individual identifiers. */
+function licenceIds(raw) {
+  if (raw == null) return [];
+  const value = Array.isArray(raw) ? raw.join(" OR ") : String(raw);
+  return value
+    .replace(/[()]/g, " ")
+    .split(/\s+OR\s+|\s+AND\s+|\s*\/\s*|,\s*/i)
+    .map((part) => part.trim().replace(/\*$/, "").trim())
+    .filter((part) => part.length > 0);
+}
+
+const visited = new Set();
+const queue = roots.map(lockKey);
+const missing = [];
+const records = [];
+
+while (queue.length > 0) {
+  const key = queue.pop();
+  if (visited.has(key)) continue;
+  const entry = lockPackages[key];
+  if (!entry) {
+    missing.push(key.replace("node_modules/", ""));
+    continue;
+  }
+  visited.add(key);
+
+  const name = entry.name ?? key.replace(/^.*node_modules\//, "");
+  const rawLicence = entry.license ?? entry.licenses ?? null;
+  const ids = licenceIds(rawLicence);
+  records.push({
+    name,
+    version: entry.version ?? "unknown",
+    versionRange:
+      (manifest.dependencies ?? {})[name] ??
+      (manifest.devDependencies ?? {})[name] ??
+      null,
+    licence: rawLicence,
+    ids,
+    scope: runtimeRoots.includes(name) ? "runtime" : "transitive",
+  });
+
+  const childNames = [
+    ...Object.keys(entry.dependencies ?? {}),
+    ...Object.keys(entry.optionalDependencies ?? {}),
+    ...Object.keys(entry.peerDependencies ?? {}),
+  ];
+  for (const child of childNames) {
+    const childKey = lockKey(child);
+    if (lockPackages[childKey] && !visited.has(childKey)) queue.push(childKey);
+  }
+}
+
+const violations = records.filter(
+  (record) => record.ids.length === 0 || record.ids.some((id) => !ALLOWLIST.has(id)),
+);
+const undocumented = [];
+
+if (!includeDev && existsSync(DOC_PATH)) {
+  const doc = readFileSync(DOC_PATH, "utf8");
+  for (const name of runtimeRoots) {
+    if (!doc.includes(`\`${name}\``)) undocumented.push(name);
+  }
+}
+
+const counts = new Map();
+for (const record of records) {
+  const key = record.ids.length > 0 ? record.ids.join(" OR ") : "(none declared)";
+  counts.set(key, (counts.get(key) ?? 0) + 1);
+}
+const sortedCounts = [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+const sortedRecords = [...records].sort((a, b) => a.name.localeCompare(b.name));
+
+if (asJson) {
+  process.stdout.write(
+    JSON.stringify(
+      {
+        scope: includeDev ? "runtime+dev" : "runtime",
+        checked: records.length,
+        directRuntimeDependencies: runtimeRoots.length,
+        licenceCounts: Object.fromEntries(sortedCounts),
+        violations,
+        undocumentedDirectDependencies: undocumented,
+        missingLockEntries: missing,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+} else {
+  const width = Math.max(...sortedRecords.map((record) => record.name.length), 4);
+  process.stdout.write(
+    `Dependency licence check — ${records.length} package(s), scope: ${
+      includeDev ? "runtime + dev" : "runtime"
+    }\n\n`,
+  );
+  process.stdout.write(`${"package".padEnd(width)}  ${"version".padEnd(12)}  licence\n`);
+  process.stdout.write(`${"-".repeat(width)}  ${"-".repeat(12)}  ${"-".repeat(24)}\n`);
+  for (const record of sortedRecords) {
+    const licence = Array.isArray(record.licence)
+      ? record.licence.join(", ")
+      : (record.licence ?? "(none declared)");
+    process.stdout.write(
+      `${record.name.padEnd(width)}  ${String(record.version).padEnd(12)}  ${licence}\n`,
+    );
+  }
+  process.stdout.write("\nLicence summary:\n");
+  for (const [licence, count] of sortedCounts) {
+    process.stdout.write(`  ${licence}: ${count}\n`);
+  }
+  if (missing.length > 0) {
+    process.stdout.write(`\nNot resolved in the lockfile (platform-specific): ${missing.join(", ")}\n`);
+  }
+}
+
+if (violations.length > 0) {
+  process.stderr.write("\nlicence-check: FAILED — non-allowlisted or undeclared licence(s):\n");
+  for (const record of violations) {
+    process.stderr.write(
+      `  ${record.name}@${record.version}: ${
+        Array.isArray(record.licence) ? record.licence.join(", ") : (record.licence ?? "(none declared)")
+      }\n`,
+    );
+  }
+  process.stderr.write(`Allowlist: ${[...ALLOWLIST].sort().join(", ")}\n`);
+  process.exit(1);
+}
+
+if (undocumented.length > 0) {
+  process.stderr.write(
+    `\nlicence-check: FAILED — runtime dependencies missing from THIRD_PARTY_LICENSES.md: ${undocumented.join(
+      ", ",
+    )}\n`,
+  );
+  process.exit(1);
+}
+
+process.stdout.write(
+  `\nlicence-check: PASSED — ${records.length} package(s) checked against the allowlist.\n`,
+);

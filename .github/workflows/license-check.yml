@@ -1,0 +1,124 @@
+name: Licence Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-licences:
+    name: Python dependency licence allowlist (pip-licenses)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies (dev group included)
+        run: uv sync --dev --frozen
+
+      - name: Generate licence inventory
+        # Dev-group tooling is installed as well, so the inventory covers the
+        # whole resolved environment, not just the runtime closure.
+        run: uv run --with pip-licenses pip-licenses --format=json --with-urls --output-file python-licences.json
+
+      - name: Enforce licence allowlist
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          import sys
+
+          # Allowlist covers SPDX identifiers plus the legacy classifier strings that
+          # setuptools/python metadata still reports (pip-licenses prints both).
+          ALLOWED = {
+              "0bsd",
+              "apache-2.0",
+              "apache software license",
+              "bsd",
+              "bsd license",
+              "bsd-2-clause",
+              "bsd-3-clause",
+              "isc",
+              "mit",
+              "mit license",
+              "mit-0",
+              "mpl-2.0",
+              "mozilla public license 2.0 (mpl 2.0)",
+              "psf-2.0",
+              "the unlicense (unlicense)",
+              "unlicense",
+          }
+
+          packages = json.load(open("python-licences.json", encoding="utf-8"))
+          if not packages:
+              sys.exit("no packages reported by pip-licenses")
+
+          violations = []
+          for pkg in packages:
+              raw = pkg.get("License") or ""
+              tokens = [
+                  token.strip().lower()
+                  for token in re.split(r";|,|\s+OR\s+|\s+AND\s+|\s*/\s*|\s*\|\s*", raw)
+                  if token.strip()
+              ]
+              if not tokens or any(token not in ALLOWED for token in tokens):
+                  violations.append((pkg.get("Name"), pkg.get("Version"), raw or "(none declared)"))
+
+          if violations:
+              print(f"FAILED — {len(violations)} package(s) outside the allowlist:")
+              for name, version, licence in sorted(violations):
+                  print(f"  {name}=={version}: {licence}")
+              print("Allowlist: " + ", ".join(sorted(ALLOWED)))
+              sys.exit(1)
+
+          print(f"PASSED — {len(packages)} Python package(s) checked against the allowlist.")
+          PY
+
+      - name: Upload licence inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-licences
+          path: python-licences.json
+          if-no-files-found: warn
+
+  npm-licences:
+    name: Web UI dependency licence allowlist (package-lock.json)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check runtime dependency licences
+        # Stdlib-only: parses web/package-lock.json, needs no `npm ci`.
+        run: node web/scripts/license-check.mjs
+
+      - name: Check runtime dependency licences (JSON evidence)
+        run: node web/scripts/license-check.mjs --json > npm-licences.json
+
+      - name: Upload licence inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-licences
+          path: npm-licences.json
+          if-no-files-found: warn

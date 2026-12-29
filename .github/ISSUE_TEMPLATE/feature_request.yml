@@ -1,0 +1,63 @@
+name: Feature request
+description: Propose a capability, an integration or a UX change
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the suggestion. Please describe the problem before the solution — the
+        smallest change that solves your real use case is the one most likely to land.
+        Check the README, product guides under `docs/`, and `SECURITY.md` ("Not implemented")
+        first so deferred scope is not re-requested.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: The workflow that is awkward today, and for whom (which clients, how many machines).
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What you would like MCP for MCP to do. Config examples, API shapes or UI sketches welcome.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds you already use, or other tools that solve it.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Permissions / policy engine
+        - Upstream transports and supervision
+        - Client support (snippets, bridge, transports)
+        - Web UI
+        - Admin API / CLI
+        - Vault and secrets
+        - Installers / Docker / packaging
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and the docs, and this is not already covered.
+          required: true
+        - label: This request does not require exposing secrets or weakening deny-by-default permissions.
+          required: true

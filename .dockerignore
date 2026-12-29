@@ -1,0 +1,51 @@
+# VCS & reference material (never copy into build context)
+.git/
+.gitignore
+.github/
+reference/
+spike/
+docs/
+
+# Virtualenvs, caches, and build outputs
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Frontend build noise (web/ source files ARE needed for the frontend build stage)
+web/node_modules/
+web/dist/
+mcp_for_mcp/ui_dist/
+
+# Tests & Playwright artifacts
+tests/
+playwright/
+test-results/
+playwright-report/
+
+# Secrets & local runtime state (never leak into image)
+.env
+.env.*
+!.env.example
+*.local.json
+secrets.enc
+master.key
+state.db
+state.db-*
+*.bak
+data/
+
+# OS & editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
