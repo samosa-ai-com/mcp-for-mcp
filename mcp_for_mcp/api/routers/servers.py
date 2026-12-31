@@ -39,6 +39,7 @@ from mcp_for_mcp.api.schemas import (
     UpstreamServerSyncResponse,
     UpstreamServerUpdateRequest,
 )
+from mcp_for_mcp.api.session_counts import count_active_sessions
 from mcp_for_mcp.auth.policy import PolicyEngine
 from mcp_for_mcp.db.repositories import (
     AccessRuleRepository,
@@ -488,12 +489,7 @@ async def _build_runtime_status(
     else:
         health_state = UpstreamHealthState.UNKNOWN
 
-    active_sessions = 0
-    if server.enabled:
-        if pool is not None and server.transport == UpstreamTransport.STDIO:
-            active_sessions = pool.stats().per_server_counts.get(server.slug, 0)
-        elif registry.get_spec(server.slug) is not None:
-            active_sessions = 1
+    active_sessions = count_active_sessions(server, registry=registry, pool=pool)
 
     provider = registry.aggregate.get_upstream(server.slug)
     in_flight_calls = provider.in_flight if isinstance(provider, DrainableProvider) else 0

@@ -25,6 +25,7 @@ from mcp_for_mcp.api.deps import (
     get_supervisor,
 )
 from mcp_for_mcp.api.errors import ApiError
+from mcp_for_mcp.api.session_counts import count_active_sessions
 from mcp_for_mcp.auth.models import Principal
 from mcp_for_mcp.db.repositories import (
     AgentRepository,
@@ -705,9 +706,9 @@ async def get_overview_dashboard(
             )
         )
 
-    active_sessions = len(getattr(registry, "_sessions", ()))
-    if pool is not None:
-        active_sessions = max(active_sessions, len(getattr(pool, "_per_session", {})))
+    active_sessions = sum(
+        count_active_sessions(server, registry=registry, pool=pool) for server in servers
+    )
 
     machine_names = {m.id: m.display_name for m in machines}
     agent_names = {a.id: a.display_name for a in agents}

@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Navigation stays in view: the desktop sidebar and top bar are sticky, the sidebar scrolls on
   short screens, and focused or linked elements are no longer hidden behind the top bar.
 - Browser-native date icons, scrollbars, checkboxes and select lists follow the active theme.
+- The Overview's active session count now matches the Servers page; it used to miss the sessions
+  that agents share.
 
 ## [1.0.0] - 2026-12-31
 
