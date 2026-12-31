@@ -87,18 +87,20 @@ describe("index.css contrast", () => {
       }
     });
 
-    it(`${name} theme status colours meet 4.5:1 on their 10% tint over --card`, () => {
+    it(`${name} theme status colours meet 4.5:1 on their 10% tint over --card and --muted`, () => {
       for (const status of [
         "status-healthy",
         "status-degraded",
         "status-failed",
       ]) {
-        const tint = tintOver(tokens[status], tokens.card, 0.1);
-        const ratio = contrast(tokens[status], tint);
-        expect(
-          ratio,
-          `${name} --${status} on 10% tint ${tint}: ${ratio.toFixed(2)}`
-        ).toBeGreaterThanOrEqual(4.5);
+        for (const surface of ["card", "muted"]) {
+          const tint = tintOver(tokens[status], tokens[surface], 0.1);
+          const ratio = contrast(tokens[status], tint);
+          expect(
+            ratio,
+            `${name} --${status} on 10% tint over --${surface}: ${ratio.toFixed(2)}`
+          ).toBeGreaterThanOrEqual(4.5);
+        }
       }
     });
   }

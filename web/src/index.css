@@ -27,7 +27,7 @@
   --radius: 0.5rem;
 
   /* Semantic upstream & gateway status tokens (WCAG AA >= 4.5:1 on light surfaces) */
-  --status-healthy: #0a7a52;
+  --status-healthy: #08734d;
   --status-degraded: #9a4a06;
   --status-restarting: #1d4ed8;
   --status-starting: #4338ca;
@@ -36,7 +36,7 @@
   --status-unknown: #475569;
 
   --code-key: #0369a1;
-  --code-string: #0a7a52;
+  --code-string: #08734d;
   --code-token: #9a4a06;
   --code-keyword: #6d28d9;
 }
