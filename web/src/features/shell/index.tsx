@@ -221,7 +221,7 @@ export function AppShell() {
           </button>
       </div>
 
-      <nav aria-label="Primary navigation" className="flex-1 space-y-1 p-3">
+      <nav aria-label="Primary navigation" className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
         {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
@@ -274,7 +274,7 @@ export function AppShell() {
       </a>
 
       {/* Desktop persistent sidebar */}
-      <aside className="hidden w-56 shrink-0 border-r border-border bg-card/60 md:flex md:flex-col">
+      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 border-r border-border bg-card/60 md:flex md:flex-col">
         {navContent}
       </aside>
 
@@ -300,8 +300,8 @@ export function AppShell() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top status bar */}
-        <header className="flex h-14 items-center justify-between gap-3 border-b border-border bg-card/40 px-4 md:px-6">
-          <div className="flex items-center gap-2.5">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-background px-4 md:px-6">
+          <div className="flex items-center gap-4">
             <Button
               variant="ghost"
               size="icon"

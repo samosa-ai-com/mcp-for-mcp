@@ -126,6 +126,10 @@
     border-color: var(--border);
   }
 
+  html {
+    scroll-padding-top: 4.5rem;
+  }
+
   html,
   body {
     background-color: var(--background);
