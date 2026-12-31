@@ -137,6 +137,12 @@
     scroll-padding-top: 4.5rem;
   }
 
+  @media (min-width: 48rem) {
+    html {
+      scroll-padding-top: 1rem;
+    }
+  }
+
   html,
   body {
     background-color: var(--background);

@@ -603,7 +603,7 @@ export default function ToolsPage() {
         <div
           ref={detailsRef}
           data-testid="catalog-details"
-          className="space-y-2 lg:sticky lg:top-[4.5rem] lg:col-span-6 lg:max-h-[calc(100dvh-5.5rem)] lg:self-start lg:overflow-y-auto"
+          className="space-y-2 lg:sticky lg:top-8 lg:col-span-6 lg:max-h-[calc(100dvh-4rem)] lg:self-start lg:overflow-y-auto"
         >
           {selected && (
             <Button

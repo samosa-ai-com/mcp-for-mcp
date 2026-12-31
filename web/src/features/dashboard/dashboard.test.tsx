@@ -208,7 +208,10 @@ describe("Dashboard & AppShell", () => {
     expect(screen.getByText("128 calls")).toBeInTheDocument();
     expect(screen.getByText("3 errors")).toBeInTheDocument();
     expect(screen.getByText("1 denied")).toBeInTheDocument();
-    expect(screen.getByText("Gateway healthy")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "1 server needs attention" })).toHaveAttribute(
+      "href",
+      "/"
+    );
     expect(screen.getByRole("img", { name: /24-hour tool calls/i })).toBeInTheDocument();
     expect(screen.queryByText(/Local servers use the gateway computer's files/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Refresh/i })).not.toBeInTheDocument();

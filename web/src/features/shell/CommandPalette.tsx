@@ -5,6 +5,7 @@ import { Command } from "cmdk";
 import {
   Bot,
   FileCode2,
+  Import,
   Laptop,
   RotateCw,
   ScrollText,
@@ -154,7 +155,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
 
             <Command.Group
               heading="Actions"
-              className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
+              className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
             >
               <Command.Item
                 value="action copy snippet client config"
@@ -166,6 +167,17 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                   <span>Copy client snippet</span>
                 </span>
                 <span className="text-xs text-muted-foreground">/snippets</span>
+              </Command.Item>
+              <Command.Item
+                value="action import servers configuration"
+                onSelect={() => goTo("/import")}
+                className={itemClass}
+              >
+                <span className="flex items-center gap-2">
+                  <Import className="h-4 w-4 text-muted-foreground" />
+                  <span>Import servers</span>
+                </span>
+                <span className="text-xs text-muted-foreground">/import</span>
               </Command.Item>
               <Command.Item
                 value="action setup wizard onboarding"
@@ -194,7 +206,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
             {servers.length > 0 && (
               <Command.Group
                 heading="Servers"
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
+                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
               >
                 {servers.map((server) => (
                   <Command.Item
@@ -250,7 +262,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
             {tools.length > 0 && (
               <Command.Group
                 heading="Tools"
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
+                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
               >
                 {tools.slice(0, 30).map((tool) => (
                   <Command.Item
@@ -274,7 +286,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
             {machines.length > 0 && (
               <Command.Group
                 heading="Machines"
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
+                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
               >
                 {machines.map((machine) => (
                   <Command.Item
@@ -301,7 +313,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
             {agents.length > 0 && (
               <Command.Group
                 heading="Agents"
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
+                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
               >
                 {agents.map((agent) => (
                   <Command.Item

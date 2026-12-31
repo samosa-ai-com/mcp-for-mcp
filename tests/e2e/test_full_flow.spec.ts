@@ -24,9 +24,11 @@ test("full E2E flow: setup -> import with secret extraction -> 4-stage test -> p
     }
   });
 
-  // 1. Fresh DB: open /setup wizard, verify First-run setup badge, and complete/skip via UI
+  // 1. Fresh DB: open /setup wizard from Settings, verify First-run setup badge, and complete/skip via UI
   await page.goto("/");
-  await page.getByRole("link", { name: "Setup Wizard" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings\/secrets$/);
+  await page.getByRole("link", { name: "Open the setup wizard" }).click();
   await expect(page).toHaveURL(/\/setup$/);
   await expect(
     page.getByRole("heading", { name: /MCP for MCP setup wizard/i })
@@ -35,8 +37,12 @@ test("full E2E flow: setup -> import with secret extraction -> 4-stage test -> p
   await page.getByRole("button", { name: /Skip setup/i }).click();
   await expect(page).toHaveURL(/\/$/);
 
-  // 2. Config Importer: paste Claude JSON with hardcoded dummy API key
-  await page.goto("/import");
+  // 2. Config Importer: reach Import from Servers (whose empty list must refresh after the import)
+  //    and paste Claude JSON with hardcoded dummy API key
+  await page.getByRole("link", { name: "Servers" }).click();
+  await expect(page.getByText("No servers yet")).toBeVisible();
+  await page.getByRole("link", { name: "Import" }).click();
+  await expect(page).toHaveURL(/\/import$/);
   const claudeConfig = JSON.stringify(
     {
       mcpServers: {
