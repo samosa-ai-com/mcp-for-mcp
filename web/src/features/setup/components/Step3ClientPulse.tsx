@@ -348,8 +348,8 @@ export function Step3ClientPulse({
             className={cn(
               "inline-flex items-center gap-2 text-xs font-medium",
               isConnected
-                ? "border-status-healthy/40 bg-status-healthy/10 text-status-healthy"
-                : "border-status-degraded/30 bg-status-degraded/10 text-status-degraded"
+                ? "text-status-healthy"
+                : "text-status-degraded"
             )}
           >
             {isConnected ? (
