@@ -181,7 +181,7 @@ export function ReviewTable({
                         <code className="font-mono text-xs text-foreground">
                           {candidate.slug}
                         </code>
-                        <Badge variant="secondary" className="text-[11px]">
+                        <Badge variant="secondary" className="text-xs">
                           {transportLabel(candidate.transport)}
                         </Badge>
                         {candidate.collision_status === "collision" ? (
@@ -226,7 +226,7 @@ export function ReviewTable({
                           {envEntries.map(([k, v]) => (
                             <span
                               key={`env-${k}`}
-                              className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
+                              className="inline-flex items-center gap-1 rounded-sm border border-border bg-muted/40 px-2 py-0.5 font-mono text-xs text-muted-foreground"
                             >
                               <span className="font-medium text-foreground">
                                 {k}
@@ -238,7 +238,7 @@ export function ReviewTable({
                           {headerEntries.map(([k, v]) => (
                             <span
                               key={`hdr-${k}`}
-                              className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
+                              className="inline-flex items-center gap-1 rounded-sm border border-border bg-muted/40 px-2 py-0.5 font-mono text-xs text-muted-foreground"
                             >
                               <span className="font-medium text-foreground">
                                 {k}
@@ -276,7 +276,7 @@ export function ReviewTable({
                                 onActionChange(candidate.source_key, opt.value)
                               }
                               className={cn(
-                                "rounded px-2.5 py-1 text-xs font-medium transition-colors",
+                                "rounded-sm px-2.5 py-1 text-xs font-medium transition-colors",
                                 selected
                                   ? "bg-background text-foreground shadow-xs"
                                   : "text-muted-foreground hover:text-foreground"
@@ -333,7 +333,7 @@ export function ReviewTable({
                         {secrets.map((sec) => (
                           <div
                             key={sec.id}
-                            className="flex flex-col gap-2 rounded border border-border/70 bg-background/80 px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
+                            className="flex flex-col gap-2 rounded-sm border border-border/70 bg-background/80 px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
                           >
                             <div className="min-w-0 space-y-0.5">
                               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -342,7 +342,7 @@ export function ReviewTable({
                                 </code>
                                 <Badge
                                   variant="outline"
-                                  className="font-mono text-[11px]"
+                                  className="font-mono text-xs"
                                 >
                                   {sec.maskedPreview}
                                 </Badge>
@@ -350,7 +350,7 @@ export function ReviewTable({
                                   <Badge variant="healthy">In Vault</Badge>
                                 )}
                               </div>
-                              <p className="text-[11px] text-muted-foreground">
+                              <p className="text-xs text-muted-foreground">
                                 {sec.reason}
                               </p>
                             </div>
@@ -372,11 +372,11 @@ export function ReviewTable({
                                       e.target.value
                                     )
                                   }
-                                  className="h-7 w-44 rounded border border-input bg-background px-2 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                                  className="h-7 w-44 rounded-sm border border-input bg-background px-2 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
                                 />
                               </label>
 
-                              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-border bg-muted/40 px-2 py-1 text-xs font-medium">
+                              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-muted/40 px-2 py-1 text-xs font-medium">
                                 <input
                                   type="checkbox"
                                   checked={sec.promote}
@@ -387,7 +387,7 @@ export function ReviewTable({
                                       sec.id
                                     )
                                   }
-                                  className="h-3.5 w-3.5 rounded border-input accent-primary"
+                                  className="h-3.5 w-3.5 rounded-sm border-input accent-primary"
                                 />
                                 <span>Promote to Vault</span>
                               </label>
@@ -425,7 +425,7 @@ export function ReviewTable({
                                     : "outline"
                               }
                               title={st.error ?? st.summary}
-                              className="font-mono text-[11px]"
+                              className="font-mono text-xs"
                             >
                               {st.stage}: {st.status} ({st.duration_ms}ms)
                             </Badge>

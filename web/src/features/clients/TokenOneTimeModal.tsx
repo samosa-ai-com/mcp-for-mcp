@@ -50,7 +50,7 @@ export function TokenOneTimeModal({
         }
       }}
     >
-      <div className="w-full max-w-lg rounded-xl border border-border bg-card p-5 shadow-2xl">
+      <div className="w-full max-w-lg rounded-lg border border-border bg-card p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-secondary">

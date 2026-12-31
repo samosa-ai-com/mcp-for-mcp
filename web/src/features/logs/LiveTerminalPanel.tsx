@@ -160,14 +160,14 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
                 </CardTitle>
                 <Badge
                   variant={sseBadgeVariant}
-                  className="shrink-0 whitespace-nowrap text-[11px]"
+                  className="shrink-0 whitespace-nowrap text-xs"
                 >
                   SSE: {sseState}
                 </Badge>
                 {paused && (
                   <Badge
                     variant="degraded"
-                    className="shrink-0 whitespace-nowrap text-[11px]"
+                    className="shrink-0 whitespace-nowrap text-xs"
                   >
                     Paused
                   </Badge>

@@ -134,7 +134,7 @@ export function LocalScanPanel({
                         <span className="text-sm font-medium text-foreground">
                           {src.display_name}
                         </span>
-                        <Badge variant="secondary" className="font-mono text-[11px]">
+                        <Badge variant="secondary" className="font-mono text-xs">
                           {src.client_type}
                         </Badge>
                         {src.exists && src.readable && !src.error ? (

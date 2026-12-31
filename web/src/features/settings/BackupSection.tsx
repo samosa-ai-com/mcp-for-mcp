@@ -196,7 +196,7 @@ export function BackupSection() {
                 className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-accent"
               />
               {importFilename && (
-                <p className="font-mono text-[11px] text-muted-foreground">
+                <p className="font-mono text-xs text-muted-foreground">
                   Loaded: {importFilename}
                 </p>
               )}
@@ -272,7 +272,7 @@ export function BackupSection() {
                 type="checkbox"
                 checked={dryRun}
                 onChange={(e) => setDryRun(e.target.checked)}
-                className="rounded border-border"
+                className="rounded-sm border-border"
               />
               Dry-run (validate without applying changes)
             </label>
@@ -293,7 +293,7 @@ export function BackupSection() {
                 <span>
                   {importResult.dry_run ? "Dry-Run Summary" : "Import Applied"}
                 </span>
-                <Badge variant="outline" className="font-mono text-[11px]">
+                <Badge variant="outline" className="font-mono text-xs">
                   mode: {importResult.mode}
                 </Badge>
               </div>

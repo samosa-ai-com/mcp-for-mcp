@@ -222,16 +222,16 @@ export function SecretsVaultSection() {
                     : "border-status-degraded/40 bg-status-degraded/10 text-foreground"
                 }`}
               >
-                <div className="flex items-start gap-2.5">
+                <div className="flex min-w-0 items-start gap-2.5">
                   {vaultHealth.available ? (
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-status-healthy" />
                   ) : (
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-degraded" />
                   )}
-                  <div className="space-y-0.5">
+                  <div className="min-w-0 space-y-0.5 break-words">
                     <div className="flex flex-wrap items-center gap-2 font-medium">
-                      <span>{vaultHealth.banner_title}</span>
-                      <Badge variant="outline" className="font-mono text-[11px]">
+                      <span className="min-w-0">{vaultHealth.banner_title}</span>
+                      <Badge variant="outline" className="font-mono text-xs">
                         backend: {vaultHealth.active_backend}
                       </Badge>
                     </div>
@@ -322,7 +322,7 @@ export function SecretsVaultSection() {
                           {secret.masked_indicator || "••••••••"}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5">
-                          <Badge variant="outline" className="font-mono text-[11px]">
+                          <Badge variant="outline" className="font-mono text-xs">
                             {secret.backend}
                           </Badge>
                         </td>
@@ -335,7 +335,7 @@ export function SecretsVaultSection() {
                                 <Badge
                                   key={`${ref.server_id}-${ref.field}-${ref.key}`}
                                   variant="secondary"
-                                  className="font-mono text-[11px]"
+                                  className="font-mono text-xs"
                                   title={`${ref.server_display_name} (${ref.field}:${ref.key})`}
                                 >
                                   {ref.server_slug}
@@ -502,7 +502,7 @@ export function SecretsVaultSection() {
                   <Badge
                     key={`${name}-${idx}`}
                     variant="outline"
-                    className="font-mono text-[11px]"
+                    className="font-mono text-xs"
                   >
                     {name}
                   </Badge>
@@ -515,7 +515,7 @@ export function SecretsVaultSection() {
                 type="checkbox"
                 checked={bulkOverwrite}
                 onChange={(e) => setBulkOverwrite(e.target.checked)}
-                className="rounded border-border"
+                className="rounded-sm border-border"
               />
               Overwrite existing secrets
             </label>

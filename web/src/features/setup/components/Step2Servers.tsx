@@ -385,7 +385,7 @@ export function Step2Servers({
                     >
                       <div className="flex w-full items-center justify-between gap-2">
                         <span className="text-sm font-medium">{tpl.display_name}</span>
-                        <Badge variant="outline" className="font-mono text-[11px]">
+                        <Badge variant="outline" className="font-mono text-xs">
                           {tpl.transport}
                         </Badge>
                       </div>
@@ -404,7 +404,7 @@ export function Step2Servers({
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold">Server Draft</h3>
-                <Badge variant="secondary" className="font-mono text-[11px]">
+                <Badge variant="secondary" className="font-mono text-xs">
                   {draft.templateId}
                 </Badge>
               </div>
@@ -636,7 +636,7 @@ export function Step2Servers({
                               {src.exists ? `${src.server_count} servers` : "Not found"}
                             </Badge>
                           </div>
-                          <div className="font-mono text-[11px] text-muted-foreground">
+                          <div className="font-mono text-xs text-muted-foreground">
                             {src.path}
                           </div>
                         </div>
@@ -686,7 +686,7 @@ export function Step2Servers({
                     Parsed Preview ({parsedResult.candidates?.length ?? 0} server
                     {(parsedResult.candidates?.length ?? 0) === 1 ? "" : "s"})
                   </div>
-                  <Badge variant="outline" className="font-mono text-[11px]">
+                  <Badge variant="outline" className="font-mono text-xs">
                     {parsedResult.detected_format}
                   </Badge>
                 </div>
@@ -705,7 +705,7 @@ export function Step2Servers({
                         <div className="flex items-start gap-2.5">
                           <input
                             type="checkbox"
-                            className="mt-0.5 h-4 w-4 rounded border-input"
+                            className="mt-0.5 h-4 w-4 rounded-sm border-input"
                             checked={Boolean(selectedSlugs[cand.source_key])}
                             onChange={(e) =>
                               setSelectedSlugs((prev) => ({
@@ -720,20 +720,20 @@ export function Step2Servers({
                               <span className="font-mono text-muted-foreground">
                                 {cand.slug}
                               </span>
-                              <Badge variant="outline" className="font-mono text-[11px]">
+                              <Badge variant="outline" className="font-mono text-xs">
                                 {cand.transport}
                               </Badge>
                               {cand.collision_status === "collision" && (
                                 <Badge variant="degraded">collision</Badge>
                               )}
                             </div>
-                            <div className="font-mono text-[11px] text-muted-foreground">
+                            <div className="font-mono text-xs text-muted-foreground">
                               {cand.transport === "stdio"
                                 ? `${cand.command ?? ""} ${(cand.args ?? []).join(" ")}`
                                 : cand.url}
                             </div>
                             {(cand.detected_secrets?.length ?? 0) > 0 && (
-                              <div className="text-[11px] text-status-degraded">
+                              <div className="text-xs text-status-degraded">
                                 {cand.detected_secrets?.length} secret reference(s) detected (redacted)
                               </div>
                             )}
@@ -786,7 +786,7 @@ export function Step2Servers({
                 >
                   <Server className="h-3.5 w-3.5 text-primary" />
                   <span className="font-medium">{srv.display_name}</span>
-                  <span className="font-mono text-[11px] text-muted-foreground">
+                  <span className="font-mono text-xs text-muted-foreground">
                     {srv.slug}
                   </span>
                 </div>

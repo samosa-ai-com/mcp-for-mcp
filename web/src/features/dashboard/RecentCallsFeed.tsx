@@ -146,7 +146,7 @@ export function RecentCallsFeed({ initialCalls }: RecentCallsFeedProps) {
                     </span>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] text-muted-foreground">
+                  <div className="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground">
                     <span>{call.duration_ms}ms</span>
                     <span>{formatTime(call.ts)}</span>
                   </div>

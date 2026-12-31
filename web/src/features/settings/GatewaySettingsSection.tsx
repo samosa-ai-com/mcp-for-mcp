@@ -68,20 +68,20 @@ function StringListEditor({
         </Button>
       </div>
       {items.length === 0 ? (
-        <p className="text-[11px] text-muted-foreground">None configured.</p>
+        <p className="text-xs text-muted-foreground">None configured.</p>
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {items.map((item) => (
             <span
               key={item}
-              className="inline-flex min-h-7 items-center gap-1 rounded-md border border-input bg-card px-2 font-mono text-[11px]"
+              className="inline-flex min-h-7 items-center gap-1 rounded-md border border-input bg-card px-2 font-mono text-xs"
             >
               <span>{item}</span>
               <button
                 type="button"
                 aria-label={`Remove ${item}`}
                 onClick={() => onChange(items.filter((x) => x !== item))}
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -194,7 +194,7 @@ export function GatewaySettingsSection() {
           </div>
 
           {settingsQuery.data && (
-            <span className="font-mono text-[11px] text-muted-foreground">
+            <span className="font-mono text-xs text-muted-foreground">
               Active:{" "}
               {settingsQuery.data.network_info.effective_scheme}://
               {settingsQuery.data.network_info.effective_bind_host}:
@@ -279,7 +279,7 @@ export function GatewaySettingsSection() {
                         setBindHost("0.0.0.0");
                       }
                     }}
-                    className="rounded border-border"
+                    className="rounded-sm border-border"
                   />
                   LAN Mode Enabled
                 </label>
@@ -309,7 +309,7 @@ export function GatewaySettingsSection() {
                   type="checkbox"
                   checked={tlsEnabled}
                   onChange={(e) => setTlsEnabled(e.target.checked)}
-                  className="rounded border-border"
+                  className="rounded-sm border-border"
                 />
                 Enable TLS (HTTPS)
               </label>

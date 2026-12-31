@@ -110,7 +110,7 @@ export function AttentionQueue({ items, servers }: AttentionQueueProps) {
                     </div>
                     <p className="text-xs text-muted-foreground">{item.message}</p>
                     {item.action_hint && (
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         Hint: {item.action_hint}
                       </p>
                     )}

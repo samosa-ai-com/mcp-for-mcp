@@ -368,7 +368,7 @@ export default function ClientsPage() {
                   </code>
                   <Badge
                     variant={selectedMachine.enabled ? "healthy" : "failed"}
-                    className="text-[11px]"
+                    className="text-xs"
                   >
                     {selectedMachine.enabled ? "Active" : "Killed"}
                   </Badge>
@@ -386,7 +386,7 @@ export default function ClientsPage() {
                       aria-selected={scopeView === "agents"}
                       onClick={() => setScopeView("agents")}
                       className={cn(
-                        "min-h-10 rounded px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5",
+                        "min-h-10 rounded-sm px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5",
                         scopeView === "agents"
                           ? "bg-background text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
@@ -400,7 +400,7 @@ export default function ClientsPage() {
                       aria-selected={scopeView === "machine_ceiling"}
                       onClick={() => setScopeView("machine_ceiling")}
                       className={cn(
-                        "min-h-10 rounded px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5",
+                        "min-h-10 rounded-sm px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5",
                         scopeView === "machine_ceiling"
                           ? "bg-background text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
@@ -514,7 +514,7 @@ export default function ClientsPage() {
                             )}
                           />
                           <span>{agent.display_name}</span>
-                          <code className="font-mono text-[11px] text-muted-foreground">
+                          <code className="font-mono text-xs text-muted-foreground">
                             {agent.slug}
                           </code>
                         </button>
@@ -528,7 +528,7 @@ export default function ClientsPage() {
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                              <CardTitle className="text-lg">
+                              <CardTitle>
                                 {selectedAgent.display_name}
                               </CardTitle>
                               <code className="font-mono text-xs text-muted-foreground">
@@ -584,7 +584,7 @@ export default function ClientsPage() {
                                   }
                                 }}
                                 className={cn(
-                                  "min-h-10 rounded px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5",
+                                  "min-h-10 rounded-sm px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5",
                                   selectedAgent.discovery_mode === "direct"
                                     ? "bg-background text-foreground shadow-xs"
                                     : "text-muted-foreground hover:text-foreground"
@@ -609,7 +609,7 @@ export default function ClientsPage() {
                                   }
                                 }}
                                 className={cn(
-                                  "inline-flex min-h-10 items-center gap-1 rounded px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5",
+                                  "inline-flex min-h-10 items-center gap-1 rounded-sm px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5",
                                   selectedAgent.discovery_mode === "lazy_bm25"
                                     ? "bg-background text-foreground shadow-xs"
                                     : "text-muted-foreground hover:text-foreground"
@@ -671,7 +671,7 @@ export default function ClientsPage() {
                               <Badge
                                 key={toolName}
                                 variant="secondary"
-                                className="font-mono text-[11px]"
+                                className="font-mono text-xs"
                               >
                                 {toolName}
                               </Badge>

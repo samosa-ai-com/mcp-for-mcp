@@ -149,7 +149,7 @@ export function ConfigInputZone({
                   : "Drag & drop a .json / .toml file here, or paste config below"}
               </span>
               {droppedFileName && (
-                <Badge variant="secondary" className="font-mono text-[11px]">
+                <Badge variant="secondary" className="font-mono text-xs">
                   {droppedFileName}
                 </Badge>
               )}

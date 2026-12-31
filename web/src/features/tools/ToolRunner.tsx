@@ -149,7 +149,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           <h3 className="text-sm font-semibold text-foreground">
             Try It Runner
           </h3>
-          <Badge variant="outline" className="font-mono text-[11px]">
+          <Badge variant="outline" className="font-mono text-xs">
             admin-playground
           </Badge>
         </div>
@@ -163,7 +163,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
             type="button"
             onClick={() => handleToggleMode("form")}
             className={cn(
-              "rounded px-2.5 py-1 text-xs font-medium transition-colors",
+              "rounded-sm px-2.5 py-1 text-xs font-medium transition-colors",
               mode === "form"
                 ? "bg-background text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground"
@@ -175,7 +175,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
             type="button"
             onClick={() => handleToggleMode("raw")}
             className={cn(
-              "inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors",
+              "inline-flex items-center gap-1 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors",
               mode === "raw"
                 ? "bg-background text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground"
@@ -211,7 +211,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                           <span className="ml-0.5 text-status-failed">*</span>
                         )}
                       </label>
-                      <span className="font-mono text-[11px] text-muted-foreground">
+                      <span className="font-mono text-xs text-muted-foreground">
                         {field.kind}
                       </span>
                     </div>
@@ -231,7 +231,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                               [field.name]: e.target.checked,
                             }))
                           }
-                          className="h-4 w-4 rounded border-border"
+                          className="h-4 w-4 rounded-sm border-border"
                         />
                         <span className="text-foreground">
                           {val ? "true" : "false"}
@@ -331,7 +331,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
               type="checkbox"
               checked={simulateAsAgent}
               onChange={(e) => setSimulateAsAgent(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-border"
+              className="h-3.5 w-3.5 rounded-sm border-border"
             />
             <span>Simulate policy check as previewed agent</span>
           </label>
@@ -371,7 +371,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           </div>
           <p className="text-foreground">{invokeError.message}</p>
           {Object.keys(invokeError.details).length > 0 && (
-            <pre className="overflow-x-auto rounded bg-background/80 p-2 font-mono text-[11px] text-muted-foreground">
+            <pre className="overflow-x-auto rounded-sm bg-background/80 p-2 font-mono text-xs text-muted-foreground">
               {JSON.stringify(invokeError.details, null, 2)}
             </pre>
           )}
@@ -406,7 +406,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           </div>
 
           {invokeResult.error_message && (
-            <div className="rounded border border-status-failed/30 bg-status-failed/10 px-2.5 py-2 font-mono text-xs text-status-failed">
+            <div className="rounded-sm border border-status-failed/30 bg-status-failed/10 px-2.5 py-2 font-mono text-xs text-status-failed">
               {invokeResult.error_code ? `[${invokeResult.error_code}] ` : ""}
               {invokeResult.error_message}
             </div>
@@ -414,10 +414,10 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
 
           {invokeResult.structured_content && (
             <div className="space-y-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Structured Content
               </span>
-              <pre className="max-h-60 overflow-auto rounded border border-border bg-background p-2.5 font-mono text-xs text-foreground">
+              <pre className="max-h-60 overflow-auto rounded-sm border border-border bg-background p-2.5 font-mono text-xs text-foreground">
                 {JSON.stringify(invokeResult.structured_content, null, 2)}
               </pre>
             </div>
@@ -425,7 +425,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
 
           {invokeResult.content && invokeResult.content.length > 0 && (
             <div className="space-y-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Output Content
               </span>
               <div className="space-y-1.5">
@@ -437,7 +437,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                   return (
                     <pre
                       key={idx}
-                      className="max-h-60 overflow-auto rounded border border-border bg-background p-2.5 font-mono text-xs text-foreground"
+                      className="max-h-60 overflow-auto rounded-sm border border-border bg-background p-2.5 font-mono text-xs text-foreground"
                     >
                       {text}
                     </pre>

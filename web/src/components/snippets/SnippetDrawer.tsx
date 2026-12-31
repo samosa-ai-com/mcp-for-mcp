@@ -97,7 +97,7 @@ export function SnippetModal({
         }
       }}
     >
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-xl border border-border bg-background text-foreground shadow-2xl">
+      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-lg border border-border bg-background text-foreground shadow-2xl">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-foreground">

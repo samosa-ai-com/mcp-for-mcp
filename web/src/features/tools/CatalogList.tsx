@@ -181,7 +181,7 @@ export function CatalogList({
                           {tool.exposed_name}
                         </span>
                         {over64 && (
-                          <Badge variant="degraded" className="text-[11px]">
+                          <Badge variant="degraded" className="text-xs">
                             <AlertTriangle className="h-3 w-3" />
                             &gt;64-char aliased
                           </Badge>
@@ -190,7 +190,7 @@ export function CatalogList({
                           <Badge
                             key={b.key}
                             variant={b.variant}
-                            className="text-[11px]"
+                            className="text-xs"
                           >
                             {b.label}
                           </Badge>
@@ -289,12 +289,12 @@ export function CatalogList({
                           {res.exposed_uri}
                         </span>
                         {res.is_template && (
-                          <Badge variant="outline" className="text-[11px]">
+                          <Badge variant="outline" className="text-xs">
                             template
                           </Badge>
                         )}
                         {res.mime_type && (
-                          <Badge variant="secondary" className="text-[11px]">
+                          <Badge variant="secondary" className="text-xs">
                             {res.mime_type}
                           </Badge>
                         )}
@@ -382,7 +382,7 @@ export function CatalogList({
                         {prompt.exposed_name}
                       </span>
                       {prompt.arguments && prompt.arguments.length > 0 && (
-                        <Badge variant="outline" className="tabular-nums text-[11px]">
+                        <Badge variant="outline" className="tabular-nums text-xs">
                           {prompt.arguments.length} args
                         </Badge>
                       )}

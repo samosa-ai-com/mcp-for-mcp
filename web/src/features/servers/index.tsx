@@ -438,7 +438,7 @@ export default function ServersPage() {
       ) : allServers.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-14 text-center">
-            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-muted text-muted-foreground">
               <Server className="h-5 w-5" />
             </div>
             <h2 className="text-base font-semibold">No upstream servers yet</h2>
@@ -573,7 +573,7 @@ function LiveTestModal({
         }
       }}
     >
-      <div className="w-full max-w-2xl rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl">
+      <div className="w-full max-w-2xl rounded-lg border border-border bg-card p-5 text-card-foreground shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <div>
             <h2 className="text-base font-semibold">

@@ -109,7 +109,7 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                         <Laptop className="h-3.5 w-3.5 text-muted-foreground" />
                         <span>{machine.display_name}</span>
                       </Link>
-                      <code className="text-[11px] text-muted-foreground">
+                      <code className="text-xs text-muted-foreground">
                         {machine.slug}
                       </code>
                     </div>
@@ -143,11 +143,11 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                             >
                               <Bot className="h-3 w-3 shrink-0 text-primary" />
                               <span className="font-medium">{agent.display_name}</span>
-                              <code className="text-[10px] text-muted-foreground">
+                              <code className="text-xs text-muted-foreground">
                                 {agent.client_type}
                               </code>
                               {serverMatchCount !== undefined && (
-                                <Badge variant="secondary" className="ml-0.5 tabular-nums text-[11px]">
+                                <Badge variant="secondary" className="ml-0.5 tabular-nums text-xs">
                                   {serverMatchCount} tools
                                 </Badge>
                               )}
@@ -170,7 +170,7 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                     hasHover ? "text-primary" : "text-muted-foreground/50"
                   )}
                 />
-                <span className="font-mono text-[10px] uppercase tracking-wider">
+                <span className="font-mono text-xs uppercase tracking-wider">
                   ACL
                 </span>
               </div>
@@ -222,7 +222,7 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                             <div className="truncate text-sm font-medium">
                               {server.display_name}
                             </div>
-                            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                               <code className="truncate">{server.slug}</code>
                               <span>·</span>
                               <span>{server.transport}</span>
@@ -232,11 +232,11 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
 
                         <div className="flex shrink-0 items-center gap-1.5">
                           {agentMatchCount !== undefined ? (
-                            <Badge variant="default" className="tabular-nums text-[11px]">
+                            <Badge variant="default" className="tabular-nums text-xs">
                               {agentMatchCount} allowed
                             </Badge>
                           ) : (
-                            <Badge variant="outline" className="tabular-nums text-[11px]">
+                            <Badge variant="outline" className="tabular-nums text-xs">
                               {server.tool_count} tools
                             </Badge>
                           )}

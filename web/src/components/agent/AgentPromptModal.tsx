@@ -224,7 +224,7 @@ export function AgentPromptModal({
         }
       }}
     >
-      <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3 sm:px-5 sm:py-4">
           <div className="flex min-w-0 items-start gap-2.5">
@@ -429,7 +429,7 @@ export function AgentPromptModal({
               )}
             </div>
 
-            <div className="flex items-start gap-2 rounded-md border border-status-degraded/35 bg-status-degraded/10 px-3 py-2 text-[11px] text-status-degraded">
+            <div className="flex items-start gap-2 rounded-md border border-status-degraded/35 bg-status-degraded/10 px-3 py-2 text-xs text-status-degraded">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <div className="space-y-0.5">
                 {createdPatMeta ? (
@@ -471,7 +471,7 @@ export function AgentPromptModal({
                 Prompt preview
               </label>
               {!hasPat && (
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   Uses <code className="font-mono">{ADMIN_PAT_PLACEHOLDER}</code>{" "}
                   placeholder
                 </span>
@@ -491,7 +491,7 @@ export function AgentPromptModal({
 
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/20 px-4 py-3 sm:px-5">
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             PAT stays in memory only and clears on close.
           </p>
           <div className="flex items-center gap-2">

@@ -125,12 +125,12 @@ export function SecretVaultPicker({
                           {secret.name}
                         </div>
                         {secret.description && (
-                          <div className="truncate text-[11px] text-muted-foreground">
+                          <div className="truncate text-xs text-muted-foreground">
                             {secret.description}
                           </div>
                         )}
                       </div>
-                      <span className="ml-2 shrink-0 font-mono text-[11px] text-muted-foreground">
+                      <span className="ml-2 shrink-0 font-mono text-xs text-muted-foreground">
                         {secret.backend}
                       </span>
                     </button>
@@ -242,7 +242,7 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
         }
       }}
     >
-      <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl">
+      <div className="w-full max-w-md rounded-lg border border-border bg-card p-5 text-card-foreground shadow-2xl">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">

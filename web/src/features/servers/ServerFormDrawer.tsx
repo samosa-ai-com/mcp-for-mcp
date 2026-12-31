@@ -518,7 +518,7 @@ export function ServerFormDrawer({
                 )}
 
                 {upgradeCheckResult && (
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-card px-2.5 py-2 text-xs">
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border bg-card px-2.5 py-2 text-xs">
                     {upgradeCheckResult.ok &&
                     upgradeCheckResult.transport_tested === "streamable_http" ? (
                       <>
@@ -582,7 +582,7 @@ export function ServerFormDrawer({
                 >
                   <span>Slug</span>
                   {slug && (
-                    <span className="font-mono text-[11px] text-muted-foreground">
+                    <span className="font-mono text-xs text-muted-foreground">
                       ns: {slug}__
                     </span>
                   )}
@@ -811,7 +811,7 @@ export function ServerFormDrawer({
                     onChange={(e) =>
                       setAcceptEncodingIdentity(e.target.checked)
                     }
-                    className="rounded border-input"
+                    className="rounded-sm border-input"
                   />
                   <span>
                     Send <code className="font-mono">Accept-Encoding: identity</code>
@@ -827,7 +827,7 @@ export function ServerFormDrawer({
                   <span className="text-xs font-medium">
                     {isStdio ? "Environment Variables" : "HTTP Headers"}
                   </span>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Use <code className="font-mono">{"${secret:NAME}"}</code> or{" "}
                     <code className="font-mono">{"${env:VAR}"}</code> — never commit raw secrets.
                   </p>
@@ -1036,7 +1036,7 @@ export function ServerFormDrawer({
                     type="checkbox"
                     checked={enabled}
                     onChange={(e) => setEnabled(e.target.checked)}
-                    className="rounded border-input"
+                    className="rounded-sm border-input"
                   />
                   <span>Enabled (hot-reload immediately)</span>
                 </label>

@@ -182,7 +182,7 @@ export function MachinesSidebar({
               type="button"
               aria-label="Close new machine form"
               onClick={() => setCreateOpen(false)}
-              className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+              className="rounded-sm p-0.5 text-muted-foreground hover:text-foreground"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -335,17 +335,17 @@ export function MachinesSidebar({
                     </span>
                   </div>
                   {!machine.enabled ? (
-                    <Badge variant="failed" className="text-[11px]">
+                    <Badge variant="failed" className="text-xs">
                       Killed
                     </Badge>
                   ) : machine.os_hint ? (
-                    <Badge variant="outline" className="text-[11px]">
+                    <Badge variant="outline" className="text-xs">
                       {OS_HINT_LABELS[machine.os_hint]}
                     </Badge>
                   ) : null}
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span className="truncate font-mono">{machine.slug}</span>
                   <span>
                     {machine.agent_count}{" "}
@@ -367,7 +367,7 @@ export function MachinesSidebar({
                 <Power className="h-3.5 w-3.5 text-muted-foreground" />
                 <span>Machine Kill Switch</span>
               </div>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {selectedMachine.enabled
                   ? "Machine is active and allowed to connect."
                   : "All agents on this machine are blocked."}
@@ -416,7 +416,7 @@ export function MachinesSidebar({
                 <Network className="h-3.5 w-3.5 text-muted-foreground" />
                 <span>CIDR Pin</span>
               </label>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 Last seen: {formatRelativeTime(selectedMachine.last_seen_at)}
               </span>
             </div>
@@ -446,7 +446,7 @@ export function MachinesSidebar({
             )}
 
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 Comma-separated IPv4/IPv6 CIDRs
               </span>
               <Button

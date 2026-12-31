@@ -67,10 +67,10 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
 
       <main className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-card shadow-xs">
+          <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-card shadow-xs">
             <BrandMark className="h-6 w-6" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight">MCP for MCP</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">MCP for MCP</h1>
           <p className="text-sm text-muted-foreground">
             Control plane authentication required
           </p>

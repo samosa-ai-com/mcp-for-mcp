@@ -374,7 +374,7 @@ export default function LogsPage() {
                           {row.tool_name ?? row.mcp_method}
                         </div>
                         {row.tool_name && (
-                          <div className="font-mono text-[11px] text-muted-foreground">
+                          <div className="font-mono text-xs text-muted-foreground">
                             {row.mcp_method}
                           </div>
                         )}
@@ -386,7 +386,7 @@ export default function LogsPage() {
                             row.actor_type}
                         </div>
                         {row.token_prefix && (
-                          <div className="font-mono text-[11px] text-muted-foreground">
+                          <div className="font-mono text-xs text-muted-foreground">
                             {row.token_prefix}
                           </div>
                         )}

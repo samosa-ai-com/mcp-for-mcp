@@ -125,7 +125,7 @@ export function ToolDetailPanel({
           </div>
 
           {over64 && (
-            <p className="rounded border border-status-degraded/30 bg-status-degraded/10 px-2.5 py-1.5 font-mono text-xs text-status-degraded">
+            <p className="rounded-sm border border-status-degraded/30 bg-status-degraded/10 px-2.5 py-1.5 font-mono text-xs text-status-degraded">
               Full namespaced name ({tool.full_namespaced_name.length} chars):{" "}
               {tool.full_namespaced_name}
             </p>
@@ -254,7 +254,7 @@ export function ToolDetailPanel({
                     {arg.name}
                   </span>
                   {arg.required && (
-                    <Badge variant="outline" className="text-[11px]">
+                    <Badge variant="outline" className="text-xs">
                       required
                     </Badge>
                   )}

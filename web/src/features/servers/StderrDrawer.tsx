@@ -95,7 +95,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
                 <h2 className="truncate text-sm font-semibold">
                   Stderr Tail — {server.display_name}
                 </h2>
-                <Badge variant="outline" className="font-mono text-[11px]">
+                <Badge variant="outline" className="font-mono text-xs">
                   {server.slug}
                 </Badge>
               </div>
@@ -134,7 +134,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
                 type="checkbox"
                 checked={autoScroll}
                 onChange={(e) => setAutoScroll(e.target.checked)}
-                className="rounded border-input"
+                className="rounded-sm border-input"
               />
               <span>Auto-scroll</span>
             </label>

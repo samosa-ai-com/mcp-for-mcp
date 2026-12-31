@@ -448,7 +448,7 @@ export default function ToolsPage() {
                   : "—"}
             </span>
             {activePreviewSummary?.lazy_bm25_recommended && (
-              <Badge variant="degraded" className="text-[11px]">
+              <Badge variant="degraded" className="text-xs">
                 <Sparkles className="h-3 w-3" />
                 Lazy BM25 recommended
               </Badge>
@@ -494,7 +494,7 @@ export default function ToolsPage() {
                 setSelected(null);
               }}
               className={cn(
-                "rounded px-3 py-1.5 text-xs font-medium transition-colors",
+                "rounded-sm px-3 py-1.5 text-xs font-medium transition-colors",
                 activeTab === tab.id
                   ? "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"

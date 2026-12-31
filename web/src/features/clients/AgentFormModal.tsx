@@ -119,7 +119,7 @@ export function AgentFormModal({
         }
       }}
     >
-      <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-2xl">
+      <div className="w-full max-w-md rounded-lg border border-border bg-card p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-secondary">
@@ -234,7 +234,7 @@ export function AgentFormModal({
                   <div className="font-semibold">
                     {mode === "direct" ? "Direct" : "Lazy BM25"}
                   </div>
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     {mode === "direct"
                       ? "Expose all allowed schemas"
                       : "On-demand tool search"}
@@ -266,7 +266,7 @@ export function AgentFormModal({
               type="checkbox"
               checked={enabled}
               onChange={(e) => setEnabled(e.target.checked)}
-              className="h-4 w-4 rounded border-input"
+              className="h-4 w-4 rounded-sm border-input"
             />
             <span>Agent enabled</span>
           </label>

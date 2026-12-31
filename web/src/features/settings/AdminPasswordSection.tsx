@@ -192,7 +192,7 @@ export function AdminPasswordSection() {
               type="checkbox"
               checked={revokeOtherSessions}
               onChange={(e) => setRevokeOtherSessions(e.target.checked)}
-              className="rounded border-border"
+              className="rounded-sm border-border"
             />
             Revoke other active admin sessions
           </label>

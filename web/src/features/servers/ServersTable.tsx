@@ -89,7 +89,7 @@ export function ServersTable({
                 </span>
                 <span
                   title={`Tool namespace prefix: ${nsPrefix}`}
-                  className="inline-flex max-w-full shrink-0 items-center gap-1 text-[11px] text-foreground/80"
+                  className="inline-flex max-w-full shrink-0 items-center gap-1 text-xs text-foreground/80"
                 >
                   {nsPrefix === `${srv.slug}__` && (
                     <span className="text-muted-foreground sm:hidden">prefix:</span>
@@ -125,7 +125,7 @@ export function ServersTable({
               </div>
               {srv.runtime?.breaker_state &&
                 srv.runtime.breaker_state !== "closed" && (
-                  <span className="mt-0.5 inline-block whitespace-nowrap font-mono text-[10px] text-status-failed">
+                  <span className="mt-0.5 inline-block whitespace-nowrap font-mono text-xs text-status-failed">
                     breaker: {srv.runtime.breaker_state}
                   </span>
                 )}
@@ -141,13 +141,13 @@ export function ServersTable({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <Badge
                 variant="secondary"
-                className="shrink-0 whitespace-nowrap text-[11px]"
+                className="shrink-0 whitespace-nowrap text-xs"
               >
                 {formatTransportLabel(srv.transport)}
               </Badge>
               <Badge
                 variant="outline"
-                className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground"
+                className="shrink-0 whitespace-nowrap text-xs text-muted-foreground"
               >
                 {formatSessionModeLabel(srv.session_mode)}
               </Badge>
@@ -238,7 +238,7 @@ export function ServersTable({
                 className="h-7 gap-1 px-2 text-xs"
               >
                 <Activity className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Test</span>
+                <span className="hidden 2xl:inline">Test</span>
               </Button>
 
               <Button
@@ -251,7 +251,7 @@ export function ServersTable({
                 className="h-7 gap-1 px-2 text-xs"
               >
                 <Terminal className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Stderr</span>
+                <span className="hidden 2xl:inline">Stderr</span>
               </Button>
 
               <Button
@@ -267,7 +267,7 @@ export function ServersTable({
                 <RotateCw
                   className={cn("h-3.5 w-3.5", restarting && "animate-spin")}
                 />
-                <span className="hidden xl:inline">Restart</span>
+                <span className="hidden 2xl:inline">Restart</span>
               </Button>
 
               <Button
@@ -344,7 +344,7 @@ export function ServersTable({
       <p className="text-xs text-muted-foreground sm:hidden">
         Scroll table horizontally for transport, toggle &amp; actions →
       </p>
-      <div className="relative overflow-x-auto rounded-xl border border-border bg-card">
+      <div className="relative overflow-x-auto rounded-lg border border-border bg-card">
       <table className="w-full border-collapse text-left text-sm">
         <thead>
           {table.getHeaderGroups().map((headerGroup) => (

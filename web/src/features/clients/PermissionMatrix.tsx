@@ -256,7 +256,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                   type="button"
                   aria-expanded={isExpanded}
                   onClick={() => toggleExpanded(server.server_id)}
-                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                  className="flex min-w-0 flex-1 basis-56 items-center gap-2.5 text-left"
                 >
                   {isExpanded ? (
                     <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -287,7 +287,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                       {!server.server_enabled && (
                         <Badge
                           variant="outline"
-                          className="text-[11px]"
+                          className="text-xs"
                         >
                           Disabled
                         </Badge>
@@ -295,7 +295,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                       {isCeilingBlocked && (
                         <Badge
                           variant="degraded"
-                          className="text-[11px]"
+                          className="text-xs"
                           title="Denied by parent machine ceiling"
                         >
                           <Lock className="h-3 w-3" />
@@ -303,7 +303,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                         </Badge>
                       )}
                     </div>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {derived.allowedTools}/{derived.totalTools} tools
                       {server.resources.length > 0
                         ? ` · ${server.allowed_resource_count}/${server.resources.length} resources`
@@ -326,7 +326,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                     aria-pressed={derived.mode === "denied"}
                     onClick={() => handleModeChange(server, "denied")}
                     className={cn(
-                      "min-h-10 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
+                      "min-h-10 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
                       derived.mode === "denied"
                         ? "bg-destructive/10 text-status-failed shadow-xs"
                         : "text-muted-foreground hover:text-foreground"
@@ -340,7 +340,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                     aria-pressed={derived.mode === "all_tools"}
                     onClick={() => handleModeChange(server, "all_tools")}
                     className={cn(
-                      "min-h-10 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
+                      "min-h-10 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
                       derived.mode === "all_tools"
                         ? "bg-status-healthy/10 text-status-healthy shadow-xs"
                         : "text-muted-foreground hover:text-foreground"
@@ -356,7 +356,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                       if (!isExpanded) toggleExpanded(server.server_id);
                     }}
                     className={cn(
-                      "min-h-10 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
+                      "min-h-10 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
                       derived.mode === "custom"
                         ? "bg-primary/15 text-accent-foreground shadow-xs"
                         : "text-muted-foreground hover:text-foreground"
@@ -441,7 +441,7 @@ function CapabilitySection({
       <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {icon}
         <span>{title}</span>
-        <span className="font-mono text-[11px]">({items.length})</span>
+        <span className="font-mono text-xs">({items.length})</span>
       </div>
       <div className="divide-y divide-border/70 rounded-md border border-border bg-card">
         {items.map((item) => {
@@ -466,7 +466,7 @@ function CapabilitySection({
                   disabled={locked}
                   aria-label={`Allow ${capType} ${key}`}
                   onChange={() => onToggle(item)}
-                  className="mt-0.5 h-4 w-4 rounded border-input disabled:cursor-not-allowed"
+                  className="mt-0.5 h-4 w-4 rounded-sm border-input disabled:cursor-not-allowed"
                 />
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -474,18 +474,18 @@ function CapabilitySection({
                       {key}
                     </code>
                     {item.is_aliased && item.exposed_name && (
-                      <span className="font-mono text-[11px] text-muted-foreground">
+                      <span className="font-mono text-xs text-muted-foreground">
                         → {item.exposed_name}
                       </span>
                     )}
                     {item.is_template && (
-                      <Badge variant="outline" className="text-[11px]">
+                      <Badge variant="outline" className="text-xs">
                         Template
                       </Badge>
                     )}
                   </div>
                   {item.description && (
-                    <p className="line-clamp-2 text-[11px] text-muted-foreground">
+                    <p className="line-clamp-2 text-xs text-muted-foreground">
                       {item.description}
                     </p>
                   )}
@@ -496,7 +496,7 @@ function CapabilitySection({
                 {item.destructive_hint && (
                   <Badge
                     variant="failed"
-                    className="text-[11px]"
+                    className="text-xs"
                     title="Tool is annotated as destructive"
                   >
                     <AlertTriangle className="h-3 w-3" />
@@ -504,13 +504,13 @@ function CapabilitySection({
                   </Badge>
                 )}
                 {item.read_only_hint && (
-                  <Badge variant="outline" className="text-[11px]">
+                  <Badge variant="outline" className="text-xs">
                     Read-only
                   </Badge>
                 )}
                 {locked && (
                   <span
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-status-degraded"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-status-degraded"
                     title="Locked by machine ceiling"
                     aria-label={`Locked by machine ceiling for ${key}`}
                   >

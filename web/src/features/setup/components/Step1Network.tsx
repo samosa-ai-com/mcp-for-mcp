@@ -211,7 +211,7 @@ export function Step1Network({
                         className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
                       >
                         <div className="flex items-center gap-2">
-                          <Badge variant="outline" className="font-mono text-[11px]">
+                          <Badge variant="outline" className="font-mono text-xs">
                             {candidate.kind}
                           </Badge>
                           <span className="font-medium">{candidate.label}</span>

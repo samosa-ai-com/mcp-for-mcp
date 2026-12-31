@@ -66,7 +66,7 @@ export function CommitSummary({ response }: CommitSummaryProps) {
             {secretsCreated.map((name) => (
               <code
                 key={name}
-                className="rounded bg-muted px-1.5 py-0.5 font-mono text-foreground"
+                className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-foreground"
               >
                 {name}
               </code>

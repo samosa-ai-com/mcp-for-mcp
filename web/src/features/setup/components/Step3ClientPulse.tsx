@@ -496,7 +496,7 @@ export function Step3ClientPulse({
                     )}
                   >
                     <div className="font-mono">direct</div>
-                    <div className="text-[11px] text-muted-foreground">
+                    <div className="text-xs text-muted-foreground">
                       Expose allowed tools directly
                     </div>
                   </button>
@@ -514,7 +514,7 @@ export function Step3ClientPulse({
                     )}
                   >
                     <div className="font-mono">lazy_bm25</div>
-                    <div className="text-[11px] text-muted-foreground">
+                    <div className="text-xs text-muted-foreground">
                       Search &amp; load on demand
                     </div>
                   </button>
@@ -554,7 +554,7 @@ export function Step3ClientPulse({
                       <label className="flex cursor-pointer items-center gap-3 text-sm">
                         <input
                           type="checkbox"
-                          className="h-4 w-4 rounded border-input"
+                          className="h-4 w-4 rounded-sm border-input"
                           checked={Boolean(selectedServerIds[srv.id])}
                           onChange={(e) =>
                             handleToggleServer(srv.id, e.target.checked)
@@ -565,7 +565,7 @@ export function Step3ClientPulse({
                         <span className="font-mono text-xs text-muted-foreground">
                           {srv.slug}
                         </span>
-                        <Badge variant="outline" className="tabular-nums text-[11px]">
+                        <Badge variant="outline" className="tabular-nums text-xs">
                           {toolCount} {toolCount === 1 ? "tool" : "tools"}
                         </Badge>
                       </label>
@@ -773,7 +773,7 @@ export function Step3ClientPulse({
 
             {activeSnippet && (
               <div className="space-y-1.5">
-                <div className="font-mono text-[11px] text-muted-foreground">
+                <div className="font-mono text-xs text-muted-foreground">
                   {activeSnippet.file_path_hint}
                 </div>
                 <pre className="overflow-x-auto rounded-md border border-border bg-card p-3 font-mono text-xs leading-relaxed">
