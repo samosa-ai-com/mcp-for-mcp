@@ -67,6 +67,10 @@ _LOG_LEVEL_MAP: dict[str, int] = {
     "ERROR": logging.ERROR,
 }
 
+# How long running requests get to finish on shutdown. Without a limit, one app with an open
+# stream or a slow tool call keeps the gateway from ever stopping.
+SHUTDOWN_GRACE_S = 5
+
 
 def _configure_logging(log_level: str) -> structlog.stdlib.BoundLogger:
     level = _LOG_LEVEL_MAP.get(log_level.upper(), logging.INFO)
@@ -854,6 +858,7 @@ def _run_serve(args: argparse.Namespace) -> int:
                 "port": bind_port,
                 "log_level": log_level.lower(),
                 "access_log": False,
+                "timeout_graceful_shutdown": SHUTDOWN_GRACE_S,
             }
             if ssl_certfile is not None and ssl_keyfile is not None:
                 uvicorn_kwargs["ssl_certfile"] = ssl_certfile

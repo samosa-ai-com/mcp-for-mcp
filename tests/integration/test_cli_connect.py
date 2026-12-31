@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
@@ -39,6 +41,7 @@ from mcp_for_mcp.db.repositories import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ECHO_STDIO_SCRIPT = REPO_ROOT / "tests" / "fixtures" / "servers" / "echo_stdio.py"
+CHAOS_STDIO_SCRIPT = ECHO_STDIO_SCRIPT.with_name("chaos_stdio.py")
 CLI_EXE = Path(sys.executable).parent / "mcp-for-mcp"
 MFM_EXE = Path(sys.executable).parent / "mfm"
 
@@ -181,7 +184,9 @@ def _find_live_echo_stdio_pids(pids: list[int]) -> list[int]:
     ]
 
 
-async def _seed_gateway_db(data_dir: Path) -> str:
+async def _seed_gateway_db(
+    data_dir: Path, *, script: Path = ECHO_STDIO_SCRIPT, allowed_tool: str = "echo"
+) -> str:
     """Create and seed a gateway SQLite DB with one stdio upstream, principal, token, and ACLs."""
     data_dir.mkdir(parents=True, exist_ok=True)
     db_path = data_dir / "state.db"
@@ -200,7 +205,7 @@ async def _seed_gateway_db(data_dir: Path) -> str:
             display_name="Echo Stdio",
             transport=UpstreamTransport.STDIO,
             command=sys.executable,
-            args_json=json.dumps([str(ECHO_STDIO_SCRIPT)]),
+            args_json=json.dumps([str(script)]),
             session_mode=SessionMode.SHARED_POOL,
             startup_mode=StartupMode.EAGER,
         )
@@ -221,7 +226,7 @@ async def _seed_gateway_db(data_dir: Path) -> str:
             label="cli-integration-test",
         )
 
-        # Allow echo__echo, deny echo__add on both machine and agent.
+        # Allow one tool (echo__echo), deny echo__add on both machine and agent.
         for scope_type, scope_id in (
             (RuleScopeType.MACHINE, machine.id),
             (RuleScopeType.AGENT, agent.id),
@@ -231,7 +236,7 @@ async def _seed_gateway_db(data_dir: Path) -> str:
                 scope_id=scope_id,
                 server_id=echo_srv.id,
                 capability_type=CapabilityType.TOOL,
-                target_pattern="echo",
+                target_pattern=allowed_tool,
                 effect=RuleEffect.ALLOW,
             )
             await rule_repo.create(
@@ -399,6 +404,59 @@ async def test_serve_boot_http_tools_list_and_sigterm_zero_orphans(tmp_path: Pat
     if sys.platform != "win32":
         assert _find_echo_stdio_pids_for_ppid(gw_pid) == []
     assert _find_live_echo_stdio_pids(echo_pids) == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows ends the process without a shutdown")
+async def test_serve_stops_while_apps_are_connected(tmp_path: Path) -> None:
+    """Open streams and a slow tool call must not keep the gateway from stopping."""
+    data_dir = tmp_path / "data"
+    raw_token = await _seed_gateway_db(data_dir, script=CHAOS_STDIO_SCRIPT, allowed_tool="hang")
+    base_url = f"http://127.0.0.1:{_free_port()}"
+    proc = subprocess.Popen(
+        [str(CLI_EXE), "serve", "--port", base_url.rsplit(":", 1)[1]],
+        env=os.environ | {"MFM_DATA_DIR": str(data_dir)},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    calling = asyncio.Event()
+
+    def app() -> Client[Any]:
+        headers = {"Authorization": f"Bearer {raw_token}"}
+        return Client(StreamableHttpTransport(f"{base_url}/mcp", headers=headers))
+
+    async def call_slow_tool() -> None:
+        async with app() as client:
+            await client.list_tools()
+            calling.set()
+            await client.call_tool("echo__hang", {"seconds": 60})
+
+    try:
+        _wait_for_healthz(base_url, proc)
+        async with (
+            httpx.AsyncClient(timeout=10) as http,
+            http.stream("GET", f"{base_url}/api/v1/events/sse") as events,
+        ):
+            assert events.status_code == 200
+            call = asyncio.create_task(call_slow_tool())
+            await asyncio.wait_for(calling.wait(), timeout=10)
+            await asyncio.sleep(0.5)
+            assert not call.done()
+            servers = {pid for pid, ppid, _name in _iter_processes() if ppid == proc.pid}
+            assert servers
+
+            # Fails after 10 seconds if the gateway is still waiting for the apps.
+            rc, _stdout, stderr = await asyncio.to_thread(_terminate_process, proc)
+            await asyncio.wait([call], timeout=10)
+            assert call.done() and call.exception() is not None
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.communicate(timeout=5)
+
+    assert rc in (0, -signal.SIGTERM), stderr
+    assert "Application shutdown complete." in stderr
+    assert servers.isdisjoint(pid for pid, _ppid, _name in _iter_processes())
 
 
 async def test_connect_stdio_bridge_e2e_and_token_redaction(tmp_path: Path) -> None:

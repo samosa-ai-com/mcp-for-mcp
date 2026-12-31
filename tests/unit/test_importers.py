@@ -13,6 +13,11 @@ from typing import Any
 import httpx
 import pytest
 
+from mcp_for_mcp.api.routers.importers import (
+    ImportCommitItemDTO,
+    _failure_text,
+    _run_preflight_test,
+)
 from mcp_for_mcp.api.routers.importers import router as importers_router
 from mcp_for_mcp.app import create_gateway_app
 from mcp_for_mcp.config import EnvConfig
@@ -696,3 +701,33 @@ async def test_importers_commit_preflight_and_persistence_failure_rollback(
         existing_meta_after = await meta_repo.get("existing_sec")
         assert existing_meta_after is not None
         assert existing_meta_after.description == "Original description"
+
+
+async def test_import_test_says_that_the_server_did_not_answer(tmp_path: Path) -> None:
+    """A timeout has no text of its own, so the test must supply the reason."""
+    redactor = SecretRedactor()
+    result = await _run_preflight_test(
+        item=ImportCommitItemDTO(
+            slug="silent",
+            transport=UpstreamTransport.STDIO,
+            command=sys.executable,
+            args=["-c", "import time; time.sleep(30)"],
+        ),
+        vault_resolver=VaultResolver(
+            EncryptedFileVault(tmp_path / "secrets.enc", tmp_path / "master.key"),
+            EnvLoader(tmp_path / ".env"),
+            redactor=redactor,
+        ),
+        redactor=redactor,
+        timeout_s=1,
+    )
+    failed = next(stage for stage in result.stages if stage.status == "failed")
+    assert not result.ok
+    assert failed.stage == "initialize"
+    assert failed.error is not None and failed.error.startswith("No answer within 1 seconds")
+
+
+def test_import_failure_text_is_never_empty() -> None:
+    redactor = SecretRedactor()
+    assert _failure_text(ValueError("no such page"), redactor, timeout_s=15) == "no such page"
+    assert "ConnectionResetError" in _failure_text(ConnectionResetError(), redactor, timeout_s=15)

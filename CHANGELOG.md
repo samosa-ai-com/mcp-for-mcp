@@ -26,6 +26,10 @@ hot-reloading upstream supervision, and an embedded React 19 admin UI.
   `--purge`.
 - **MCP for MCP is on PyPI**, so `uv tool install mcp-for-mcp` works on Linux, macOS and Windows with
   Python 3.12, 3.13 or 3.14.
+- **Failed import tests say what went wrong.** A server that does not answer in time is reported as
+  such, instead of only "test failed".
+- **The gateway stops within seconds while apps are connected.** Running requests get 5 seconds to
+  finish, so a restart or an upgrade no longer waits for an open stream or a slow tool call.
 - **`docker compose up -d` uses the published image** and only builds from source when that image is
   not available. `--build` always builds.
 - **Architecture & FastMCP Embedding**:

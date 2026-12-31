@@ -31,6 +31,8 @@ from mcp_for_mcp.http.security import is_loopback_host
 SYSTEMD_UNIT_NAME = "mcp-for-mcp.service"
 LAUNCHD_LABEL = "dev.mcp-for-mcp"
 HEALTH_WAIT_S = 30.0
+# A gateway with connected apps takes several seconds to stop (see SHUTDOWN_GRACE_S).
+_LAUNCHD_START_ATTEMPTS = 20
 
 # Settings that must reach the service when the user has set them in the shell.
 _PASSTHROUGH_ENV = (
@@ -432,12 +434,12 @@ def _start_launchd(run: CommandRunner, path: Path) -> None:
     with suppress(OSError, subprocess.SubprocessError):
         run(("launchctl", "bootout", f"{domain}/{LAUNCHD_LABEL}"))
     # bootout finishes asynchronously, so an immediate bootstrap can be refused.
-    for attempt in range(5):
+    for attempt in range(_LAUNCHD_START_ATTEMPTS):
         try:
             _checked(run, ("launchctl", "bootstrap", domain, str(path)))
             return
         except ServiceError:
-            if attempt == 4:
+            if attempt == _LAUNCHD_START_ATTEMPTS - 1:
                 raise
             time.sleep(0.5)
 
