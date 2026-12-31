@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Snippets page is now "Connect an app": agent choice, app tabs with an edge fade on phones,
+  the snippet with a primary Copy button and a quiet connection status, then Address and token.
+- The Logs page is now Logs & Audit with Calls and Live output tabs kept in the address. Calls has
+  one filter row with More filters behind a button, a flat table with a stacked phone list, a
+  single Export menu, and no Refresh button.
 - The Clients page shows machines and agents in single divided lists, moves the machine switch and
   allowed IP addresses into a Machine settings tab, and lists server permissions on one surface.
 - The Tools page shows catalog groups and rows on one surface, displays input fields as a readable

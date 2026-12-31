@@ -181,7 +181,7 @@ test("full E2E flow: setup -> import with secret extraction -> 4-stage test -> p
   // 7. Logs / Audit screen: shows the live call with redacted secret
   await page.goto("/logs");
   const echoRow = page.getByRole("row", {
-    name: /\bok\b.*echo-imported.*\becho\b/i,
+    name: /\becho\b.*echo-imported.*\bms\b/i,
   });
   await expect(echoRow).toBeVisible({ timeout: 15_000 });
   await echoRow.click();

@@ -127,7 +127,7 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <h3 className="text-xs font-semibold text-muted-foreground">
                 Redacted arguments
               </h3>
               {formattedArgs.text && (
