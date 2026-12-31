@@ -1,52 +1,106 @@
 import { useCallback, useEffect, useState } from "react";
 
+export type ThemePreference = "system" | "light" | "dark";
 export type ThemeMode = "light" | "dark";
 
 const THEME_STORAGE_KEY = "mfm-theme";
+const DARK_QUERY = "(prefers-color-scheme: dark)";
 
-export function getStoredTheme(): ThemeMode {
-  if (typeof window === "undefined") return "dark";
+function getSystemTheme(): ThemeMode {
+  if (typeof window === "undefined") return "light";
+  if (typeof window.matchMedia !== "function") return "light";
+  try {
+    return window.matchMedia(DARK_QUERY).matches ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
+export function getStoredPreference(): ThemePreference {
+  if (typeof window === "undefined") return "system";
   try {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (stored === "light" || stored === "dark") {
       return stored;
     }
-    return window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light";
+    return "system";
   } catch {
-    return "dark";
+    return "system";
+  }
+}
+
+function persistPreference(preference: ThemePreference): void {
+  try {
+    if (preference === "system") {
+      window.localStorage.removeItem(THEME_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(THEME_STORAGE_KEY, preference);
+    }
+  } catch {
+    // Ignore storage errors in restricted contexts
   }
 }
 
 export function applyTheme(theme: ThemeMode): void {
   if (typeof document === "undefined") return;
   document.documentElement.classList.toggle("dark", theme === "dark");
-  try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-  } catch {
-    // Ignore storage errors in restricted contexts
-  }
 }
 
 export function useTheme(): {
+  preference: ThemePreference;
   theme: ThemeMode;
-  setTheme: (next: ThemeMode) => void;
-  toggleTheme: () => void;
+  setPreference: (next: ThemePreference) => void;
+  cyclePreference: () => void;
 } {
-  const [theme, setThemeState] = useState<ThemeMode>(() => getStoredTheme());
+  const [preference, setPreferenceState] = useState<ThemePreference>(() =>
+    getStoredPreference()
+  );
+  const [systemTheme, setSystemTheme] = useState<ThemeMode>(() =>
+    getSystemTheme()
+  );
+
+  const theme: ThemeMode =
+    preference === "system" ? systemTheme : preference;
 
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
 
-  const setTheme = useCallback((next: ThemeMode) => {
-    setThemeState(next);
+  useEffect(() => {
+    if (preference !== "system") return;
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mediaQuery = window.matchMedia(DARK_QUERY);
+    const handleChange = (event: MediaQueryListEvent) => {
+      setSystemTheme(event.matches ? "dark" : "light");
+    };
+    if (typeof mediaQuery.addEventListener === "function") {
+      mediaQuery.addEventListener("change", handleChange);
+      return () => mediaQuery.removeEventListener("change", handleChange);
+    }
+    if (typeof mediaQuery.addListener === "function") {
+      mediaQuery.addListener(handleChange);
+      return () => mediaQuery.removeListener(handleChange);
+    }
+  }, [preference]);
+
+  const setPreference = useCallback((next: ThemePreference) => {
+    setPreferenceState(next);
+    if (typeof window !== "undefined") {
+      persistPreference(next);
+    }
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === "dark" ? "light" : "dark"));
-  }, []);
+  const cyclePreference = useCallback(() => {
+    setPreference(
+      preference === "system"
+        ? "light"
+        : preference === "light"
+          ? "dark"
+          : "system"
+    );
+  }, [preference, setPreference]);
 
-  return { theme, setTheme, toggleTheme };
+  return { preference, theme, setPreference, cyclePreference };
 }

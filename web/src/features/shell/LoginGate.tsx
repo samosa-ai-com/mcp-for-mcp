@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { AlertTriangle, Lock, Moon, ShieldAlert, Sun } from "lucide-react";
+import { AlertTriangle, Lock, ShieldAlert } from "lucide-react";
 import { BrandMark } from "@/components/brand/BrandMark";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ThemeButton } from "@/components/ui/theme-button";
 import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
-import { useTheme } from "@/lib/theme";
 
 type AdminLoginRequest = ApiSchemas["AdminLoginRequest"];
 type AdminLoginResponse = ApiSchemas["AdminLoginResponse"];
@@ -15,7 +15,6 @@ export interface LoginGateProps {
 }
 
 export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
-  const { theme, toggleTheme } = useTheme();
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -63,19 +62,7 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-background px-4 py-12 text-foreground">
       <div className="fixed right-4 top-4">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={toggleTheme}
-          aria-label="Toggle theme"
-        >
-          {theme === "dark" ? (
-            <Sun className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <Moon className="h-4 w-4" aria-hidden="true" />
-          )}
-        </Button>
+        <ThemeButton />
       </div>
 
       <main className="w-full max-w-md space-y-6">

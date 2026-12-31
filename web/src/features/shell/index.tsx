@@ -10,13 +10,11 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  Moon,
   ScrollText,
   Search,
   Server,
   ShieldCheck,
   Sparkles,
-  Sun,
   Wrench,
   X,
 } from "lucide-react";
@@ -24,10 +22,10 @@ import { BrandMark } from "@/components/brand/BrandMark";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ThemeButton } from "@/components/ui/theme-button";
 import { pushToast } from "@/components/ui/toast";
 import { api, type ApiSchemas } from "@/lib/api";
 import { sseStore, useSseConnectionState } from "@/lib/sse";
-import { useTheme } from "@/lib/theme";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { cn } from "@/lib/utils";
 import { CommandPalette } from "./CommandPalette";
@@ -81,7 +79,6 @@ function getGatewayHealthSummary(
 }
 
 export function AppShell() {
-  const { theme, toggleTheme } = useTheme();
   const sseState = useSseConnectionState();
   const queryClient = useQueryClient();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -372,18 +369,7 @@ export function AppShell() {
               </kbd>
             </Button>
 
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={toggleTheme}
-              aria-label="Toggle theme"
-            >
-              {theme === "dark" ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-            </Button>
+            <ThemeButton />
 
             {showLogout && (
               <Button
