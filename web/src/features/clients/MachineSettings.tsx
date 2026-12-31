@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, Check, Network, ShieldAlert } from "lucide-react";
+import { AlertCircle, Check, Edit3, Network, ShieldAlert, Trash2 } from "lucide-react";
 import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/field";
 import {
+  OS_HINT_LABELS,
   formatRelativeTime,
   parseCidrInput,
   type MachineDTO,
@@ -14,6 +15,8 @@ interface MachineSettingsProps {
   machine: MachineDTO;
   onToggleKillSwitch: (machine: MachineDTO) => void;
   onSaveCidrs: (machineId: string, cidrs: string[] | null) => Promise<void>;
+  onEdit: (machine: MachineDTO) => void;
+  onDelete: (machine: MachineDTO) => void;
   isSavingKillSwitch?: boolean;
   isSavingCidrs?: boolean;
 }
@@ -22,6 +25,8 @@ export function MachineSettings({
   machine,
   onToggleKillSwitch,
   onSaveCidrs,
+  onEdit,
+  onDelete,
   isSavingKillSwitch = false,
   isSavingCidrs = false,
 }: MachineSettingsProps) {
@@ -63,7 +68,29 @@ export function MachineSettings({
 
   return (
     <div className="divide-y divide-border">
-      <section className="pb-4">
+      <section className="flex flex-wrap items-start justify-between gap-3 pb-4">
+        <div className="min-w-0 space-y-1">
+          <h3 className="text-sm font-medium">Name and system</h3>
+          <p className="break-words text-xs text-muted-foreground">
+            {machine.display_name} ·{" "}
+            <span className="font-mono">{machine.slug}</span> ·{" "}
+            {machine.os_hint
+              ? OS_HINT_LABELS[machine.os_hint]
+              : "System not set"}
+          </p>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => onEdit(machine)}
+        >
+          <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+          Edit machine
+        </Button>
+      </section>
+
+      <section className="py-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <h3 className="text-sm font-medium">Allow this machine to connect</h3>
@@ -109,7 +136,7 @@ export function MachineSettings({
         )}
       </section>
 
-      <section className="pt-4">
+      <section className="py-4">
         <form onSubmit={handleSaveCidrs} className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Label
@@ -167,6 +194,25 @@ export function MachineSettings({
             </Button>
           </div>
         </form>
+      </section>
+
+      <section className="flex flex-wrap items-start justify-between gap-3 pt-4">
+        <div className="min-w-0 space-y-1">
+          <h3 className="text-sm font-medium">Delete this machine</h3>
+          <p className="text-xs text-muted-foreground">
+            To block it for a while instead, turn it off above.
+          </p>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="text-status-failed"
+          onClick={() => onDelete(machine)}
+        >
+          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+          Delete machine
+        </Button>
       </section>
     </div>
   );

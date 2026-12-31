@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   useInRouterContext,
   useSearchParams,
@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Shield,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import {
@@ -26,11 +27,13 @@ import {
 } from "@/components/agent/AgentPromptModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
 import { pushToast } from "@/components/ui/toast";
 import { AgentFormModal } from "./AgentFormModal";
+import { MachineFormModal } from "./MachineFormModal";
 import { MachineSettings } from "./MachineSettings";
 import { MachinesSidebar } from "./MachinesSidebar";
 import { PermissionMatrix } from "./PermissionMatrix";
@@ -104,22 +107,27 @@ function ClientsPageWithRouter() {
   const machineView = parseMachineView(searchParams.get("view"));
   const agentTab = parseAgentTab(searchParams.get("tab"));
 
+  // The router hands two updates in a row the same old address, so the second
+  // would undo the first. Build each update on the newest one instead.
+  const seenParams = useRef(searchParams);
+  const newestParams = useRef(searchParams);
+  if (seenParams.current !== searchParams) {
+    seenParams.current = searchParams;
+    newestParams.current = searchParams;
+  }
+
   const updateParams = useCallback(
     (updates: Record<string, string | null>) => {
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          for (const [key, value] of Object.entries(updates)) {
-            if (value === null) {
-              next.delete(key);
-            } else {
-              next.set(key, value);
-            }
-          }
-          return next;
-        },
-        { replace: true }
-      );
+      const next = new URLSearchParams(newestParams.current);
+      for (const [key, value] of Object.entries(updates)) {
+        if (value === null) {
+          next.delete(key);
+        } else {
+          next.set(key, value);
+        }
+      }
+      newestParams.current = next;
+      setSearchParams(next, { replace: true });
     },
     [setSearchParams]
   );
@@ -177,6 +185,13 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
 
   const [agentModalOpen, setAgentModalOpen] = useState(false);
   const [editingAgent, setEditingAgent] = useState<AgentDTO | null>(null);
+  const [editingMachine, setEditingMachine] = useState<MachineDTO | null>(
+    null
+  );
+  const [machineToDelete, setMachineToDelete] = useState<MachineDTO | null>(
+    null
+  );
+  const [agentToDelete, setAgentToDelete] = useState<AgentDTO | null>(null);
   const [agentPromptOpen, setAgentPromptOpen] = useState(false);
 
   const machinesQuery = useQuery({
@@ -258,6 +273,82 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
       await queryClient.invalidateQueries({ queryKey: ["machines"] });
       view.selectMachine(created.id);
       pushToast(`Created machine ${created.display_name}`);
+    },
+  });
+
+  // Everything that lists machines or agents, on this screen and elsewhere.
+  const refreshClients = () => {
+    for (const key of ["machines", "agents", "overview", "cmdk"]) {
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    }
+  };
+
+  const updateMachineMutation = useMutation({
+    mutationFn: ({
+      machineId,
+      payload,
+    }: {
+      machineId: string;
+      payload: {
+        display_name: string;
+        slug: string;
+        os_hint: OsHint | null;
+      };
+    }) => api.patch<MachineDTO>(`/api/v1/machines/${machineId}`, payload),
+    onSuccess: (updated) => {
+      refreshClients();
+      setEditingMachine(null);
+      pushToast(`Saved ${updated.display_name}`);
+    },
+  });
+
+  const deleteMachineMutation = useMutation({
+    mutationFn: (machine: MachineDTO) =>
+      api.delete(`/api/v1/machines/${machine.id}`),
+    onSuccess: (_res, machine) => {
+      // Drop it from the list first, so nothing asks for it again.
+      const remaining = machines.filter((m) => m.id !== machine.id);
+      queryClient.setQueryData<MachineListResponse>(["machines"], {
+        items: remaining,
+        total: remaining.length,
+      });
+      setMachineToDelete(null);
+      if (selectedMachine?.id === machine.id) {
+        if (remaining.length > 0) view.selectMachine(remaining[0].id);
+        else view.setMachineId(null);
+      }
+      refreshClients();
+      pushToast(`Deleted ${machine.display_name}`);
+    },
+    onError: (err, machine) => {
+      pushToast(
+        err instanceof Error
+          ? err.message
+          : `Failed to delete ${machine.display_name}`,
+        "destructive"
+      );
+    },
+  });
+
+  const deleteAgentMutation = useMutation({
+    mutationFn: (agent: AgentDTO) => api.delete(`/api/v1/agents/${agent.id}`),
+    onSuccess: (_res, agent) => {
+      queryClient.setQueryData<AgentListResponse>(["agents"], (list) => {
+        if (!list) return list;
+        const items = list.items.filter((a) => a.id !== agent.id);
+        return { ...list, items, total: items.length };
+      });
+      setAgentToDelete(null);
+      refreshClients();
+      pushToast(`Deleted ${agent.display_name}`);
+    },
+    onError: (err, agent) => {
+      pushToast(
+        err instanceof Error
+          ? err.message
+          : `Failed to delete ${agent.display_name}`,
+        "destructive"
+      );
     },
   });
 
@@ -537,6 +628,8 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
                     onSaveCidrs={async (machineId, cidrs) => {
                       await cidrMutation.mutateAsync({ machineId, cidrs });
                     }}
+                    onEdit={setEditingMachine}
+                    onDelete={setMachineToDelete}
                     isSavingKillSwitch={killSwitchMutation.isPending}
                     isSavingCidrs={cidrMutation.isPending}
                   />
@@ -682,6 +775,18 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
                                 <Bot className="h-3.5 w-3.5" />
                                 Copy prompt for AI
                               </Button>
+
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                aria-label={`Delete agent ${selectedAgent.display_name}`}
+                                title="Delete agent"
+                                className="w-10 px-0 sm:w-8"
+                                onClick={() => setAgentToDelete(selectedAgent)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5 text-status-failed" />
+                              </Button>
                             </div>
                           </div>
 
@@ -777,6 +882,48 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
           await saveAgentMutation.mutateAsync(payload);
         }}
       />
+
+      <MachineFormModal
+        open={Boolean(editingMachine)}
+        machine={editingMachine}
+        isSubmitting={updateMachineMutation.isPending}
+        onClose={() => setEditingMachine(null)}
+        onSubmit={async (payload) => {
+          if (!editingMachine) return;
+          await updateMachineMutation.mutateAsync({
+            machineId: editingMachine.id,
+            payload,
+          });
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(machineToDelete)}
+        title={`Delete ${machineToDelete?.display_name ?? ""}?`}
+        confirmLabel="Delete machine"
+        busy={deleteMachineMutation.isPending}
+        onCancel={() => setMachineToDelete(null)}
+        onConfirm={() => {
+          if (machineToDelete) deleteMachineMutation.mutate(machineToDelete);
+        }}
+      >
+        This removes the machine and its agents, with their tokens and access
+        rules. Apps that use those tokens can no longer connect.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(agentToDelete)}
+        title={`Delete ${agentToDelete?.display_name ?? ""}?`}
+        confirmLabel="Delete agent"
+        busy={deleteAgentMutation.isPending}
+        onCancel={() => setAgentToDelete(null)}
+        onConfirm={() => {
+          if (agentToDelete) deleteAgentMutation.mutate(agentToDelete);
+        }}
+      >
+        This removes the agent with its tokens and access rules. Apps that use
+        those tokens can no longer connect.
+      </ConfirmDialog>
 
       {selectedMachine && selectedAgent && (
         <AgentPromptModal

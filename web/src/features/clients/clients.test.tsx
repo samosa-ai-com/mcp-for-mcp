@@ -737,6 +737,165 @@ describe("ClientsPage (Screen 6)", () => {
     expect(screen.getByText(/github__get_issue/)).toBeInTheDocument();
   });
 
+  /** A small gateway: two machines, two agents, and changes that stick. */
+  function mockGateway({ failDeletes = false } = {}) {
+    let machines = [
+      makeMachine({ os_hint: null }),
+      makeMachine({ id: "m-2", slug: "studio", display_name: "Studio" }),
+    ];
+    let agents = [
+      makeAgent(),
+      makeAgent({ id: "a-2", slug: "codex", display_name: "Codex" }),
+      makeAgent({ id: "a-3", machine_id: "m-2", display_name: "Zed" }),
+    ];
+    const calls: { method: string; url: string; body: unknown }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      calls.push({ method, url, body });
+      const id = url.split("/").pop();
+      if (method === "DELETE") {
+        if (failDeletes) {
+          return jsonResponse(
+            { error: { code: "INTERNAL", message: "Database is busy" } },
+            500
+          );
+        }
+        machines = machines.filter((m) => m.id !== id);
+        agents = agents.filter((x) => x.id !== id && x.machine_id !== id);
+        return jsonResponse({ id, slug: "x", deleted: true });
+      }
+      if (method === "PATCH") {
+        machines = machines.map((m) => (m.id === id ? { ...m, ...body } : m));
+        return jsonResponse(machines.find((m) => m.id === id));
+      }
+      if (url === "/api/v1/machines") {
+        return jsonResponse({ items: machines, total: machines.length });
+      }
+      if (url === "/api/v1/agents") {
+        return jsonResponse({ items: agents, total: agents.length });
+      }
+      return jsonResponse(makeMatrix());
+    });
+    return {
+      calls,
+      changes: () => calls.filter((call) => call.method !== "GET"),
+    };
+  }
+
+  it("edits a machine, keeps an unknown system and warns about a new slug", async () => {
+    const { changes } = mockGateway();
+    renderWithQuery(<ClientsPage />);
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "Machine settings" })
+    );
+    expect(screen.getByText(/System not set/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit machine" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit machine" });
+    fireEvent.change(within(dialog).getByLabelText("Display name"), {
+      target: { value: "Laptop" },
+    });
+    expect(within(dialog).queryByText(/stop connecting/)).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText("Slug"), {
+      target: { value: "laptop" },
+    });
+    expect(within(dialog).getByText(/stop connecting/)).toHaveTextContent(
+      "/p/macbook-pro/"
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" })
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Laptop", level: 2 })
+    ).toBeInTheDocument();
+    expect(changes()).toEqual([
+      {
+        method: "PATCH",
+        url: "/api/v1/machines/m-1",
+        body: { display_name: "Laptop", slug: "laptop", os_hint: null },
+      },
+    ]);
+  });
+
+  it("asks before deleting a machine, then shows the next one", async () => {
+    const { changes } = mockGateway();
+    renderWithQuery(
+      <MemoryRouter
+        initialEntries={["/clients?machine=m-1&agent=a-1&view=settings"]}
+      >
+        <ClientsPage />
+      </MemoryRouter>
+    );
+    const open = await screen.findByRole("button", { name: "Delete machine" });
+    fireEvent.click(open);
+    let dialog = screen.getByRole("dialog", { name: "Delete MacBook Pro?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(changes()).toEqual([]);
+
+    fireEvent.click(open);
+    dialog = screen.getByRole("dialog", { name: "Delete MacBook Pro?" });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Delete machine" })
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Studio", level: 2 })
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Delete agent Zed" })
+    ).toBeInTheDocument();
+    expect(screen.queryByText("MacBook Pro")).not.toBeInTheDocument();
+    // The next machine must not open on its own Delete button.
+    expect(screen.getByRole("tab", { name: /Agents/ })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    expect(changes().map((c) => c.url)).toEqual(["/api/v1/machines/m-1"]);
+  });
+
+  it("asks before deleting an agent and does not ask for its rules again", async () => {
+    const { calls } = mockGateway();
+    renderWithQuery(<ClientsPage />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete agent Cursor IDE" })
+    );
+    const dialog = screen.getByRole("dialog", { name: "Delete Cursor IDE?" });
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Delete agent" })
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Delete agent Codex" })
+    ).toBeInTheDocument();
+    const deletedAt = calls.findIndex((c) => c.method === "DELETE");
+    expect(calls[deletedAt].url).toBe("/api/v1/agents/a-1");
+    expect(
+      calls.slice(deletedAt + 1).filter((c) => c.url.includes("a-1"))
+    ).toEqual([]);
+  });
+
+  it("keeps the machine when deleting it fails", async () => {
+    mockGateway({ failDeletes: true });
+    renderWithQuery(<ClientsPage />);
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "Machine settings" })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete machine" }));
+    const dialog = screen.getByRole("dialog");
+    const confirm = within(dialog).getByRole("button", {
+      name: "Delete machine",
+    });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(
+      screen.getByRole("heading", { name: "MacBook Pro", level: 2 })
+    ).toBeInTheDocument();
+  });
+
   it("keeps the selected machine view and agent tabs in the address", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input.toString();
