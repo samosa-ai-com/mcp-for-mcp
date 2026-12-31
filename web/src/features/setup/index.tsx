@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Bot, Check, SkipForward } from "lucide-react";
 import { ApiClientError, api } from "@/lib/api";
@@ -29,6 +30,7 @@ const STEPS: Array<{ step: WizardStep; title: string }> = [
 ];
 
 export default function SetupPage() {
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [step, setStep] = useState<WizardStep>(1);
   const [loading, setLoading] = useState(true);
@@ -71,7 +73,8 @@ export default function SetupPage() {
   const refreshServers = useCallback(async () => {
     const res = await api.get<UpstreamServerListResponse>("/api/v1/servers");
     setServers(res.items ?? []);
-  }, []);
+    void queryClient.invalidateQueries();
+  }, [queryClient]);
 
   const completeAndExit = async (skipped: boolean) => {
     setFinishing(true);
@@ -79,6 +82,7 @@ export default function SetupPage() {
       await api.patch<SettingsResponseDTO>("/api/v1/settings", {
         setup_completed: true,
       });
+      void queryClient.invalidateQueries();
       pushToast(skipped ? "Setup skipped" : "Setup completed");
       navigate("/");
     } catch (err) {

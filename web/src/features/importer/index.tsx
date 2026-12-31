@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ApiClientError, api } from "@/lib/api";
 import { pushToast } from "@/components/ui/toast";
 import { CommitSummary } from "./CommitSummary";
@@ -52,6 +53,7 @@ function toErrorPair(err: unknown, fallback: string): { code: string; message: s
 }
 
 export default function ImporterPage() {
+  const queryClient = useQueryClient();
   // Local scan state
   const [scanSources, setScanSources] = useState<LocalScanSource[] | null>(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -315,6 +317,8 @@ export default function ImporterPage() {
         payload
       );
       setCommitResponse(res);
+      // An import changes servers, secrets, tools and the Overview.
+      void queryClient.invalidateQueries();
 
       if (res.failed_count > 0) {
         pushToast(

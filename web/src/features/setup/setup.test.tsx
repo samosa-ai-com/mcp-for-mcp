@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SetupPage from "./index";
@@ -125,6 +126,7 @@ function createMockServer(id = "srv-1", slug = "github", displayName = "GitHub")
 
 function renderSetup() {
   return render(
+    <QueryClientProvider client={new QueryClient()}>
     <MemoryRouter initialEntries={["/setup"]}>
       <Routes>
         <Route path="/setup" element={<SetupPage />} />
@@ -132,6 +134,7 @@ function renderSetup() {
         <Route path="/snippets" element={<div data-testid="snippets-page">Snippets</div>} />
       </Routes>
     </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 

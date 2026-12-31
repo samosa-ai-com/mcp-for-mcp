@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import ImporterPage from "./index";
 
@@ -12,11 +13,13 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function renderImporter() {
+function renderImporter(client = new QueryClient()) {
   return render(
-    <MemoryRouter>
-      <ImporterPage />
-    </MemoryRouter>
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ImporterPage />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 
@@ -141,7 +144,9 @@ describe("ImporterPage (Screen 4)", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    renderImporter();
+    const client = new QueryClient();
+    client.setQueryData(["servers"], { items: [], total: 0 });
+    renderImporter(client);
 
     const textarea = screen.getByLabelText("Config content");
     fireEvent.change(textarea, { target: { value: pastedJson } });
@@ -189,6 +194,8 @@ describe("ImporterPage (Screen 4)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("importer-commit-summary")).toBeInTheDocument();
     });
+    // The cached server list must not survive an import.
+    expect(client.getQueryState(["servers"])?.isInvalidated).toBe(true);
 
     const commitCall = fetchMock.mock.calls.find(
       ([url]) => url === "/api/v1/importers/commit"
