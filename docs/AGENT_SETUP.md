@@ -112,7 +112,8 @@ The prompts above collapse to these commands. Run them in order if you are doing
 | Step | Command | Notes |
 |---|---|---|
 | Install | `MFM_WHEEL=/path/to/mcp_for_mcp-1.0.0-py3-none-any.whl ./install/install.sh` | Linux/macOS; `install.ps1 -WheelPath …` on Windows |
-| Start | `mcp-for-mcp serve` | binds `127.0.0.1:8765`; service install with `--service` |
+| Set up | `mcp-for-mcp setup --yes` | starts the background service, moves servers from local apps into the gateway, connects the apps; preview with `--dry-run` |
+| Start | `mcp-for-mcp serve` | foreground; binds `127.0.0.1:8765` |
 | Admin PAT | UI → Settings → **Admin API Tokens (PATs)** → Create | shown once; `mfm_adm_…` |
 | Onboard | `export MFM_ADMIN_PAT="<ADMIN_PAT>"` then `mcp-for-mcp onboard --url … --grant-all` | detects, provisions, merges, verifies (use `MFM_TOKEN` without `--grant-all` for connect-only) |
 | Verify | Onboarding report + `GET <url>/healthz` (`/readyz`); `mcp-for-mcp doctor` for local host only | `0` tools is valid when no servers are granted yet |

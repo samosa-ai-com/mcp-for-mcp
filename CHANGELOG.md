@@ -7,8 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`mcp-for-mcp setup` takes you from installed to working in one step.** It runs the gateway in
+  the background, tests the MCP servers already configured in your apps and moves the working ones
+  into the gateway, connects the apps, checks that tools show up, and offers to remove the original
+  entries (with a backup). It asks first, supports `--dry-run`, and is safe to run again.
+
 ### Fixed
 
+- **The background service now finds `npx` and `uvx`.** It started with a minimal `PATH`, so
+  servers using Node from nvm failed. The `PATH` of the terminal that installs it is now saved.
+- **On Linux the service keeps running after logout and starts at boot** where the system allows
+  it; otherwise setup prints the command that enables it.
+- **`doctor` no longer fails because the gateway is running.** A port held by the gateway itself
+  now counts as healthy.
+- **`onboard` connects Claude Desktop through the stdio bridge** (`mcp-for-mcp connect`) instead of
+  writing a remote URL, since its config file is meant for local commands.
 - **Tool lists no longer come back empty when a client sends several list requests at once.** A
   `shared_pool` stdio upstream whose processes were all busy rejected the next request with a
   process-cap error, which the gateway turned into an empty `tools/list`; Claude Code then showed
@@ -23,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`install.sh --service` now uses the same service setup as `mcp-for-mcp setup`**; the separate
+  templates in `install/systemd` and `install/launchd` are gone.
 - **New servers default to `max_sessions: 3` in the API and UI (was 8)**, matching the database
   and YAML import, and the UI field now stops at the API's limit of 64.
 - **Upgrade note:** servers created earlier through the UI or API usually have 8 stored, so each

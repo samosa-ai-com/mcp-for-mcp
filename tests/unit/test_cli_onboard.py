@@ -33,6 +33,7 @@ from mcp_for_mcp.cli.onboard_clients import (
     strip_jsonc,
     write_client_config,
 )
+from mcp_for_mcp.cli.service import resolve_cli_command
 
 
 def _make_roots(
@@ -220,7 +221,11 @@ def test_json_merge_formats_backup_0600_and_idempotency(tmp_path: Path) -> None:
         ),
         "claude-desktop": (
             "mcpServers",
-            {"url": endpoint, "headers": {"Authorization": f"Bearer {token}"}},
+            {
+                "command": resolve_cli_command(),
+                "args": ["connect", "--url", endpoint],
+                "env": {"MFM_TOKEN": token},
+            },
         ),
         "opencode": (
             "mcp",

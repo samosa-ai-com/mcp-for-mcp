@@ -1,0 +1,161 @@
+"""Unit tests for the per-user background service installed by `mcp-for-mcp setup`."""
+
+from __future__ import annotations
+
+import os
+import plistlib
+import sqlite3
+import subprocess
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+
+from mcp_for_mcp.cli import service
+from mcp_for_mcp.cli.service import (
+    ServiceError,
+    build_service_env,
+    build_service_path,
+    install_service,
+    render_systemd_unit,
+)
+from mcp_for_mcp.config import EnvConfig
+
+pytestmark = pytest.mark.skipif(os.name != "posix", reason="systemd/launchd paths are POSIX")
+
+
+class FakeRunner:
+    def __init__(self, failing: tuple[str, ...] = ()) -> None:
+        self.calls: list[str] = []
+        self._failing = failing
+
+    def __call__(self, cmd: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        line = " ".join(cmd)
+        self.calls.append(line)
+        failed = any(part in line for part in self._failing)
+        return subprocess.CompletedProcess(list(cmd), 1 if failed else 0, "", "refused")
+
+
+def _cfg(tmp_path: Path, **env: str) -> EnvConfig:
+    return EnvConfig.from_env({"MFM_DATA_DIR": str(tmp_path / "data"), **env})
+
+
+def _store_secret_metadata(cfg: EnvConfig, backend: str) -> None:
+    cfg.data_dir.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(cfg.db_path)
+    conn.execute("CREATE TABLE secret_metadata (name TEXT, backend TEXT)")
+    conn.execute("INSERT INTO secret_metadata VALUES ('k', ?)", (backend,))
+    conn.commit()
+    conn.close()
+
+
+def _install(tmp_path: Path, runner: FakeRunner, platform: str = "linux", **kwargs):
+    return install_service(
+        _cfg(tmp_path),
+        env={"PATH": "/usr/bin"},
+        home=tmp_path / "home",
+        platform=platform,
+        command="/opt/tools/mcp-for-mcp",
+        runner=runner,
+        **kwargs,
+    )
+
+
+def test_service_path_keeps_callers_node_and_drops_unusable_entries(tmp_path: Path) -> None:
+    node_bin = tmp_path / "nvm" / "bin"
+    node_bin.mkdir(parents=True)
+    path = build_service_path(
+        {"PATH": f"{node_bin}:relative/bin::/does/not/exist:{node_bin}:/usr/bin"}, tmp_path
+    )
+    assert path.split(":")[0] == str(node_bin)
+    assert path.count(str(node_bin)) == 1
+    assert "relative/bin" not in path
+    assert "/does/not/exist" not in path
+    assert "/usr/bin" in path.split(":")
+
+
+@pytest.mark.parametrize(
+    ("stored", "explicit", "pinned", "before_login"),
+    [
+        (None, None, "encrypted_file", True),
+        ("encrypted_file", None, "encrypted_file", True),
+        ("keychain", None, None, False),
+        (None, "keychain", "keychain", False),
+    ],
+)
+def test_vault_is_pinned_so_a_start_before_login_finds_its_secrets(
+    tmp_path: Path, stored: str | None, explicit: str | None, pinned: str | None, before_login: bool
+) -> None:
+    env = {"MFM_VAULT_BACKEND": explicit} if explicit else {}
+    cfg = _cfg(tmp_path, **env)
+    if stored:
+        _store_secret_metadata(cfg, stored)
+    result, can_start = build_service_env(env, cfg, home=tmp_path, platform="linux")
+    assert result.get("MFM_VAULT_BACKEND") == pinned
+    assert can_start is before_login
+
+
+def test_systemd_unit_escapes_special_characters(tmp_path: Path) -> None:
+    unit = render_systemd_unit(
+        "/opt/my tools/50%/$x/mcp-for-mcp", {"PATH": '/a "b"/100%'}, tmp_path / "50%"
+    )
+    assert 'ExecStart="/opt/my tools/50%%/$$x/mcp-for-mcp" serve' in unit
+    assert 'Environment="PATH=/a \\"b\\"/100%%"' in unit
+    assert f"WorkingDirectory={tmp_path}/50%%" in unit
+
+
+def test_install_on_linux_enables_starts_and_backs_up_a_different_unit(tmp_path: Path) -> None:
+    unit_path = tmp_path / "home/.config/systemd/user/mcp-for-mcp.service"
+    unit_path.parent.mkdir(parents=True)
+    unit_path.write_text("custom", encoding="utf-8")
+
+    runner = FakeRunner()
+    result = _install(tmp_path, runner)
+
+    assert result.path == unit_path
+    assert result.backup_path is not None
+    assert result.backup_path.read_text(encoding="utf-8") == "custom"
+    assert "systemctl --user enable mcp-for-mcp.service" in runner.calls
+    assert "systemctl --user restart mcp-for-mcp.service" in runner.calls
+    assert any("enable-linger" in call for call in runner.calls)
+    assert result.notes == []
+    # Installing the same definition again leaves no further backup behind.
+    assert _install(tmp_path, FakeRunner()).backup_path is None
+
+
+def test_install_on_linux_without_start_or_linger_permission(tmp_path: Path) -> None:
+    runner = FakeRunner(failing=("enable-linger",))
+    result = _install(tmp_path, runner, start=False)
+    assert not any("restart" in call for call in runner.calls)
+    assert "sudo loginctl enable-linger" in result.notes[0]
+
+
+def test_install_explains_missing_systemd_uvx_and_windows(tmp_path: Path) -> None:
+    with pytest.raises(ServiceError, match="no systemd user session"):
+        _install(tmp_path, FakeRunner(failing=("show-environment",)))
+    with pytest.raises(ServiceError, match="refused"):
+        _install(tmp_path, FakeRunner(failing=("restart",)))
+    with pytest.raises(ServiceError, match="install.ps1"):
+        _install(tmp_path, FakeRunner(), platform="win32")
+    with pytest.raises(ServiceError, match="uv tool install"):
+        install_service(
+            _cfg(tmp_path),
+            env={},
+            home=tmp_path,
+            platform="linux",
+            command="/home/u/.cache/uv/archive-v0/abc/bin/mcp-for-mcp",
+            runner=FakeRunner(),
+        )
+
+
+def test_install_on_macos_writes_a_valid_plist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service.time, "sleep", lambda _s: None)
+    runner = FakeRunner()
+    result = _install(tmp_path, runner, platform="darwin")
+    plist = plistlib.loads(result.path.read_bytes())
+    assert plist["ProgramArguments"] == ["/opt/tools/mcp-for-mcp", "serve"]
+    assert "/usr/bin" in plist["EnvironmentVariables"]["PATH"].split(":")
+    assert "MFM_VAULT_BACKEND" not in plist["EnvironmentVariables"]
+    assert [call.split()[1] for call in runner.calls] == ["bootout", "bootstrap"]

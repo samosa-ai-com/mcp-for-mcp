@@ -370,7 +370,7 @@ if [ "$OPT_DRY_RUN" -eq 1 ]; then
         if [ "$OPT_NO_START" -eq 1 ]; then
             printf '  service start   : skipped (--no-start)\n'
         else
-            printf '  service start   : enable + start + wait for http://127.0.0.1:8765/healthz\n'
+            printf '  service start   : enable + start + wait until the gateway answers\n'
         fi
     else
         printf '  service unit    : none (run without --service)\n'
@@ -474,151 +474,8 @@ if [ ! -x "$MFM_BIN" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Service unit installation (--service)
+# Helpers for the final summary
 # ---------------------------------------------------------------------------
-install_systemd_service() {
-    if ! command -v systemctl >/dev/null 2>&1; then
-        die "'systemctl' is required for --service on Linux."
-    fi
-    mkdir -p "$(dirname -- "$SERVICE_PATH")"
-    mkdir -p "$DEFAULT_DATA_DIR"
-    chmod 0700 "$DEFAULT_DATA_DIR"
-
-    TEMPLATE_UNIT=""
-    if [ -n "$SCRIPT_DIR" ] && [ -f "${SCRIPT_DIR}/systemd/mcp-for-mcp.service" ]; then
-        TEMPLATE_UNIT="${SCRIPT_DIR}/systemd/mcp-for-mcp.service"
-    fi
-
-    if [ -n "$TEMPLATE_UNIT" ]; then
-        sed \
-            -e "s|%h/\.local/bin/mcp-for-mcp|${MFM_BIN}|g" \
-            -e "s|%h/\.local/share/mcp-for-mcp|${DEFAULT_DATA_DIR}|g" \
-            "$TEMPLATE_UNIT" > "$SERVICE_PATH"
-    else
-        cat > "$SERVICE_PATH" <<EOF
-[Unit]
-Description=MCP for MCP Gateway
-Documentation=https://github.com/samosa-ai-com/mcp-for-mcp
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-WorkingDirectory=${DEFAULT_DATA_DIR}
-Environment=MFM_DATA_DIR=${DEFAULT_DATA_DIR}
-# Loopback-only by default (127.0.0.1:8765).
-# To expose on LAN, configure an admin password first, then override ExecStart
-# via \`systemctl --user edit mcp-for-mcp.service\` with --lan.
-ExecStart=${MFM_BIN} serve
-Restart=on-failure
-RestartSec=5
-
-[Install]
-WantedBy=default.target
-EOF
-    fi
-
-    log_info "Reloading systemd user daemon and enabling mcp-for-mcp.service"
-    systemctl --user daemon-reload
-    systemctl --user enable mcp-for-mcp.service
-
-    if [ "$OPT_NO_START" -eq 0 ]; then
-        log_info "Starting mcp-for-mcp.service"
-        systemctl --user restart mcp-for-mcp.service
-    fi
-}
-
-install_launchd_service() {
-    if ! command -v launchctl >/dev/null 2>&1; then
-        die "'launchctl' is required for --service on macOS."
-    fi
-    mkdir -p "$(dirname -- "$SERVICE_PATH")"
-    mkdir -p "${DEFAULT_DATA_DIR}/logs"
-    chmod 0700 "$DEFAULT_DATA_DIR" "${DEFAULT_DATA_DIR}/logs"
-
-    TEMPLATE_PLIST=""
-    if [ -n "$SCRIPT_DIR" ] && [ -f "${SCRIPT_DIR}/launchd/dev.mcp-for-mcp.plist" ]; then
-        TEMPLATE_PLIST="${SCRIPT_DIR}/launchd/dev.mcp-for-mcp.plist"
-    fi
-
-    if [ -n "$TEMPLATE_PLIST" ]; then
-        sed \
-            -e "s|__HOME__/\.local/bin/mcp-for-mcp|${MFM_BIN}|g" \
-            -e "s|__HOME__/Library/Application Support/mcp-for-mcp|${DEFAULT_DATA_DIR}|g" \
-            -e "s|__HOME__|${HOME}|g" \
-            "$TEMPLATE_PLIST" > "$SERVICE_PATH"
-    else
-        cat > "$SERVICE_PATH" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>dev.mcp-for-mcp</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>${MFM_BIN}</string>
-        <string>serve</string>
-    </array>
-    <key>WorkingDirectory</key>
-    <string>${DEFAULT_DATA_DIR}</string>
-    <key>EnvironmentVariables</key>
-    <dict>
-        <key>MFM_DATA_DIR</key>
-        <string>${DEFAULT_DATA_DIR}</string>
-        <key>PATH</key>
-        <string>${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
-    </dict>
-    <key>RunAtLoad</key>
-    <true/>
-    <key>KeepAlive</key>
-    <dict>
-        <key>SuccessfulExit</key>
-        <false/>
-    </dict>
-    <key>StandardOutPath</key>
-    <string>${DEFAULT_DATA_DIR}/logs/mcp-for-mcp.out.log</string>
-    <key>StandardErrorPath</key>
-    <string>${DEFAULT_DATA_DIR}/logs/mcp-for-mcp.err.log</string>
-</dict>
-</plist>
-EOF
-    fi
-
-    if [ "$OPT_NO_START" -eq 0 ]; then
-        GUI_DOMAIN="gui/$(id -u)"
-        log_info "Loading launchd agent dev.mcp-for-mcp into ${GUI_DOMAIN}"
-        launchctl bootout "${GUI_DOMAIN}/dev.mcp-for-mcp" >/dev/null 2>&1 || true
-        launchctl bootstrap "$GUI_DOMAIN" "$SERVICE_PATH"
-    else
-        log_info "Installed launchd plist at ${SERVICE_PATH} (--no-start)"
-    fi
-}
-
-check_healthz() {
-    if command -v curl >/dev/null 2>&1; then
-        curl -fsS "http://127.0.0.1:8765/healthz" >/dev/null 2>&1
-    elif command -v wget >/dev/null 2>&1; then
-        wget -qO- "http://127.0.0.1:8765/healthz" >/dev/null 2>&1
-    else
-        return 1
-    fi
-}
-
-wait_for_healthz() {
-    log_info "Waiting for gateway /healthz on http://127.0.0.1:8765/healthz..."
-    wfh_i=0
-    while [ "$wfh_i" -lt 40 ]; do
-        if check_healthz; then
-            log_info "Gateway is healthy."
-            return 0
-        fi
-        sleep 0.5
-        wfh_i=$((wfh_i + 1))
-    done
-    die "Timed out waiting for http://127.0.0.1:8765/healthz to respond."
-}
-
 print_lan_candidates() {
     if [ "$OS_NAME" = "linux" ]; then
         if command -v hostname >/dev/null 2>&1; then
@@ -647,11 +504,15 @@ print_lan_candidates() {
     fi
 }
 
+# The service definition (including the PATH that npx/uvx servers need) lives in the CLI, so
+# `install.sh --service` and `mcp-for-mcp setup` always install the same thing.
 if [ "$OPT_SERVICE" -eq 1 ]; then
-    if [ "$OS_NAME" = "linux" ]; then
-        install_systemd_service
-    else
-        install_launchd_service
+    set -- setup --service-only
+    if [ "$OPT_NO_START" -eq 1 ]; then
+        set -- "$@" --no-start
+    fi
+    if ! "$MFM_BIN" "$@"; then
+        die "mcp-for-mcp is installed, but the background service could not be set up (see above)."
     fi
 fi
 
@@ -663,10 +524,10 @@ log_info "MCP for MCP installed successfully!"
 
 case ":${PATH:-}:" in
     *":${LOCAL_BIN_DIR}:"*)
-        RUN_CMD="mcp-for-mcp serve"
+        RUN_CMD="mcp-for-mcp"
         ;;
     *)
-        RUN_CMD="${MFM_BIN} serve"
+        RUN_CMD="${MFM_BIN}"
         printf 'Note: %s is not in your PATH. Add it with:\n' "$LOCAL_BIN_DIR"
         # shellcheck disable=SC2016
         printf '  export PATH="%s:$PATH"\n\n' "$LOCAL_BIN_DIR"
@@ -674,12 +535,7 @@ case ":${PATH:-}:" in
 esac
 
 if [ "$OPT_SERVICE" -eq 1 ] && [ "$OPT_NO_START" -eq 0 ]; then
-    wait_for_healthz
-    printf '  Local : http://127.0.0.1:8765\n'
     print_lan_candidates
-elif [ "$OPT_SERVICE" -eq 1 ]; then
-    printf 'Service installed at: %s\n' "$SERVICE_PATH"
-    printf 'To start manually: %s\n' "$RUN_CMD"
-else
-    printf 'Run the gateway with:\n  %s\n' "$RUN_CMD"
 fi
+printf 'Next, start the gateway and connect your apps with:\n  %s setup\n' "$RUN_CMD"
+printf 'To connect to a gateway on another machine instead, use:\n  %s onboard --url <gateway address>\n' "$RUN_CMD"

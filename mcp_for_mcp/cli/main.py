@@ -31,6 +31,7 @@ from mcp_for_mcp.cli.connect import (
 )
 from mcp_for_mcp.cli.doctor import run_doctor
 from mcp_for_mcp.cli.onboard import DEFAULT_SERVER_NAME, run_onboard
+from mcp_for_mcp.cli.setup import run_setup
 from mcp_for_mcp.cli.update_check import check_for_update
 from mcp_for_mcp.cli.upgrade import run_rollback, run_upgrade
 from mcp_for_mcp.config import EnvConfig, ensure_data_dir
@@ -111,6 +112,73 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     subparsers = parser.add_subparsers(dest="command", required=True)
+
+    setup_parser = subparsers.add_parser(
+        "setup",
+        help="Start here: run the gateway in the background and connect your apps.",
+        description=(
+            "Start the gateway in the background, move the MCP servers already configured in "
+            "your apps into it, connect those apps, and check that their tools show up. "
+            "Shows what it will do and asks first. Safe to run again."
+        ),
+        epilog=(
+            "If the gateway has an admin password, set MFM_ADMIN_PAT. "
+            "To connect a machine to a gateway that runs elsewhere, use `onboard`. "
+            "Exit codes: 0 = ok, 1 = setup failed, 2 = usage error."
+        ),
+    )
+    setup_parser.add_argument(
+        "-y", "--yes", action="store_true", help="Accept every step without asking."
+    )
+    setup_parser.add_argument(
+        "--dry-run", action="store_true", help="Show what would happen without changing anything."
+    )
+    setup_parser.add_argument(
+        "--keep-originals",
+        action="store_true",
+        help="Keep the original server entries in your apps after moving them.",
+    )
+    setup_parser.add_argument(
+        "--client",
+        dest="clients",
+        action="extend",
+        nargs="+",
+        metavar="ID",
+        default=None,
+        help="Only set up specific apps (see `onboard --list-clients`).",
+    )
+    setup_parser.add_argument(
+        "--machine-slug",
+        default=None,
+        help="Name for this machine in the gateway (default: from the hostname).",
+    )
+    setup_parser.add_argument(
+        "--port",
+        type=_valid_port,
+        default=None,
+        help="Port for the gateway (default: saved setting or 8765).",
+    )
+    service_group = setup_parser.add_mutually_exclusive_group()
+    service_group.add_argument(
+        "--no-service",
+        action="store_true",
+        help="Use a gateway you started yourself instead of a background service.",
+    )
+    service_group.add_argument(
+        "--refresh-service",
+        action="store_true",
+        help="Rewrite and restart the background service, for example after Node moved.",
+    )
+    service_group.add_argument(
+        "--service-only",
+        action="store_true",
+        help="Only install the background service; do not touch any app.",
+    )
+    setup_parser.add_argument(
+        "--no-start",
+        action="store_true",
+        help="With --service-only: install the service without starting it.",
+    )
 
     serve_parser = subparsers.add_parser(
         "serve",
@@ -795,6 +863,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
 
+    if args.command == "setup":
+        return run_setup(args)
     if args.command == "serve":
         return _run_serve(args)
     if args.command == "connect":

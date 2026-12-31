@@ -4,13 +4,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 INSTALLER="${REPO_ROOT}/install/install.sh"
-SYSTEMD_UNIT="${REPO_ROOT}/install/systemd/mcp-for-mcp.service"
-LAUNCHD_PLIST="${REPO_ROOT}/install/launchd/dev.mcp-for-mcp.plist"
 
-echo "==> Checking installer and unit files exist"
+echo "==> Checking installer exists"
 test -f "$INSTALLER"
-test -f "$SYSTEMD_UNIT"
-test -f "$LAUNCHD_PLIST"
 
 echo "==> Running sh -n syntax check on install/install.sh"
 sh -n "$INSTALLER"
@@ -58,30 +54,6 @@ echo "==> Testing unknown option rejection"
 if sh "$INSTALLER" --definitely-unknown-flag >/dev/null 2>&1; then
     echo "ERROR: Expected unknown option to fail" >&2
     exit 1
-fi
-
-echo "==> Checking systemd unit template"
-grep -q "Restart=on-failure" "$SYSTEMD_UNIT"
-grep -q "Environment=MFM_DATA_DIR=%h/.local/share/mcp-for-mcp" "$SYSTEMD_UNIT"
-grep -qx "ExecStart=%h/.local/bin/mcp-for-mcp serve" "$SYSTEMD_UNIT"
-if grep -qE "^ExecStart=.*--(host|port)" "$SYSTEMD_UNIT"; then
-    echo "ERROR: systemd unit template must not pin --host/--port by default" >&2
-    exit 1
-fi
-
-echo "==> Checking launchd plist template"
-grep -q "<string>dev.mcp-for-mcp</string>" "$LAUNCHD_PLIST"
-grep -q "<key>RunAtLoad</key>" "$LAUNCHD_PLIST"
-grep -q "<key>KeepAlive</key>" "$LAUNCHD_PLIST"
-grep -q "<key>StandardOutPath</key>" "$LAUNCHD_PLIST"
-grep -q "<key>StandardErrorPath</key>" "$LAUNCHD_PLIST"
-grep -q "<string>serve</string>" "$LAUNCHD_PLIST"
-if grep -qE "<string>--(host|port)</string>" "$LAUNCHD_PLIST"; then
-    echo "ERROR: launchd plist template must not pin --host/--port by default" >&2
-    exit 1
-fi
-if command -v plutil >/dev/null 2>&1; then
-    plutil -lint "$LAUNCHD_PLIST"
 fi
 
 echo "==> Running isolated temp-HOME install.sh --no-start from built wheel"

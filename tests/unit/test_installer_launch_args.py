@@ -2,44 +2,17 @@
 
 from __future__ import annotations
 
-import plistlib
 import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_systemd_template_uses_bare_serve() -> None:
-    unit = (REPO_ROOT / "install" / "systemd" / "mcp-for-mcp.service").read_text(
-        encoding="utf-8"
-    )
-    exec_lines = [
-        line.strip()
-        for line in unit.splitlines()
-        if line.strip().startswith("ExecStart=")
-    ]
-    assert exec_lines == ["ExecStart=%h/.local/bin/mcp-for-mcp serve"]
-
-
-def test_launchd_template_uses_bare_serve() -> None:
-    raw = (REPO_ROOT / "install" / "launchd" / "dev.mcp-for-mcp.plist").read_bytes()
-    plist = plistlib.loads(raw)
-    assert plist["ProgramArguments"] == ["__HOME__/.local/bin/mcp-for-mcp", "serve"]
-
-
-def test_install_sh_fallback_units_use_bare_serve() -> None:
+def test_install_sh_delegates_the_service_to_the_cli() -> None:
     script = (REPO_ROOT / "install" / "install.sh").read_text(encoding="utf-8")
-    exec_lines = re.findall(r"^ExecStart=.*$", script, flags=re.MULTILINE)
-    assert exec_lines == ["ExecStart=${MFM_BIN} serve"]
-
-    plist_match = re.search(
-        r"<key>ProgramArguments</key>\s*<array>(.*?)</array>",
-        script,
-        flags=re.DOTALL,
-    )
-    assert plist_match is not None
-    prog_args = re.findall(r"<string>(.*?)</string>", plist_match.group(1))
-    assert prog_args == ["${MFM_BIN}", "serve"]
+    assert "set -- setup --service-only" in script
+    assert "ExecStart=" not in script
+    assert "ProgramArguments" not in script
 
 
 def test_install_ps1_task_and_start_use_bare_serve() -> None:

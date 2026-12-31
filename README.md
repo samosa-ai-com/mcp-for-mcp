@@ -54,7 +54,26 @@ internally while the host only exposes loopback. State lives in the `mfm-data` n
 (`/data`). Full walkthrough — first-boot seeding, host mounts for filesystem/git MCP servers,
 backup/restore, upgrades — in [`docs/DOCKER_GUIDE.md`](./docs/DOCKER_GUIDE.md).
 
-### Start the gateway and open the UI
+### Set it up
+
+```bash
+mcp-for-mcp setup
+```
+
+It shows what it found, asks before changing anything, and then:
+
+1. runs the gateway in the background (systemd on Linux, launchd on macOS);
+2. tests the MCP servers already configured in your apps and moves the working ones into the
+   gateway, with their keys encrypted in the vault;
+3. connects your apps and checks that the tools show up;
+4. offers to remove the original entries, keeping a backup, so tools are not listed twice.
+
+Every app connected this way can use all of the moved servers; limit that later under **Clients**.
+Servers that cannot be moved faithfully (app-specific variables, tool limits, OAuth logins,
+project-only entries) stay where they are, and setup says why. Preview with `--dry-run`; running
+it again is safe. On Windows, start the gateway first with `install.ps1 -Service`.
+
+### Or start it by hand and use the web wizard
 
 ```bash
 mcp-for-mcp serve            # binds 127.0.0.1:8765 by default
@@ -295,6 +314,7 @@ runtime/check failure, `2` usage or configuration error.
 
 | Command | Purpose | Key options |
 |---|---|---|
+| `mcp-for-mcp setup` | Start here: run the gateway in the background, move servers from your apps into it, connect the apps, verify | `--yes`, `--dry-run`, `--keep-originals`, `--client <id>`, `--port`, `--no-service`, `--refresh-service` (rewrite and restart the service, e.g. after Node moved), `--service-only` |
 | `mcp-for-mcp serve` | Run the gateway (HTTP + MCP + SPA) | `--host`, `--port`, `--lan`, `--log-level {DEBUG,INFO,WARNING,ERROR}` |
 | `mcp-for-mcp connect` | Bridge local stdio JSON-RPC → gateway Streamable HTTP (Bearer auth) | `--url` (default `http://127.0.0.1:8765/mcp`), `--token` or `MFM_TOKEN`, `--timeout` |
 | `mcp-for-mcp onboard` | Detect + configure every installed coding-agent CLI: provision machine/agents/tokens/rules via the Admin API, merge configs with backups + `0600`, verify via MCP | `--url`, `--token`/`MFM_TOKEN`, `--admin-pat`/`MFM_ADMIN_PAT`, `--machine-slug`, `--client <id>` (repeatable), `--grant-all`, `--server-name`, `--dry-run`, `--list-clients`, `--json` |
@@ -310,7 +330,12 @@ runtime/check failure, `2` usage or configuration error.
 installs the new version or migrates the live database; `rollback` verifies the sidecar of the
 backup it is about to restore and refuses to proceed when it does not match. `doctor` checks
 Python ≥ 3.12, `uv`, optional `node`/`npx`, vault health, SQLite integrity + migration currency,
-and whether the configured port is free.
+and whether the configured port is free or held by the running gateway.
+
+**Vault and the background service.** On Linux, `setup` stores secrets in the encrypted file
+(`MFM_VAULT_BACKEND=encrypted_file`) so the gateway can start before you log in, when the desktop
+keychain is still locked. If your secrets are already in the keychain it keeps using that, and the
+gateway starts at login instead.
 
 `onboard` runs in **provision** mode when an admin PAT is supplied (or when no credential is
 supplied at all, which only works against a loopback gateway whose admin password is unset)

@@ -24,6 +24,7 @@ from typing import Any, Literal, TextIO
 from mcp_for_mcp import __version__
 from mcp_for_mcp.app import DEFAULT_BIND_HOST, DEFAULT_BIND_PORT
 from mcp_for_mcp.cli.connect import EXIT_CONFIG_ERROR, EXIT_ERROR, EXIT_OK
+from mcp_for_mcp.cli.service import fetch_gateway_version
 from mcp_for_mcp.cli.update_check import Fetcher, UpdateNotice, check_for_update
 from mcp_for_mcp.config import EnvConfig
 from mcp_for_mcp.db.migrator import discover_migrations
@@ -395,6 +396,18 @@ def _check_database(db_path: Path) -> DoctorCheck:
 
 def _check_port_bind(host: str, port: int, probe: PortProbe) -> DoctorCheck:
     ok, msg = probe(host, port)
+    if not ok:
+        # A running gateway holds its own port; that is healthy, not a conflict.
+        url_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+        url_host = f"[{url_host}]" if ":" in url_host else url_host
+        version = fetch_gateway_version(f"http://{url_host}:{port}")
+        if version is not None:
+            return DoctorCheck(
+                name="port_bind",
+                status="ok",
+                message=f"Gateway v{version} is running on {host}:{port}",
+                details={"host": host, "port": port, "bindable": False, "gateway": version},
+            )
     return DoctorCheck(
         name="port_bind",
         status="ok" if ok else "fail",

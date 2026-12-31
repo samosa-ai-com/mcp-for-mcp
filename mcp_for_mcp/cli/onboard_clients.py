@@ -17,6 +17,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from mcp_for_mcp.cli.service import resolve_cli_command
+
 ConfigFormat = Literal["json", "jsonc", "toml"]
 ConfigWriteStatus = Literal["configured", "error", "dry_run"]
 
@@ -430,7 +432,12 @@ def _json_entry_target(
     if client_id == "claude-code":
         return "mcpServers", {"type": "http", "url": endpoint_url, "headers": auth_headers}
     if client_id == "claude-desktop":
-        return "mcpServers", {"url": endpoint_url, "headers": auth_headers}
+        # Its config file launches local processes, so connect through the stdio bridge.
+        return "mcpServers", {
+            "command": resolve_cli_command(),
+            "args": ["connect", "--url", endpoint_url],
+            "env": {"MFM_TOKEN": token},
+        }
     if client_id == "opencode":
         return "mcp", {
             "type": "remote",
@@ -812,8 +819,13 @@ def _update_toml_multiline_state(line: str, state: str | None) -> str | None:
     return state
 
 
-def _strip_codex_server_sections(raw_text: str, toml_key: str) -> str:
-    """Remove `[mcp_servers.<toml_key>]` and `[mcp_servers.<toml_key>.http_headers]` sections."""
+def _strip_codex_server_sections(
+    raw_text: str,
+    toml_key: str,
+    *,
+    all_subtables: bool = False,
+) -> str:
+    """Remove `[mcp_servers.<toml_key>]` and its `http_headers` (or every) subtable."""
     target_root = ("mcp_servers", toml_key)
     target_headers = ("mcp_servers", toml_key, "http_headers")
 
@@ -825,7 +837,9 @@ def _strip_codex_server_sections(raw_text: str, toml_key: str) -> str:
         if multiline_state is None:
             header_path = _parse_toml_header_path(line)
             if header_path is not None:
-                dropping = header_path in (target_root, target_headers)
+                dropping = header_path in (target_root, target_headers) or (
+                    all_subtables and header_path[:2] == target_root
+                )
         if not dropping:
             kept_lines.append(line)
         multiline_state = _update_toml_multiline_state(line, multiline_state)
@@ -1081,6 +1095,85 @@ def write_client_config(
     )
 
 
+_CONTAINER_KEYS = {
+    "codex": "mcp_servers",
+    "opencode": "mcp",
+    "vscode": "servers",
+    "zed": "context_servers",
+}
+
+
+def _parse_config(client: DetectedClient, text: str) -> dict[str, Any]:
+    if client.spec.config_format == "toml":
+        try:
+            return tomllib.loads(text.removeprefix("\ufeff"))
+        except tomllib.TOMLDecodeError as exc:
+            raise ConfigMergeError(f"Invalid TOML syntax: {exc}") from exc
+    return _parse_json_object(text, allow_jsonc=(client.spec.config_format == "jsonc"))
+
+
+def gateway_entry_key(client: DetectedClient, server_name: str) -> str:
+    """Return the key under which `onboard` stores the gateway entry for this client."""
+    if client.spec.config_format == "toml":
+        return _toml_key_for_server_name(server_name)
+    return server_name
+
+
+def read_server_entries(client: DetectedClient) -> dict[str, Any]:
+    """Return the raw MCP server entries in the client's config, keyed by name."""
+    text = read_existing_config(client.config_path)
+    if text is None:
+        return {}
+    container_key = _CONTAINER_KEYS.get(client.spec.id, "mcpServers")
+    container = _parse_config(client, text).get(container_key)
+    return dict(container) if isinstance(container, dict) else {}
+
+
+def remove_server_entries(
+    client: DetectedClient,
+    entries: Mapping[str, Any],
+    *,
+    make_backup: bool = True,
+) -> MergeResult:
+    """Remove named entries that still equal the given values; leave everything else alone."""
+    path = client.config_path
+    text = read_existing_config(path)
+    current = read_server_entries(client)
+    keys = [key for key, raw in entries.items() if key in current and current[key] == raw]
+    if text is None or not keys:
+        return MergeResult(config_path=path, changed=False, backup_path=None, content=text or "")
+
+    data = _parse_config(client, text)
+    container_key = _CONTAINER_KEYS.get(client.spec.id, "mcpServers")
+    for key in keys:
+        del data[container_key][key]
+
+    if client.spec.config_format == "toml":
+        updated = text
+        for key in keys:
+            updated = _strip_codex_server_sections(updated, key, all_subtables=True)
+        parsed = _parse_config(client, updated)
+        # An empty parent table disappears along with its last section.
+        if not data[container_key]:
+            data.pop(container_key)
+            if not parsed.get(container_key):
+                parsed.pop(container_key, None)
+        if parsed != data:
+            raise ConfigMergeError(
+                "The TOML layout does not allow removing these servers without affecting others"
+            )
+    else:
+        updated = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
+    backup_path: Path | None = None
+    if make_backup:
+        backup_path = _make_backup_path(path)
+        shutil.copy2(path, backup_path)
+        _set_private_mode(backup_path)
+    _atomic_write_private(path, updated)
+    return MergeResult(config_path=path, changed=True, backup_path=backup_path, content=updated)
+
+
 __all__ = [
     "ALL_CLIENT_IDS",
     "CLIENT_SPECS",
@@ -1094,7 +1187,10 @@ __all__ = [
     "MergeResult",
     "detect_client",
     "detect_clients",
+    "gateway_entry_key",
     "read_existing_config",
+    "read_server_entries",
+    "remove_server_entries",
     "render_merged_config",
     "strip_jsonc",
     "validate_existing_config",
