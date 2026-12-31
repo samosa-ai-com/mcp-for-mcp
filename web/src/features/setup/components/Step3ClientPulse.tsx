@@ -27,6 +27,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { pushToast } from "@/components/ui/toast";
 import {
   slugify,
@@ -477,48 +478,21 @@ export function Step3ClientPulse({
                 <span className="block text-xs font-medium leading-none text-foreground">
                   Discovery mode
                 </span>
-                <div
-                  role="radiogroup"
-                  aria-label="Discovery mode"
-                  className="grid grid-cols-2 gap-2"
-                >
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={discoveryMode === "direct"}
-                    disabled={Boolean(createdAgent)}
-                    onClick={() => setDiscoveryMode("direct")}
-                    className={cn(
-                      "rounded-md border px-3 py-2 text-left text-xs transition-colors",
-                      discoveryMode === "direct"
-                        ? "border-primary bg-accent/60 font-medium"
-                        : "border-border bg-card hover:bg-muted/50"
-                    )}
-                  >
-                    <div className="font-mono">direct</div>
-                    <div className="text-xs text-muted-foreground">
-                      Expose allowed tools directly
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={discoveryMode === "lazy_bm25"}
-                    disabled={Boolean(createdAgent)}
-                    onClick={() => setDiscoveryMode("lazy_bm25")}
-                    className={cn(
-                      "rounded-md border px-3 py-2 text-left text-xs transition-colors",
-                      discoveryMode === "lazy_bm25"
-                        ? "border-primary bg-accent/60 font-medium"
-                        : "border-border bg-card hover:bg-muted/50"
-                    )}
-                  >
-                    <div className="font-mono">lazy_bm25</div>
-                    <div className="text-xs text-muted-foreground">
-                      Search &amp; load on demand
-                    </div>
-                  </button>
-                </div>
+                <SegmentedControl
+                  label="Discovery mode"
+                  value={discoveryMode}
+                  disabled={Boolean(createdAgent)}
+                  onValueChange={setDiscoveryMode}
+                  options={[
+                    { value: "direct", label: "direct" },
+                    { value: "lazy_bm25", label: "lazy_bm25" },
+                  ]}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {discoveryMode === "direct"
+                    ? "Expose allowed tools directly"
+                    : "Search & load on demand"}
+                </p>
               </div>
             </div>
           </div>

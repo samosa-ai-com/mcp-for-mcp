@@ -20,6 +20,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Tabs } from "@/components/ui/tabs";
 import { pushToast } from "@/components/ui/toast";
 import {
   FALLBACK_TEMPLATES,
@@ -319,48 +320,18 @@ export function Step2Servers({
       </CardHeader>
 
       <CardContent className="space-y-6 pt-5">
-        <div
-          role="tablist"
-          aria-label="Server setup method"
-          className="inline-flex rounded-lg border border-border bg-muted p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={method === "templates"}
-            onClick={() => {
-              setMethod("templates");
-              setErrorMsg(null);
-            }}
-            className={cn(
-              "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-              method === "templates"
-                ? "bg-card text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            Quick Templates
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={method === "import"}
-            onClick={() => {
-              setMethod("import");
-              setErrorMsg(null);
-            }}
-            className={cn(
-              "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-              method === "import"
-                ? "bg-card text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <FileJson className="h-3.5 w-3.5" />
-            Import Existing Config
-          </button>
-        </div>
+        <Tabs
+          label="Server setup method"
+          value={method}
+          onValueChange={(nextMethod) => {
+            setMethod(nextMethod);
+            setErrorMsg(null);
+          }}
+          items={[
+            { value: "templates", label: "Quick Templates", icon: Sparkles },
+            { value: "import", label: "Import Existing Config", icon: FileJson },
+          ]}
+        />
 
         {method === "templates" ? (
           <div className="grid gap-6 lg:grid-cols-12">

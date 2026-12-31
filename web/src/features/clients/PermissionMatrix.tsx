@@ -14,6 +14,7 @@ import {
 import { ApiClientError, api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import {
@@ -315,56 +316,36 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                   </div>
                 </button>
 
-                <div
-                  role="group"
-                  aria-label={`Permission mode for ${server.server_display_name}`}
-                  className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
-                >
-                  <button
-                    type="button"
-                    disabled={isCeilingBlocked}
-                    aria-pressed={derived.mode === "denied"}
-                    onClick={() => handleModeChange(server, "denied")}
-                    className={cn(
-                      "min-h-10 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
-                      derived.mode === "denied"
-                        ? "bg-destructive/10 text-status-failed shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    Denied
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isCeilingBlocked}
-                    aria-pressed={derived.mode === "all_tools"}
-                    onClick={() => handleModeChange(server, "all_tools")}
-                    className={cn(
-                      "min-h-10 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
-                      derived.mode === "all_tools"
-                        ? "bg-status-healthy/10 text-status-healthy shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    All Tools
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isCeilingBlocked}
-                    aria-pressed={derived.mode === "custom"}
-                    onClick={() => {
+                <SegmentedControl
+                  label={`Permission mode for ${server.server_display_name}`}
+                  value={derived.mode}
+                  onValueChange={(nextMode) => {
+                    if (nextMode === "custom") {
                       if (!isExpanded) toggleExpanded(server.server_id);
-                    }}
-                    className={cn(
-                      "min-h-10 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
-                      derived.mode === "custom"
-                        ? "bg-primary/15 text-accent-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    Custom {derived.allowedTools}/{derived.totalTools}
-                  </button>
-                </div>
+                    } else {
+                      handleModeChange(server, nextMode);
+                    }
+                  }}
+                  options={[
+                    {
+                      value: "denied",
+                      label: "Denied",
+                      tone: "negative",
+                      disabled: isCeilingBlocked,
+                    },
+                    {
+                      value: "all_tools",
+                      label: "All Tools",
+                      tone: "positive",
+                      disabled: isCeilingBlocked,
+                    },
+                    {
+                      value: "custom",
+                      label: `Custom ${derived.allowedTools}/${derived.totalTools}`,
+                      disabled: isCeilingBlocked,
+                    },
+                  ]}
+                />
               </div>
 
               {isExpanded && (

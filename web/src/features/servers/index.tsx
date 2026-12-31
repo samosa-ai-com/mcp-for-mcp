@@ -16,6 +16,7 @@ import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import { LiveTesterPanel } from "./LiveTesterPanel";
@@ -372,33 +373,17 @@ export default function ServersPage() {
           />
         </div>
 
-        <div
-          role="group"
-          aria-label="Filter by transport"
-          className="inline-flex rounded-lg border border-border bg-muted p-0.5 text-xs"
-        >
-          {(
-            [
-              { id: "all", label: "All" },
-              { id: "stdio", label: "stdio" },
-              { id: "streamable_http", label: "Streamable HTTP" },
-              { id: "sse", label: "SSE" },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTransportFilter(item.id)}
-              className={`min-h-10 rounded-md px-3 py-1 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5 ${
-                transportFilter === item.id
-                  ? "bg-card text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Filter by transport"
+          value={transportFilter}
+          onValueChange={setTransportFilter}
+          options={[
+            { value: "all", label: "All" },
+            { value: "stdio", label: "stdio" },
+            { value: "streamable_http", label: "Streamable HTTP" },
+            { value: "sse", label: "SSE" },
+          ]}
+        />
       </div>
 
       {/* Main Content */}

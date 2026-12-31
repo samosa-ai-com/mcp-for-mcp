@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, Bot, X } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   CLIENT_TYPE_LABELS,
   slugify,
@@ -218,30 +218,20 @@ export function AgentFormModal({
             <span className="text-xs font-medium text-muted-foreground">
               Discovery Mode
             </span>
-            <div className="grid grid-cols-2 gap-2">
-              {(["direct", "lazy_bm25"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setDiscoveryMode(mode)}
-                  className={cn(
-                    "rounded-md border px-3 py-2 text-left text-xs transition-colors",
-                    discoveryMode === mode
-                      ? "border-primary bg-primary/10 font-medium text-foreground"
-                      : "border-border bg-background text-muted-foreground hover:bg-accent/40"
-                  )}
-                >
-                  <div className="font-semibold">
-                    {mode === "direct" ? "Direct" : "Lazy BM25"}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {mode === "direct"
-                      ? "Expose all allowed schemas"
-                      : "On-demand tool search"}
-                  </div>
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              label="Discovery Mode"
+              value={discoveryMode}
+              onValueChange={setDiscoveryMode}
+              options={[
+                { value: "direct", label: "Direct" },
+                { value: "lazy_bm25", label: "Lazy BM25" },
+              ]}
+            />
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {discoveryMode === "direct"
+                ? "Expose all allowed schemas"
+                : "On-demand tool search"}
+            </p>
           </div>
 
           <div className="space-y-1">

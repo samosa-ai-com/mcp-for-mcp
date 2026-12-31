@@ -15,8 +15,8 @@ import { useDialogFocus } from "@/lib/useDialogFocus";
 import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { pushToast } from "@/components/ui/toast";
-import { cn } from "@/lib/utils";
 import { LiveTesterPanel } from "./LiveTesterPanel";
 import { SecretVaultPicker } from "./SecretVaultPicker";
 import {
@@ -444,38 +444,20 @@ export function ServerFormDrawer({
               <span className="mb-1.5 block text-xs font-medium">
                 Transport
               </span>
-              <div
-                role="group"
-                aria-label="Transport selector"
-                className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-muted p-1"
-              >
-                {(
-                  [
-                    { value: "stdio", label: "stdio (Local)" },
-                    { value: "streamable_http", label: "Streamable HTTP" },
-                    { value: "sse", label: "Legacy SSE" },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={transport === opt.value}
-                    onClick={() => {
-                      setTransport(opt.value);
-                      setUpgradeCheckResult(null);
-                      setUpgradeCheckError(null);
-                    }}
-                    className={cn(
-                      "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                      transport === opt.value
-                        ? "bg-card text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                label="Transport selector"
+                value={transport}
+                onValueChange={(nextTransport) => {
+                  setTransport(nextTransport);
+                  setUpgradeCheckResult(null);
+                  setUpgradeCheckError(null);
+                }}
+                options={[
+                  { value: "stdio", label: "stdio (Local)" },
+                  { value: "streamable_http", label: "Streamable HTTP" },
+                  { value: "sse", label: "Legacy SSE" },
+                ]}
+              />
             </div>
 
             {/* Legacy SSE notice + Try Streamable HTTP */}

@@ -21,6 +21,7 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { cn } from "@/lib/utils";
 import { Button, type ButtonProps } from "@/components/ui/button";
+import { Tabs } from "@/components/ui/tabs";
 import { pushToast } from "@/components/ui/toast";
 
 type AdminPatCreateResponse = ApiSchemas["AdminPatCreateResponse"];
@@ -257,61 +258,15 @@ export function AgentPromptModal({
               <span className="block text-xs font-medium text-muted-foreground">
                 Setup mode
               </span>
-            <div
-              role="tablist"
-              aria-label="Bootstrap setup mode"
-              className="grid grid-cols-1 gap-1 rounded-lg border border-border bg-muted p-1 sm:grid-cols-3"
-                onKeyDown={(e) => {
-                  const idx = BOOTSTRAP_MODE_OPTIONS.findIndex(
-                    (o) => o.value === bootstrapMode
-                  );
-                  if (idx === -1) return;
-                  let nextIdx = -1;
-                  if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-                    nextIdx = (idx + 1) % BOOTSTRAP_MODE_OPTIONS.length;
-                  } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-                    nextIdx =
-                      (idx - 1 + BOOTSTRAP_MODE_OPTIONS.length) %
-                      BOOTSTRAP_MODE_OPTIONS.length;
-                  } else if (e.key === "Home") {
-                    nextIdx = 0;
-                  } else if (e.key === "End") {
-                    nextIdx = BOOTSTRAP_MODE_OPTIONS.length - 1;
-                  }
-                  if (nextIdx !== -1) {
-                    e.preventDefault();
-                    const nextOpt = BOOTSTRAP_MODE_OPTIONS[nextIdx];
-                    setBootstrapMode(nextOpt.value);
-                    const tabs =
-                      e.currentTarget.querySelectorAll<HTMLButtonElement>(
-                        '[role="tab"]'
-                      );
-                    tabs[nextIdx]?.focus();
-                  }
-                }}
-              >
-                {BOOTSTRAP_MODE_OPTIONS.map((opt) => {
-                  const active = bootstrapMode === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      tabIndex={active ? 0 : -1}
-                      onClick={() => setBootstrapMode(opt.value)}
-                      className={cn(
-                        "min-h-10 rounded-md px-3 py-1 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5 sm:py-1.5 sm:text-center",
-                        active
-                          ? "bg-background text-foreground shadow-xs ring-1 ring-border"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <Tabs
+                label="Bootstrap setup mode"
+                value={bootstrapMode}
+                onValueChange={setBootstrapMode}
+                items={BOOTSTRAP_MODE_OPTIONS.map((opt) => ({
+                  value: opt.value,
+                  label: opt.label,
+                }))}
+              />
             </div>
           )}
 

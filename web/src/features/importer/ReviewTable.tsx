@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Card,
   CardContent,
@@ -253,40 +254,19 @@ export function ReviewTable({
 
                     {/* Right: Collision segmented control + Rename input */}
                     <div className="flex flex-col items-start gap-2 lg:items-end">
-                      <div
-                        role="group"
-                        aria-label={`Import action for ${candidate.slug}`}
-                        className="inline-flex rounded-md border border-border bg-muted/40 p-0.5"
-                      >
-                        {(
-                          [
-                            { value: "create", label: "New" },
-                            { value: "rename", label: "Rename Slug" },
-                            { value: "skip", label: "Skip" },
-                          ] as const
-                        ).map((opt) => {
-                          const selected = action === opt.value;
-                          return (
-                            <button
-                              key={opt.value}
-                              type="button"
-                              aria-pressed={selected}
-                              disabled={isCommitting}
-                              onClick={() =>
-                                onActionChange(candidate.source_key, opt.value)
-                              }
-                              className={cn(
-                                "rounded-sm px-2.5 py-1 text-xs font-medium transition-colors",
-                                selected
-                                  ? "bg-background text-foreground shadow-xs"
-                                  : "text-muted-foreground hover:text-foreground"
-                              )}
-                            >
-                              {opt.label}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <SegmentedControl
+                        label={`Import action for ${candidate.slug}`}
+                        value={action}
+                        disabled={isCommitting}
+                        onValueChange={(nextAction) =>
+                          onActionChange(candidate.source_key, nextAction)
+                        }
+                        options={[
+                          { value: "create", label: "New" },
+                          { value: "rename", label: "Rename Slug" },
+                          { value: "skip", label: "Skip" },
+                        ]}
+                      />
 
                       {action === "rename" && (
                         <div className="flex items-center gap-1.5">

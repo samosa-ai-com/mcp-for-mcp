@@ -27,7 +27,9 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs } from "@/components/ui/tabs";
 import { CodeBlock } from "./highlight";
 
 type AgentSnippetsResponseDTO = ApiSchemas["AgentSnippetsResponseDTO"];
@@ -424,32 +426,15 @@ export function SnippetViewer({
 
       {/* Client Tabs & Active Snippet (kept first so config + Copy are above the fold at 390px) */}
       <div className="space-y-3">
-        <div
-          role="tablist"
-          aria-label="Client config formats"
-          className="flex flex-wrap gap-1.5 border-b border-border pb-2"
-        >
-          {availableTabs.map((tab) => {
-            const selected = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                role="tab"
-                type="button"
-                aria-selected={selected}
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "min-h-10 shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
-                  selected
-                    ? "bg-primary-action text-primary-foreground"
-                    : "bg-secondary/60 text-secondary-foreground hover:bg-secondary"
-                )}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        <Tabs
+          label="Client config formats"
+          value={activeTab}
+          onValueChange={setActiveTab}
+          items={availableTabs.map((tab) => ({
+            value: tab.id,
+            label: tab.label,
+          }))}
+        />
 
         {/* Claude Desktop Variant Toggle */}
         {activeTab === "claude_desktop" &&
@@ -458,31 +443,15 @@ export function SnippetViewer({
               <span className="text-xs font-medium text-muted-foreground">
                 Claude Desktop transport mode:
               </span>
-              <div
-                role="group"
-                aria-label="Claude Desktop transport variant"
-                className="flex flex-wrap gap-1"
-              >
-                {desktopVariantsAvailable.map((item) => {
-                  const active = desktopVariant === item.variant;
-                  return (
-                    <button
-                      key={item.variant}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setDesktopVariant(item.variant)}
-                      className={cn(
-                        "min-h-10 whitespace-nowrap rounded-sm px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
-                        active
-                          ? "bg-background text-foreground shadow-xs ring-1 ring-border"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <SegmentedControl
+                label="Claude Desktop transport variant"
+                value={desktopVariant}
+                onValueChange={setDesktopVariant}
+                options={desktopVariantsAvailable.map((item) => ({
+                  value: item.variant,
+                  label: item.label,
+                }))}
+              />
             </div>
           )}
 
@@ -492,31 +461,15 @@ export function SnippetViewer({
             <span className="text-xs font-medium text-muted-foreground">
               Cline / Roo Code format:
             </span>
-            <div
-              role="group"
-              aria-label="Cline / Roo Code format variant"
-              className="flex flex-wrap gap-1"
-            >
-              {clineVariantsAvailable.map((item) => {
-                const active = clineVariant === item.variant;
-                return (
-                  <button
-                    key={item.variant}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setClineVariant(item.variant)}
-                    className={cn(
-                      "whitespace-nowrap rounded-sm px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      active
-                        ? "bg-background text-foreground shadow-xs ring-1 ring-border"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              label="Cline / Roo Code format variant"
+              value={clineVariant}
+              onValueChange={setClineVariant}
+              options={clineVariantsAvailable.map((item) => ({
+                value: item.variant,
+                label: item.label,
+              }))}
+            />
           </div>
         )}
 
@@ -526,31 +479,15 @@ export function SnippetViewer({
             <span className="text-xs font-medium text-muted-foreground">
               Codex auth format:
             </span>
-            <div
-              role="group"
-              aria-label="Codex auth variant"
-              className="flex flex-wrap gap-1"
-            >
-              {codexVariantsAvailable.map((item) => {
-                const active = codexVariant === item.variant;
-                return (
-                  <button
-                    key={item.variant}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setCodexVariant(item.variant)}
-                    className={cn(
-                      "whitespace-nowrap rounded-sm px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      active
-                        ? "bg-background text-foreground shadow-xs ring-1 ring-border"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              label="Codex auth variant"
+              value={codexVariant}
+              onValueChange={setCodexVariant}
+              options={codexVariantsAvailable.map((item) => ({
+                value: item.variant,
+                label: item.label,
+              }))}
+            />
           </div>
         )}
 
@@ -799,42 +736,33 @@ export function SnippetViewer({
               <span className="block text-xs font-medium text-muted-foreground">
                 Endpoint Route Style
               </span>
-              <div
-                className="inline-flex max-w-full flex-wrap rounded-md border border-border bg-muted/40 p-0.5 sm:flex-nowrap"
-                role="group"
-                aria-label="Endpoint route style"
-              >
-                <button
-                  type="button"
-                  onClick={() => setRouteStyle("unified")}
-                  aria-pressed={routeStyle === "unified"}
-                  className={cn(
-                    "min-h-10 whitespace-nowrap rounded-sm px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
-                    routeStyle === "unified"
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Unified (<span className="font-mono">/mcp</span>)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRouteStyle("explicit")}
-                  aria-pressed={routeStyle === "explicit"}
-                  className={cn(
-                    "min-h-10 max-w-full break-all rounded-sm px-2.5 py-1 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
-                    routeStyle === "explicit"
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Explicit (
-                  <span className="font-mono">
-                    /p/{data.machine_slug}/{data.agent_slug}/mcp
-                  </span>
-                  )
-                </button>
-              </div>
+              <SegmentedControl
+                label="Endpoint route style"
+                value={routeStyle}
+                onValueChange={setRouteStyle}
+                options={[
+                  {
+                    value: "unified",
+                    label: (
+                      <>
+                        Unified (<span className="font-mono">/mcp</span>)
+                      </>
+                    ),
+                  },
+                  {
+                    value: "explicit",
+                    label: (
+                      <>
+                        Explicit (
+                        <span className="font-mono">
+                          /p/{data.machine_slug}/{data.agent_slug}/mcp
+                        </span>
+                        )
+                      </>
+                    ),
+                  },
+                ]}
+              />
             </div>
           )}
 

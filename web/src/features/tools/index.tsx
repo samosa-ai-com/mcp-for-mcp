@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
-import { cn } from "@/lib/utils";
+import { Tabs } from "@/components/ui/tabs";
 import { CatalogList } from "./CatalogList";
 import { ToolDetailPanel } from "./ToolDetailPanel";
 import type {
@@ -472,38 +472,19 @@ export default function ToolsPage() {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Capability type"
-          className="inline-flex rounded-md border border-border bg-muted/40 p-0.5"
-        >
-          {(
-            [
-              { id: "tools", label: "Tools" },
-              { id: "resources", label: "Resources" },
-              { id: "prompts", label: "Prompts" },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              role="tab"
-              type="button"
-              aria-selected={activeTab === tab.id}
-              onClick={() => {
-                setActiveTab(tab.id);
-                setSelected(null);
-              }}
-              className={cn(
-                "rounded-sm px-3 py-1.5 text-xs font-medium transition-colors",
-                activeTab === tab.id
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          label="Capability type"
+          value={activeTab}
+          onValueChange={(nextTab) => {
+            setActiveTab(nextTab);
+            setSelected(null);
+          }}
+          items={[
+            { value: "tools", label: "Tools" },
+            { value: "resources", label: "Resources" },
+            { value: "prompts", label: "Prompts" },
+          ]}
+        />
 
         <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
           <div className="relative min-w-[200px] flex-1 sm:max-w-xs">

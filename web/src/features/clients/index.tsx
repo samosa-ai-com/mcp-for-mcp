@@ -22,7 +22,9 @@ import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs } from "@/components/ui/tabs";
 import { pushToast } from "@/components/ui/toast";
 import { AgentFormModal } from "./AgentFormModal";
 import { MachinesSidebar } from "./MachinesSidebar";
@@ -375,40 +377,18 @@ export default function ClientsPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <div
-                    role="tablist"
-                    aria-label="Machine view"
-                    className="inline-flex rounded-md border border-border bg-muted/40 p-0.5"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={scopeView === "agents"}
-                      onClick={() => setScopeView("agents")}
-                      className={cn(
-                        "min-h-10 rounded-sm px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5",
-                        scopeView === "agents"
-                          ? "bg-background text-foreground shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      Agents ({machineAgents.length})
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={scopeView === "machine_ceiling"}
-                      onClick={() => setScopeView("machine_ceiling")}
-                      className={cn(
-                        "min-h-10 rounded-sm px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5",
-                        scopeView === "machine_ceiling"
-                          ? "bg-background text-foreground shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      Machine Ceiling
-                    </button>
-                  </div>
+                  <Tabs
+                    label="Machine view"
+                    value={scopeView}
+                    onValueChange={setScopeView}
+                    items={[
+                      {
+                        value: "agents",
+                        label: `Agents (${machineAgents.length})`,
+                      },
+                      { value: "machine_ceiling", label: "Machine Ceiling" },
+                    ]}
+                  />
 
                   <Button
                     type="button"
@@ -499,7 +479,7 @@ export default function ClientsPage() {
                           aria-selected={active}
                           onClick={() => setSelectedAgentId(agent.id)}
                           className={cn(
-                            "flex min-h-10 items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
+                            "flex min-h-10 items-center gap-2 rounded-md border px-3 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
                             active
                               ? "border-primary bg-accent/60 font-medium text-foreground shadow-xs"
                               : "border-border bg-card text-muted-foreground hover:bg-accent/30 hover:text-foreground"
@@ -562,63 +542,27 @@ export default function ClientsPage() {
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
-                            <div
-                              role="group"
-                              aria-label="Discovery mode"
-                              className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
-                            >
-                              <button
-                                type="button"
-                                disabled={discoveryModeMutation.isPending}
-                                aria-pressed={
-                                  selectedAgent.discovery_mode === "direct"
+                            <SegmentedControl
+                              label="Discovery mode"
+                              value={selectedAgent.discovery_mode}
+                              disabled={discoveryModeMutation.isPending}
+                              onValueChange={(nextMode) => {
+                                if (selectedAgent.discovery_mode !== nextMode) {
+                                  discoveryModeMutation.mutate({
+                                    agentId: selectedAgent.id,
+                                    discoveryMode: nextMode,
+                                  });
                                 }
-                                onClick={() => {
-                                  if (
-                                    selectedAgent.discovery_mode !== "direct"
-                                  ) {
-                                    discoveryModeMutation.mutate({
-                                      agentId: selectedAgent.id,
-                                      discoveryMode: "direct",
-                                    });
-                                  }
-                                }}
-                                className={cn(
-                                  "min-h-10 rounded-sm px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5",
-                                  selectedAgent.discovery_mode === "direct"
-                                    ? "bg-background text-foreground shadow-xs"
-                                    : "text-muted-foreground hover:text-foreground"
-                                )}
-                              >
-                                Direct
-                              </button>
-                              <button
-                                type="button"
-                                disabled={discoveryModeMutation.isPending}
-                                aria-pressed={
-                                  selectedAgent.discovery_mode === "lazy_bm25"
-                                }
-                                onClick={() => {
-                                  if (
-                                    selectedAgent.discovery_mode !== "lazy_bm25"
-                                  ) {
-                                    discoveryModeMutation.mutate({
-                                      agentId: selectedAgent.id,
-                                      discoveryMode: "lazy_bm25",
-                                    });
-                                  }
-                                }}
-                                className={cn(
-                                  "inline-flex min-h-10 items-center gap-1 rounded-sm px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5",
-                                  selectedAgent.discovery_mode === "lazy_bm25"
-                                    ? "bg-background text-foreground shadow-xs"
-                                    : "text-muted-foreground hover:text-foreground"
-                                )}
-                              >
-                                <Sparkles className="h-3 w-3" />
-                                Lazy BM25
-                              </button>
-                            </div>
+                              }}
+                              options={[
+                                { value: "direct", label: "Direct" },
+                                {
+                                  value: "lazy_bm25",
+                                  label: "Lazy BM25",
+                                  icon: Sparkles,
+                                },
+                              ]}
+                            />
 
                             <Button
                               type="button"
@@ -679,42 +623,23 @@ export default function ClientsPage() {
                           )}
                         </div>
 
-                        <div
-                          role="tablist"
-                          aria-label="Agent configuration tabs"
-                          className="flex gap-2 pt-1"
-                        >
-                          <button
-                            type="button"
-                            role="tab"
-                            aria-selected={activeTab === "matrix"}
-                            onClick={() => setActiveTab("matrix")}
-                            className={cn(
-                              "inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
-                              activeTab === "matrix"
-                                ? "bg-primary-action text-primary-foreground"
-                                : "bg-muted/50 text-muted-foreground hover:text-foreground"
-                            )}
-                          >
-                            <Shield className="h-3.5 w-3.5" />
-                            Permissions Matrix
-                          </button>
-                          <button
-                            type="button"
-                            role="tab"
-                            aria-selected={activeTab === "tokens"}
-                            onClick={() => setActiveTab("tokens")}
-                            className={cn(
-                              "inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
-                              activeTab === "tokens"
-                                ? "bg-primary-action text-primary-foreground"
-                                : "bg-muted/50 text-muted-foreground hover:text-foreground"
-                            )}
-                          >
-                            <KeyRound className="h-3.5 w-3.5" />
-                            Tokens ({selectedAgent.active_token_count})
-                          </button>
-                        </div>
+                        <Tabs
+                          label="Agent configuration tabs"
+                          value={activeTab}
+                          onValueChange={setActiveTab}
+                          items={[
+                            {
+                              value: "matrix",
+                              label: "Permissions Matrix",
+                              icon: Shield,
+                            },
+                            {
+                              value: "tokens",
+                              label: `Tokens (${selectedAgent.active_token_count})`,
+                              icon: KeyRound,
+                            },
+                          ]}
+                        />
                       </CardHeader>
 
                       <CardContent className="pt-4">

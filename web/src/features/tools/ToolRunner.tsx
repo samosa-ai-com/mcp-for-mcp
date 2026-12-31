@@ -4,7 +4,7 @@ import { AlertCircle, Clock, Code2, Play } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import type {
   ToolCatalogItemDTO,
   ToolInvokeRequestDTO,
@@ -154,37 +154,15 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           </Badge>
         </div>
 
-        <div
-          role="group"
-          aria-label="Input mode"
-          className="inline-flex rounded-md border border-border bg-muted/40 p-0.5"
-        >
-          <button
-            type="button"
-            onClick={() => handleToggleMode("form")}
-            className={cn(
-              "rounded-sm px-2.5 py-1 text-xs font-medium transition-colors",
-              mode === "form"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            Form
-          </button>
-          <button
-            type="button"
-            onClick={() => handleToggleMode("raw")}
-            className={cn(
-              "inline-flex items-center gap-1 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors",
-              mode === "raw"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Code2 className="h-3 w-3" />
-            Raw JSON
-          </button>
-        </div>
+        <SegmentedControl
+          label="Input mode"
+          value={mode}
+          onValueChange={handleToggleMode}
+          options={[
+            { value: "form", label: "Form" },
+            { value: "raw", label: "Raw JSON", icon: Code2 },
+          ]}
+        />
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-3">
