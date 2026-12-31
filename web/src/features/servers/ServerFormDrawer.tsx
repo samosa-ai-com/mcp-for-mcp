@@ -100,7 +100,7 @@ export function ServerFormDrawer({
   const [sessionMode, setSessionMode] = useState<SessionMode>("shared_pool");
   const [startupMode, setStartupMode] = useState<StartupMode>("eager");
   const [restartPolicy, setRestartPolicy] = useState<RestartPolicy>("on_failure");
-  const [maxSessions, setMaxSessions] = useState(8);
+  const [maxSessions, setMaxSessions] = useState(3);
   const [pingIntervalS, setPingIntervalS] = useState(30);
   const [requestTimeoutS, setRequestTimeoutS] = useState(60);
   const dialogRef = useDialogFocus({ open, onClose });
@@ -161,7 +161,7 @@ export function ServerFormDrawer({
       setSessionMode("shared_pool");
       setStartupMode("eager");
       setRestartPolicy("on_failure");
-      setMaxSessions(8);
+      setMaxSessions(3);
       setPingIntervalS(30);
       setRequestTimeoutS(60);
     }
@@ -963,7 +963,7 @@ export function ServerFormDrawer({
                   id="server-max-sessions"
                   type="number"
                   min={1}
-                  max={128}
+                  max={64}
                   value={maxSessions}
                   onChange={(e) => setMaxSessions(Number(e.target.value) || 1)}
                   className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"

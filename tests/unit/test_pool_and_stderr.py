@@ -513,3 +513,36 @@ async def test_shared_pool_reports_cap_error_after_waiting_out_the_timeout() -> 
                 pass
     async with pool.acquire_shared("stuck"):
         pass
+
+
+async def test_lowered_cap_limits_shared_calls_and_closes_surplus_processes() -> None:
+    pool = StdioProcessPool()
+    spec = _stateful_spec("shrink", session_mode="shared_pool")
+    pool.register_server(spec, per_server_cap=3)
+    try:
+        async with (
+            pool.acquire_shared("shrink"),
+            pool.acquire_shared("shrink"),
+            pool.acquire_shared("shrink"),
+        ):
+            assert pool.stats().per_server_counts["shrink"] == 3
+            pool.register_server(spec, per_server_cap=1)
+        assert pool.stats().per_server_counts["shrink"] == 1
+
+        active = 0
+        peak = 0
+
+        async def _call() -> None:
+            nonlocal active, peak
+            async with pool.acquire_shared("shrink"):
+                active += 1
+                peak = max(peak, active)
+                await anyio.sleep(0.01)
+                active -= 1
+
+        async with anyio.create_task_group() as tg:
+            for _ in range(4):
+                tg.start_soon(_call)
+        assert peak == 1
+    finally:
+        await pool.close_all()

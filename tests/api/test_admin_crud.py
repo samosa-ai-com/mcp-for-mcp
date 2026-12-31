@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import sys
@@ -613,3 +614,74 @@ async def test_secrets_write_only_and_vault_resolution(tmp_path: Path) -> None:
         del_ok = await client.delete("/api/v1/secrets/github_pat?force=true")
         assert del_ok.status_code == 200
         assert del_ok.json()["deleted"] is True
+
+
+async def test_stdio_settings_reach_live_pool_and_tracker(tmp_path: Path) -> None:
+    def _live(app: Any, slug: str) -> tuple[int, str, str]:
+        tracker = app.state.pool_health_adapter.get_tracker(slug)
+        return (
+            app.state.pool._servers[slug].per_server_cap,
+            tracker.restart_policy,
+            tracker.startup_mode,
+        )
+
+    async with _gateway_client(tmp_path) as (app, client):
+        base = {
+            "display_name": "Echo",
+            "transport": "stdio",
+            "command": sys.executable,
+            "args": [str(ECHO_STDIO_SCRIPT)],
+        }
+        res = await client.post(
+            "/api/v1/servers",
+            json={
+                **base,
+                "slug": "tuned",
+                "max_sessions": 8,
+                "restart_policy": "never",
+                "startup_mode": "on_demand",
+            },
+        )
+        assert res.status_code == 201, res.text
+        assert _live(app, "tuned") == (8, "never", "on_demand")
+        # on_demand: nothing is spawned until the server is used.
+        assert app.state.pool.stats().total_processes == 0
+
+        tracker = app.state.pool_health_adapter.get_tracker("tuned")
+        res = await client.patch(
+            f"/api/v1/servers/{res.json()['id']}",
+            json={"max_sessions": 1, "restart_policy": "always", "startup_mode": "eager"},
+        )
+        assert res.status_code == 200, res.text
+        assert _live(app, "tuned") == (1, "always", "eager")
+        assert app.state.pool_health_adapter.get_tracker("tuned") is tracker
+
+        # Omitted settings match the database and YAML import defaults.
+        res = await client.post(
+            "/api/v1/servers", json={**base, "slug": "plain", "startup_mode": "on_demand"}
+        )
+        assert res.json()["max_sessions"] == 3
+        assert _live(app, "plain") == (3, "on_failure", "on_demand")
+
+        # A configuration import applies its settings to the live pool too.
+        doc = {
+            "schema_version": 1,
+            "servers": [
+                {
+                    **base,
+                    "slug": "imported",
+                    "max_sessions": 5,
+                    "restart_policy": "never",
+                    "startup_mode": "on_demand",
+                }
+            ],
+            "machines": [],
+            "agents": [],
+            "rules": [],
+        }
+        res = await client.post(
+            "/api/v1/backup/import",
+            json={"format": "json", "content": json.dumps(doc), "mode": "merge"},
+        )
+        assert res.status_code == 200, res.text
+        assert _live(app, "imported") == (5, "never", "on_demand")
