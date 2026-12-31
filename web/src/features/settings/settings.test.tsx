@@ -351,7 +351,10 @@ describe("SettingsPage (Screen 9)", () => {
       const url = typeof input === "string" ? input : input.toString();
       const method = init?.method ?? "GET";
       if (url === "/api/v1/secrets" && method === "GET") {
-        return jsonResponse(makeSecretsResponse());
+        // Unused when listed; a server starts to use it before the delete.
+        return jsonResponse(
+          makeSecretsResponse([makeSecret({ referenced_by: [] })])
+        );
       }
       if (url === "/api/v1/secrets/GITHUB_TOKEN" && method === "DELETE") {
         return jsonResponse(
@@ -391,6 +394,7 @@ describe("SettingsPage (Screen 9)", () => {
       name: /delete secret github_token/i,
     });
     fireEvent.click(deleteBtn);
+    fireEvent.click(screen.getByRole("button", { name: "Delete secret" }));
 
     expect(
       await screen.findByText(/secret github_token is referenced by github/i)
@@ -561,6 +565,55 @@ describe("SettingsPage (Screen 9)", () => {
     expect(
       await screen.findByText("Stored encrypted on this computer")
     ).toBeInTheDocument();
+  });
+
+  it("asks before deleting a secret and names the servers that use it", async () => {
+    const deleted: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (init?.method === "DELETE") {
+        deleted.push(url);
+        return jsonResponse({ name: "OLD", deleted: true });
+      }
+      return jsonResponse(
+        makeSecretsResponse([
+          makeSecret(),
+          makeSecret({ name: "OLD", referenced_by: [] }),
+        ])
+      );
+    });
+    renderSettings();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete secret OLD" })
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Delete OLD?" })
+    ).toHaveTextContent(
+      "No server uses this secret. The value cannot be recovered."
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(deleted).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete secret OLD" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete secret" }));
+    await waitFor(() => expect(deleted).toEqual(["/api/v1/secrets/OLD"]));
+
+    const inUse = screen.getByRole("button", {
+      name: "Delete secret GITHUB_TOKEN",
+    });
+    await waitFor(() => expect(inUse).toBeEnabled());
+    fireEvent.click(inUse);
+    expect(
+      screen.getByRole("dialog", { name: "Delete GITHUB_TOKEN?" })
+    ).toHaveTextContent(
+      "GitHub MCP uses this secret and can stop working without it."
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete secret" }));
+    await waitFor(() =>
+      expect(deleted[1]).toBe("/api/v1/secrets/GITHUB_TOKEN?force=true")
+    );
   });
 
   it("lists secrets without a table on phones", async () => {

@@ -4,6 +4,7 @@ import { AlertTriangle, ShieldAlert, Trash2 } from "lucide-react";
 import { api, ApiClientError, type ApiSchemas } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Checkbox, Input, Label, Textarea } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
@@ -20,6 +21,8 @@ import {
   type SecretPutResponse,
   type VaultHealthDTO,
 } from "./utils";
+
+type SecretSummary = ApiSchemas["SecretListResponseDTO"]["items"][number];
 
 const PATH_PATTERN = /(?:~?\/[^\s()]+|[A-Za-z]:\\[^\s()]+)/g;
 
@@ -68,7 +71,16 @@ export function SecretsVaultSection() {
   );
   const [bulkError, setBulkError] = useState<string | null>(null);
 
-  // Delete in-use error state
+  const [secretToDelete, setSecretToDelete] = useState<SecretSummary | null>(
+    null
+  );
+  const secretToDeleteUsers = [
+    ...new Set(
+      secretToDelete?.referenced_by.map((ref) => ref.server_display_name)
+    ),
+  ];
+
+  // Delete failed, or a server started to use the secret in the meantime
   const [deleteError, setDeleteError] = useState<{
     name: string;
     message: string;
@@ -192,7 +204,7 @@ export function SecretsVaultSection() {
   const isTableWidth = useMediaQuery("(min-width: 640px)", true);
   const showStorageColumn = new Set(secrets.map((secret) => secret.backend)).size > 1;
 
-  const renderUsedBy = (secret: ApiSchemas["SecretListResponseDTO"]["items"][number]) =>
+  const renderUsedBy = (secret: SecretSummary) =>
     secret.referenced_by.length === 0 ? (
       <span className="text-muted-foreground">Unused</span>
     ) : (
@@ -209,7 +221,7 @@ export function SecretsVaultSection() {
       </div>
     );
 
-  const renderActions = (secret: ApiSchemas["SecretListResponseDTO"]["items"][number]) => (
+  const renderActions = (secret: SecretSummary) => (
     <div className="inline-flex items-center justify-end gap-1">
       <Button
         type="button"
@@ -231,12 +243,10 @@ export function SecretsVaultSection() {
         aria-label={`Delete secret ${secret.name}`}
         disabled={deleteSecretMutation.isPending}
         className="w-10 px-0 sm:w-8"
-        onClick={() =>
-          deleteSecretMutation.mutate({
-            name: secret.name,
-            force: false,
-          })
-        }
+        onClick={() => {
+          setDeleteError(null);
+          setSecretToDelete(secret);
+        }}
       >
         <Trash2 className="h-3.5 w-3.5 text-status-failed" />
       </Button>
@@ -597,6 +607,30 @@ export function SecretsVaultSection() {
           </form>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(secretToDelete)}
+        title={`Delete ${secretToDelete?.name ?? ""}?`}
+        confirmLabel="Delete secret"
+        busy={deleteSecretMutation.isPending}
+        onCancel={() => setSecretToDelete(null)}
+        onConfirm={() => {
+          if (!secretToDelete) return;
+          deleteSecretMutation.mutate({
+            name: secretToDelete.name,
+            // The question named the servers that use it.
+            force: secretToDelete.referenced_by.length > 0,
+          });
+          setSecretToDelete(null);
+        }}
+      >
+        {secretToDeleteUsers.length > 0
+          ? `${secretToDeleteUsers.join(", ")} ${
+              secretToDeleteUsers.length === 1 ? "uses" : "use"
+            } this secret and can stop working without it.`
+          : "No server uses this secret."}{" "}
+        The value cannot be recovered.
+      </ConfirmDialog>
     </Card>
   );
 }
