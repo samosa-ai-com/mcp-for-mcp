@@ -5985,7 +5985,7 @@
             "type": "object"
           },
           "max_sessions": {
-            "default": 8,
+            "default": 3,
             "maximum": 64.0,
             "minimum": 1.0,
             "title": "Max Sessions",

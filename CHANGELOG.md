@@ -14,6 +14,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   process-cap error, which the gateway turned into an empty `tools/list`; Claude Code then showed
   "no tools". Requests now wait for a free process, up to the server's request timeout, before
   the cap error is raised.
+- **`max_sessions`, `restart_policy` and `startup_mode` now apply to stdio servers.** They were
+  stored and shown but ignored: every stdio server ran with at most 3 processes, `on_failure` and
+  `eager`. They now take effect at startup, when a server is added or edited, and on import;
+  lowering **Max Sessions** also closes surplus idle `shared_pool` processes.
+- **A stdio session that ends normally is no longer counted as a crash.** With
+  `restart_policy: never` it would have marked the whole server as failed.
+
+### Changed
+
+- **New servers default to `max_sessions: 3` in the API and UI (was 8)**, matching the database
+  and YAML import, and the UI field now stops at the API's limit of 64.
+- **Upgrade note:** servers created earlier through the UI or API usually have 8 stored, so each
+  may now run up to 8 processes instead of 3, within the global limit (32 by default). Lower
+  **Max Sessions** on a server to keep the previous limit.
 
 ## [1.0.0] - 2026-12-29
 

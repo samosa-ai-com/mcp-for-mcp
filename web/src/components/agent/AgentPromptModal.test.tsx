@@ -241,6 +241,9 @@ describe("AgentPromptButton & AgentPromptModal", () => {
     expect(preview.value).toContain('"slug": "my-fetch-server"');
     expect(preview.value).toContain('"command": "uvx"');
     expect(preview.value).toContain('"mcp-server-fetch"');
+    // Same default and range as the API.
+    expect(preview.value).toContain('"max_sessions": 3');
+    expect(screen.getByLabelText("Max Sessions")).toHaveAttribute("max", "64");
   });
 
   it("supports arrow-key navigation across bootstrap mode tabs", async () => {

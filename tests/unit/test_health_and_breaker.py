@@ -626,3 +626,56 @@ async def test_restart_with_backoff_and_reset_abort_on_disabled_or_failed() -> N
 
     state_reset = await sup.reset_and_restart("srv-fail", restart_fn=_disable_mid_reset)
     assert state_reset == UpstreamHealthState.DISABLED
+
+
+# ---------------------------------------------------------------------------
+# Stored stdio settings reach the live tracker
+# ---------------------------------------------------------------------------
+
+
+def _settings_spec(slug: str, **overrides: Any) -> UpstreamSpec:
+    return UpstreamSpec(
+        slug=slug,
+        transport="stdio",
+        command=sys.executable,
+        args=(str(server_script("stateful_stdio.py")),),
+        **overrides,
+    )
+
+
+@pytest.mark.asyncio
+async def test_ending_a_session_is_not_a_crash_with_restart_policy_never() -> None:
+    pool = StdioProcessPool()
+    adapter = PoolHealthAdapter(pool)
+    spec = _settings_spec("no-restart", session_mode="per_session")
+    _, tracker = adapter.register_server(spec, restart_policy="never")
+    try:
+        # The second lookup attaches the exit watcher to the now-connected transport.
+        client = await adapter.get_session_client("no-restart", "s1")
+        async with client:
+            await client.ping()
+        await adapter.get_session_client("no-restart", "s1")
+        tracker.record_success()
+
+        assert await pool.close_session("no-restart", "s1")
+        await asyncio.sleep(0.05)
+        assert tracker.state == UpstreamHealthState.HEALTHY
+        assert tracker.breaker.crashes_in_window() == 0
+    finally:
+        await adapter.close_all()
+
+
+@pytest.mark.asyncio
+async def test_on_demand_server_is_probed_only_after_first_use() -> None:
+    pool = StdioProcessPool()
+    adapter = PoolHealthAdapter(pool)
+    _, tracker = adapter.register_server(_settings_spec("lazy"), startup_mode="on_demand")
+    # The registry moves a newly added server to STARTING before anything runs.
+    tracker.transition_to(UpstreamHealthState.STARTING, reason="registry_add")
+    assert not tracker.should_probe()
+    try:
+        async with adapter.acquire_shared("lazy"):
+            pass
+        assert tracker.should_probe()
+    finally:
+        await adapter.close_all()

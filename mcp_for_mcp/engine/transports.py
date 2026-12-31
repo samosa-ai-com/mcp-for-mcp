@@ -30,6 +30,8 @@ from mcp_for_mcp.engine.namespace import (
 
 UpstreamTransportKind = Literal["stdio", "streamable_http", "sse"]
 SessionModeKind = Literal["shared_pool", "per_session"]
+StartupModeKind = Literal["eager", "on_demand"]
+RestartPolicyKind = Literal["always", "on_failure", "never"]
 
 
 class UpstreamSpec(BaseModel):
@@ -49,6 +51,10 @@ class UpstreamSpec(BaseModel):
     session_mode: SessionModeKind = "shared_pool"
     request_timeout_s: int = Field(default=60, ge=1, le=3600)
     keep_alive: bool = True
+    # ``None`` means "use the process pool's default cap".
+    max_sessions: int | None = Field(default=None, ge=1)
+    startup_mode: StartupModeKind = "eager"
+    restart_policy: RestartPolicyKind = "on_failure"
 
     @field_validator("slug")
     @classmethod
@@ -81,6 +87,9 @@ class UpstreamSpec(BaseModel):
             accept_encoding_identity=bool(getattr(server, "accept_encoding_identity", False)),
             session_mode=str(getattr(server, "session_mode", "shared_pool")),  # type: ignore[arg-type]
             request_timeout_s=int(getattr(server, "request_timeout_s", 60)),
+            max_sessions=getattr(server, "max_sessions", None),
+            startup_mode=str(getattr(server, "startup_mode", "eager")),  # type: ignore[arg-type]
+            restart_policy=str(getattr(server, "restart_policy", "on_failure")),  # type: ignore[arg-type]
         )
 
 
