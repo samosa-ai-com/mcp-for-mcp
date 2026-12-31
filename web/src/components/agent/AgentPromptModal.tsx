@@ -429,7 +429,7 @@ export function AgentPromptModal({
               )}
             </div>
 
-            <div className="flex items-start gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-300">
+            <div className="flex items-start gap-2 rounded-md border border-status-degraded/35 bg-status-degraded/10 px-3 py-2 text-[11px] text-status-degraded">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <div className="space-y-0.5">
                 {createdPatMeta ? (

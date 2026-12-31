@@ -211,13 +211,13 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
           className="flex-1 overflow-y-auto bg-[#0b0d11] p-4 font-mono text-xs leading-relaxed text-[#e2e8f0]"
         >
           {stderrQuery.isLoading ? (
-            <div className="text-muted-foreground">Loading stderr buffer...</div>
+            <div className="text-zinc-400">Loading stderr buffer...</div>
           ) : stderrQuery.isError ? (
             <div className="text-status-failed">
               Failed to load stderr buffer for this server.
             </div>
           ) : allLines.length === 0 ? (
-            <div className="text-muted-foreground">
+            <div className="text-zinc-400">
               No stderr lines captured yet.
             </div>
           ) : (
@@ -226,7 +226,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
                 key={`${idx}-${line.slice(0, 24)}`}
                 className="whitespace-pre-wrap break-all py-0.5 hover:bg-white/5"
               >
-                <span className="mr-3 select-none text-slate-500">
+                <span className="mr-3 select-none text-slate-400">
                   {String(idx + 1).padStart(3, " ")}
                 </span>
                 <span>{line}</span>
