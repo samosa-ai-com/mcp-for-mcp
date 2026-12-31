@@ -1,21 +1,10 @@
-import { useEffect, useState } from "react";
-import {
-  AlertCircle,
-  Check,
-  Laptop,
-  Network,
-  Plus,
-  Power,
-  ShieldAlert,
-  X,
-} from "lucide-react";
-import { ApiClientError } from "@/lib/api";
+import { useState } from "react";
+import { AlertCircle, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input, Label, Select } from "@/components/ui/field";
 import {
   OS_HINT_LABELS,
-  formatRelativeTime,
   parseCidrInput,
   slugify,
   type MachineDTO,
@@ -26,8 +15,6 @@ interface MachinesSidebarProps {
   machines: MachineDTO[];
   selectedMachineId: string | null;
   onSelectMachine: (machineId: string) => void;
-  onToggleKillSwitch: (machine: MachineDTO) => Promise<void>;
-  onSaveCidrs: (machineId: string, cidrs: string[] | null) => Promise<void>;
   onCreateMachine: (payload: {
     display_name: string;
     slug: string;
@@ -35,8 +22,6 @@ interface MachinesSidebarProps {
     allowed_cidrs: string[] | null;
     enabled: boolean;
   }) => Promise<void>;
-  isSavingKillSwitch?: boolean;
-  isSavingCidrs?: boolean;
   isCreatingMachine?: boolean;
 }
 
@@ -44,20 +29,9 @@ export function MachinesSidebar({
   machines,
   selectedMachineId,
   onSelectMachine,
-  onToggleKillSwitch,
-  onSaveCidrs,
   onCreateMachine,
-  isSavingKillSwitch = false,
-  isSavingCidrs = false,
   isCreatingMachine = false,
 }: MachinesSidebarProps) {
-  const selectedMachine =
-    machines.find((m) => m.id === selectedMachineId) ?? null;
-
-  const [cidrInput, setCidrInput] = useState("");
-  const [cidrError, setCidrError] = useState<string | null>(null);
-  const [cidrDirty, setCidrDirty] = useState(false);
-
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newSlug, setNewSlug] = useState("");
@@ -65,39 +39,6 @@ export function MachinesSidebar({
   const [newOsHint, setNewOsHint] = useState<OsHint>("linux");
   const [newCidrs, setNewCidrs] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setCidrInput(selectedMachine?.allowed_cidrs?.join(", ") ?? "");
-    setCidrError(null);
-    setCidrDirty(false);
-  }, [selectedMachine?.id, selectedMachine?.allowed_cidrs]);
-
-  async function handleSaveCidrs(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selectedMachine) return;
-    setCidrError(null);
-
-    const { cidrs, invalid } = parseCidrInput(cidrInput);
-    if (invalid.length > 0) {
-      setCidrError(
-        `Invalid CIDR notation: ${invalid.join(", ")}. Expected e.g. 192.168.1.0/24 or 10.0.0.5/32.`
-      );
-      return;
-    }
-
-    try {
-      await onSaveCidrs(selectedMachine.id, cidrs.length > 0 ? cidrs : null);
-      setCidrDirty(false);
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        setCidrError(err.message);
-      } else if (err instanceof Error) {
-        setCidrError(err.message);
-      } else {
-        setCidrError("Failed to update CIDR pin");
-      }
-    }
-  }
 
   async function handleCreateSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -118,7 +59,7 @@ export function MachinesSidebar({
 
     const { cidrs, invalid } = parseCidrInput(newCidrs);
     if (invalid.length > 0) {
-      setCreateError(`Invalid CIDR notation: ${invalid.join(", ")}`);
+      setCreateError(`Invalid IP address range: ${invalid.join(", ")}`);
       return;
     }
 
@@ -145,16 +86,10 @@ export function MachinesSidebar({
   return (
     <aside
       aria-label="Machines sidebar"
-      className="flex w-full flex-col gap-3 lg:w-80 lg:shrink-0"
+      className="flex w-full min-w-0 flex-col gap-3 lg:w-72 lg:shrink-0 xl:w-80"
     >
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Laptop className="h-4 w-4 text-muted-foreground" />
-          <h2 className="text-sm font-semibold tracking-tight">Machines</h2>
-          <Badge variant="secondary" className="px-2 py-0 text-[11px]">
-            {machines.length}
-          </Badge>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-semibold tracking-tight">Machines</h2>
         <Button
           type="button"
           size="sm"
@@ -164,38 +99,33 @@ export function MachinesSidebar({
             setCreateOpen((v) => !v);
           }}
         >
-          <Plus className="h-3.5 w-3.5" />
-          Add
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          Add machine
         </Button>
       </div>
 
       {createOpen && (
         <form
           onSubmit={handleCreateSubmit}
-          className="space-y-3 rounded-lg border border-border bg-card p-3 shadow-sm"
+          className="space-y-3 rounded-lg border border-border bg-card p-3.5"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              New Machine
-            </span>
-            <button
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium">New machine</span>
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               aria-label="Close new machine form"
               onClick={() => setCreateOpen(false)}
-              className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+              className="h-10 w-10 sm:h-8 sm:w-8"
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
+              <X className="h-4 w-4" aria-hidden="true" />
+            </Button>
           </div>
 
           <div className="space-y-1">
-            <label
-              htmlFor="new-machine-name"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              Display Name
-            </label>
-            <input
+            <Label htmlFor="new-machine-name">Display name</Label>
+            <Input
               id="new-machine-name"
               type="text"
               value={newName}
@@ -206,19 +136,14 @@ export function MachinesSidebar({
                 }
               }}
               placeholder="MacBook Pro"
-              className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              controlSize="sm"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1">
-              <label
-                htmlFor="new-machine-slug"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Slug
-              </label>
-              <input
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="new-machine-slug">Slug</Label>
+              <Input
                 id="new-machine-slug"
                 type="text"
                 value={newSlug}
@@ -227,60 +152,54 @@ export function MachinesSidebar({
                   setNewSlug(e.target.value);
                 }}
                 placeholder="macbook-pro"
-                className="h-10 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8"
+                controlSize="sm"
+                mono
               />
             </div>
 
-            <div className="space-y-1">
-              <label
-                htmlFor="new-machine-os"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                OS Hint
-              </label>
-              <select
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="new-machine-os">OS hint</Label>
+              <Select
                 id="new-machine-os"
                 value={newOsHint}
                 onChange={(e) => setNewOsHint(e.target.value as OsHint)}
-                className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                controlSize="sm"
               >
                 {Object.entries(OS_HINT_LABELS).map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
 
           <div className="space-y-1">
-            <label
-              htmlFor="new-machine-cidrs"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              Allowed CIDRs (optional)
-            </label>
-            <input
+            <Label htmlFor="new-machine-cidrs">
+              Allowed IP addresses (optional)
+            </Label>
+            <Input
               id="new-machine-cidrs"
               type="text"
               value={newCidrs}
               onChange={(e) => setNewCidrs(e.target.value)}
               placeholder="192.168.1.0/24, 10.0.0.5/32"
-              className="h-10 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8"
+              controlSize="sm"
+              mono
             />
           </div>
 
           {createError && (
             <p
               role="alert"
-              className="flex items-start gap-1.5 text-xs text-destructive"
+              className="flex items-start gap-1.5 text-xs text-status-failed"
             >
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>{createError}</span>
             </p>
           )}
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button
               type="button"
               size="sm"
@@ -290,7 +209,7 @@ export function MachinesSidebar({
               Cancel
             </Button>
             <Button type="submit" size="sm" disabled={isCreatingMachine}>
-              {isCreatingMachine ? "Creating..." : "Create Machine"}
+              {isCreatingMachine ? "Creating…" : "Create machine"}
             </Button>
           </div>
         </form>
@@ -298,13 +217,16 @@ export function MachinesSidebar({
 
       {machines.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-          No machines registered yet. Click <strong>Add</strong> to register a
-          client machine.
+          No machines yet. Add a machine to register a client.
         </div>
       ) : (
-        <div className="space-y-1.5" role="listbox" aria-label="Machine list">
+        <div
+          role="listbox"
+          aria-label="Machine list"
+          className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
+        >
           {machines.map((machine) => {
-            const isSelected = machine.id === selectedMachine?.id;
+            const isSelected = machine.id === selectedMachineId;
             return (
               <button
                 key={machine.id}
@@ -313,154 +235,33 @@ export function MachinesSidebar({
                 aria-selected={isSelected}
                 onClick={() => onSelectMachine(machine.id)}
                 className={cn(
-                  "flex w-full flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors",
+                  "flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-0",
                   isSelected
-                    ? "border-primary/60 bg-accent/60 shadow-sm"
-                    : "border-border bg-card hover:bg-accent/30"
+                    ? "bg-accent text-accent-foreground"
+                    : "hover:bg-muted/40"
                 )}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      className={cn(
-                        "h-2 w-2 shrink-0 rounded-full",
-                        machine.enabled
-                          ? "bg-status-healthy"
-                          : "bg-status-failed"
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span className="truncate text-sm font-medium">
-                      {machine.display_name}
-                    </span>
-                  </div>
-                  {!machine.enabled ? (
-                    <Badge variant="failed" className="px-1.5 py-0 text-[10px]">
-                      Killed
-                    </Badge>
-                  ) : machine.os_hint ? (
-                    <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                      {OS_HINT_LABELS[machine.os_hint]}
-                    </Badge>
-                  ) : null}
-                </div>
-
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                  <span className="truncate font-mono">{machine.slug}</span>
-                  <span>
-                    {machine.agent_count}{" "}
-                    {machine.agent_count === 1 ? "agent" : "agents"} ·{" "}
-                    {machine.allowed_server_count} srv
+                <span className="flex min-w-0 items-center gap-2">
+                  {!machine.enabled && (
+                    <>
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full bg-status-failed"
+                        aria-hidden="true"
+                      />
+                      <span className="sr-only">Off. </span>
+                    </>
+                  )}
+                  <span className="break-words text-sm font-medium">
+                    {machine.display_name}
                   </span>
-                </div>
+                </span>
+                <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+                  {machine.agent_count}{" "}
+                  {machine.agent_count === 1 ? "agent" : "agents"}
+                </span>
               </button>
             );
           })}
-        </div>
-      )}
-
-      {selectedMachine && (
-        <div className="space-y-3 rounded-lg border border-border bg-card p-3.5">
-          <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
-            <div>
-              <div className="flex items-center gap-1.5 text-xs font-semibold">
-                <Power className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>Machine Kill Switch</span>
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                {selectedMachine.enabled
-                  ? "Machine is active and allowed to connect."
-                  : "All agents on this machine are blocked."}
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={selectedMachine.enabled}
-              aria-label={`Machine kill switch for ${selectedMachine.display_name}`}
-              disabled={isSavingKillSwitch}
-              onClick={() => void onToggleKillSwitch(selectedMachine)}
-              className={cn(
-                "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors before:absolute before:-inset-3 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:before:hidden",
-                selectedMachine.enabled
-                  ? "border-status-healthy/40 bg-status-healthy"
-                  : "border-status-failed/40 bg-status-failed/80"
-              )}
-            >
-              <span
-                className={cn(
-                  "pointer-events-none block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform",
-                  selectedMachine.enabled ? "translate-x-4" : "translate-x-0.5"
-                )}
-              />
-            </button>
-          </div>
-
-          {!selectedMachine.enabled && (
-            <div className="flex items-start gap-2 rounded-md border border-status-failed/30 bg-status-failed/10 px-2.5 py-2 text-xs text-status-failed">
-              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>
-                Kill switch active — all MCP requests from{" "}
-                <strong className="font-mono">{selectedMachine.slug}</strong>{" "}
-                are rejected.
-              </span>
-            </div>
-          )}
-
-          <form onSubmit={handleSaveCidrs} className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="machine-cidr-input"
-                className="flex items-center gap-1.5 text-xs font-semibold"
-              >
-                <Network className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>CIDR Pin</span>
-              </label>
-              <span className="text-[11px] text-muted-foreground">
-                Last seen: {formatRelativeTime(selectedMachine.last_seen_at)}
-              </span>
-            </div>
-
-            <input
-              id="machine-cidr-input"
-              aria-label="Allowed CIDRs"
-              type="text"
-              value={cidrInput}
-              onChange={(e) => {
-                setCidrInput(e.target.value);
-                setCidrDirty(true);
-                if (cidrError) setCidrError(null);
-              }}
-              placeholder="Any IP (e.g. 192.168.1.0/24)"
-              className="h-10 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8"
-            />
-
-            {cidrError && (
-              <p
-                role="alert"
-                className="flex items-start gap-1.5 text-xs text-destructive"
-              >
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>{cidrError}</span>
-              </p>
-            )}
-
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-muted-foreground">
-                Comma-separated IPv4/IPv6 CIDRs
-              </span>
-              <Button
-                type="submit"
-                size="sm"
-                variant={cidrDirty ? "default" : "outline"}
-                disabled={isSavingCidrs || !cidrDirty}
-                className="h-10 px-3 text-xs sm:h-7 sm:px-2.5"
-              >
-                <Check className="h-3 w-3" />
-                {isSavingCidrs ? "Saving..." : "Save CIDR"}
-              </Button>
-            </div>
-          </form>
         </div>
       )}
     </aside>

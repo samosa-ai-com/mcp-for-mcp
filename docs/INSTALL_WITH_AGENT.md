@@ -13,7 +13,7 @@ the MCP server entry into every supported coding-agent CLI it detects on that ma
   first; connect if a gateway answers, otherwise install locally.
 
 Replace the ALL-CAPS placeholders before pasting where a section uses them. The admin PAT is
-created in the gateway UI under **Settings → Admin API Tokens (PATs)** (or
+created in the gateway UI under **Settings → API tokens** (or
 `POST /api/v1/auth/pats`) — it can configure the gateway but **cannot read upstream secret
 values**, which remain write-only. Detailed reference and troubleshooting live in
 [`AGENT_SETUP.md`](./AGENT_SETUP.md).
@@ -162,4 +162,4 @@ servers in client configs.
   `<file>.mfm.bak-<UTC>`, writes atomically with `0600` on POSIX, preserves unrelated servers,
   and verifies every client with a live MCP `initialize` + `tools/list`.
 - **In the UI:** the same prompts/actions are available from **Setup**, **Snippets**, **Servers**,
-  **Tools**, **Clients**, and **Settings → Admin API Tokens (PATs)**.
+  **Tools**, **Clients**, and **Settings → API tokens**.

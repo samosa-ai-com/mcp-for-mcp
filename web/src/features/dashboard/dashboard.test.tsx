@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AppShell from "@/features/shell";
@@ -183,7 +183,7 @@ describe("Dashboard & AppShell", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders KPI strip, sparkline, host locality notice, topology, and recent calls from mocked overview", async () => {
+  it("renders the overview header, access map, calls panel and recent calls from mocked overview", async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/api/v1/auth/status")) {
@@ -201,22 +201,252 @@ describe("Dashboard & AppShell", () => {
 
     renderWithShell("/");
 
-    expect(await screen.findByText("128")).toBeInTheDocument();
-    expect(screen.getByText("4")).toBeInTheDocument();
-    expect(screen.getByText("Gateway Healthy")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    expect(screen.getByText("2 of 3 servers are healthy")).toBeInTheDocument();
+    expect(screen.getByText("128 tool calls in the last 24 hours")).toBeInTheDocument();
+    expect(screen.getByText("2 machines, 3 agents, 4 open connections to servers")).toBeInTheDocument();
+    expect(screen.getByText("128 calls")).toBeInTheDocument();
+    expect(screen.getByText("3 errors")).toBeInTheDocument();
+    expect(screen.getByText("1 denied")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "1 server needs attention" })).toHaveAttribute(
+      "href",
+      "/"
+    );
     expect(screen.getByRole("img", { name: /24-hour tool calls/i })).toBeInTheDocument();
-    expect(screen.getByText(/Always-on gateway host locality/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Local servers use the gateway computer's files/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Refresh/i })).not.toBeInTheDocument();
     expect(document.body.textContent ?? "").not.toMatch(/ADR-\d+/i);
     expect(screen.getByText("MacBook Pro")).toBeInTheDocument();
     expect(screen.getByText("filesystem__read_file")).toBeInTheDocument();
+
+    const addLink = screen.getByRole("link", { name: /Add server/i });
+    expect(addLink).toHaveAttribute("href", "/servers?add=1");
   });
 
-  it("renders em dash when a KPI field is absent in overview response", async () => {
+  it.each([
+    {
+      label: "all healthy",
+      kpis: { upstreams_healthy: 6, upstreams_enabled: 6, upstreams_total: 6 },
+      expected: "All 6 servers are healthy",
+    },
+    {
+      label: "some unhealthy",
+      kpis: { upstreams_healthy: 5, upstreams_enabled: 6, upstreams_total: 6 },
+      expected: "5 of 6 servers are healthy",
+    },
+    {
+      label: "no servers",
+      kpis: { upstreams_healthy: 0, upstreams_enabled: 0, upstreams_total: 0 },
+      expected: "No servers yet",
+    },
+    {
+      label: "missing numbers",
+      kpis: {
+        upstreams_healthy: undefined,
+        upstreams_enabled: undefined,
+        upstreams_total: undefined,
+      },
+      expected: "Server health is not available",
+    },
+  ])("shows the health sentence for $label", async ({ kpis, expected }) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/v1/auth/status")) {
+          return Promise.resolve(jsonResponse(BASE_AUTH_LOOPBACK));
+        }
+        if (url.includes("/readyz")) {
+          return Promise.resolve(jsonResponse(BASE_READYZ));
+        }
+        if (url.includes("/api/v1/overview")) {
+          return Promise.resolve(
+            jsonResponse({
+              ...BASE_OVERVIEW,
+              kpis: { ...BASE_OVERVIEW.kpis, ...kpis },
+            })
+          );
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      })
+    );
+
+    renderWithShell("/");
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+  });
+
+  it("does not count a disabled server as a problem and lists it last as off", async () => {
+    const overview = {
+      ...BASE_OVERVIEW,
+      kpis: {
+        ...BASE_OVERVIEW.kpis,
+        upstreams_healthy: 1,
+        upstreams_enabled: 1,
+        upstreams_total: 2,
+      },
+      topology: {
+        ...BASE_OVERVIEW.topology,
+        servers: [
+          {
+            id: "s-off",
+            slug: "paused",
+            display_name: "Paused Server",
+            transport: "stdio",
+            enabled: false,
+            health_state: "disabled",
+            tool_count: 2,
+          },
+          {
+            id: "s1",
+            slug: "filesystem",
+            display_name: "Local Filesystem",
+            transport: "stdio",
+            enabled: true,
+            health_state: "healthy",
+            tool_count: 11,
+          },
+        ],
+      },
+      attention_queue: [
+        {
+          kind: "lazy_discovery_recommended",
+          severity: "warning" as const,
+          title: "Cursor IDE sees many tools",
+          message: "Search on demand sends it fewer tool descriptions.",
+          target_type: "agent",
+          target_id: "a1",
+          action_hint: "enable_lazy_bm25",
+        },
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/v1/auth/status")) {
+          return Promise.resolve(jsonResponse(BASE_AUTH_LOOPBACK));
+        }
+        if (url.includes("/readyz")) {
+          return Promise.resolve(jsonResponse(BASE_READYZ));
+        }
+        if (url.includes("/api/v1/overview")) {
+          return Promise.resolve(jsonResponse(overview));
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      })
+    );
+
+    renderWithShell("/");
+
+    expect(await screen.findByText("Your server is healthy")).toBeInTheDocument();
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Cursor IDE sees many tools");
+    expect(rows[1]).toHaveTextContent("Paused Server");
+    expect(rows[1]).toHaveTextContent("Off");
+    expect(rows[1].querySelector(".bg-status-disabled")).not.toBeNull();
+    expect(
+      within(rows[1]).getByRole("button", { name: "Turn on" })
+    ).toBeInTheDocument();
+  });
+
+  it("links map rows, describes what they reach and highlights linked rows on focus", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/v1/auth/status")) {
+          return Promise.resolve(jsonResponse(BASE_AUTH_LOOPBACK));
+        }
+        if (url.includes("/readyz")) {
+          return Promise.resolve(jsonResponse(BASE_READYZ));
+        }
+        if (url.includes("/api/v1/overview")) {
+          return Promise.resolve(jsonResponse(BASE_OVERVIEW));
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      })
+    );
+
+    renderWithShell("/");
+
+    const agentLink = await screen.findByRole("link", { name: /Cursor IDE/i });
+    const serverLink = screen.getByRole("link", { name: /Local Filesystem/i });
+    expect(agentLink).toHaveAttribute("href", "/clients");
+    expect(serverLink).toHaveAttribute("href", "/servers");
+    expect(screen.getByRole("link", { name: "Edit access" })).toHaveAttribute(
+      "href",
+      "/clients"
+    );
+    expect(agentLink).toHaveTextContent("1 server");
+    expect(serverLink).toHaveTextContent("11 tools");
+
+    expect(agentLink).toHaveAccessibleDescription(
+      /Local Filesystem \(8 of 11 tools\)/
+    );
+    expect(serverLink).toHaveAccessibleDescription(
+      /Cursor IDE \(8 of 11 tools\)/
+    );
+
+    const lines = screen.getByTestId("access-map-lines");
+    expect(lines).toHaveAttribute("aria-hidden", "true");
+    expect(lines.querySelectorAll("path")).toHaveLength(1);
+
+    fireEvent.focus(agentLink);
+    expect(serverLink).toHaveTextContent("8 of 11 tools");
+    expect(serverLink).toHaveAttribute("data-state", "highlighted");
+    expect(lines.querySelector("path")).toHaveAttribute(
+      "data-state",
+      "highlighted"
+    );
+
+    fireEvent.focus(serverLink);
+    expect(agentLink).toHaveTextContent("8 of 11 tools");
+    expect(agentLink).toHaveAttribute("data-state", "highlighted");
+  });
+
+  it("draws denied and error parts of the 24-hour chart separately", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/v1/auth/status")) {
+          return Promise.resolve(jsonResponse(BASE_AUTH_LOOPBACK));
+        }
+        if (url.includes("/readyz")) {
+          return Promise.resolve(jsonResponse(BASE_READYZ));
+        }
+        if (url.includes("/api/v1/overview")) {
+          return Promise.resolve(jsonResponse(BASE_OVERVIEW));
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      })
+    );
+
+    renderWithShell("/");
+
+    const chart = await screen.findByRole("img", {
+      name: /24-hour tool calls/i,
+    });
+    const denied = chart.querySelectorAll('rect[data-part="denied"]');
+    const errors = chart.querySelectorAll('rect[data-part="errors"]');
+    expect(denied).toHaveLength(1);
+    expect(denied[0]).toHaveClass("fill-status-degraded");
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).toHaveClass("fill-status-failed");
+    expect(chart.querySelectorAll("title")).toHaveLength(2);
+    expect(chart.querySelector("title")?.textContent).toContain("40 calls");
+  });
+
+  it("shows em dashes when calls and session figures are absent", async () => {
     const partialOverview = {
       ...BASE_OVERVIEW,
       kpis: {
         ...BASE_OVERVIEW.kpis,
         active_sessions: undefined,
+        calls_24h: undefined,
+        errors_24h: undefined,
+        denied_24h: undefined,
       },
     };
     vi.stubGlobal(
@@ -238,9 +468,96 @@ describe("Dashboard & AppShell", () => {
 
     renderWithShell("/");
 
-    expect(await screen.findByText("Active Sessions")).toBeInTheDocument();
-    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(
+      await screen.findByText("— tool calls in the last 24 hours")
+    ).toBeInTheDocument();
+    expect(screen.getByText("— calls")).toBeInTheDocument();
+    expect(screen.getByText("— errors")).toBeInTheDocument();
+    expect(screen.getByText("— denied")).toBeInTheDocument();
+    expect(
+      screen.getByText("2 machines, 3 agents, — open connections to servers")
+    ).toBeInTheDocument();
   });
+
+  it("adds a live audit event to the recent calls table", async () => {
+    class MockEventSource {
+      static instances: MockEventSource[] = [];
+      static readonly CLOSED = 2;
+      readyState = 1;
+      onopen: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      private listeners = new Map<
+        string,
+        Array<(ev: MessageEvent<string>) => void>
+      >();
+
+      constructor() {
+        MockEventSource.instances.push(this);
+      }
+
+      addEventListener(type: string, cb: (ev: MessageEvent<string>) => void) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(cb);
+        this.listeners.set(type, list);
+      }
+
+      emit(type: string, payload: unknown) {
+        const list = this.listeners.get(type) ?? [];
+        const ev = new MessageEvent("message", {
+          data: JSON.stringify(payload),
+          lastEventId: "evt-1",
+        });
+        for (const cb of list) cb(ev);
+      }
+
+      close() {
+        this.readyState = MockEventSource.CLOSED;
+      }
+    }
+    vi.stubGlobal("EventSource", MockEventSource);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/v1/auth/status")) {
+          return Promise.resolve(jsonResponse(BASE_AUTH_LOOPBACK));
+        }
+        if (url.includes("/readyz")) {
+          return Promise.resolve(jsonResponse(BASE_READYZ));
+        }
+        if (url.includes("/api/v1/overview")) {
+          return Promise.resolve(jsonResponse(BASE_OVERVIEW));
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      })
+    );
+
+    renderWithShell("/");
+    expect(await screen.findByText("filesystem__read_file")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(MockEventSource.instances.length).toBeGreaterThan(0);
+    });
+    const es = MockEventSource.instances[MockEventSource.instances.length - 1];
+    act(() => {
+      es.emit("audit.entry", {
+        id: 9001,
+        ts: "2026-12-16T23:00:00Z",
+        actor_type: "agent",
+        agent_display_name: "Cursor IDE",
+        server_slug: "github-mcp",
+        tool_name: "list_issues",
+        status: "ok",
+        duration_ms: 42,
+      });
+    });
+
+    expect(
+      await screen.findByText("github-mcp__list_issues")
+    ).toBeInTheDocument();
+  });
+
 
   it("renders attention queue items from unhealthy servers", async () => {
     const overviewWithDerivedUnhealthy = {
@@ -267,7 +584,7 @@ describe("Dashboard & AppShell", () => {
     renderWithShell("/");
 
     expect(await screen.findByText("GitHub MCP (github-mcp)")).toBeInTheDocument();
-    expect(screen.getByText("Upstream server health is failed.")).toBeInTheDocument();
+    expect(screen.getByText("Server health is failed.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Restart/i })).toBeInTheDocument();
   });
 
@@ -310,7 +627,7 @@ describe("Dashboard & AppShell", () => {
     renderWithShell("/");
 
     const passwordInput = await screen.findByLabelText(/Admin Password/i);
-    expect(screen.getByText(/Admin Sign In/i)).toBeInTheDocument();
+    expect(screen.getByText("Sign in to manage your gateway")).toBeInTheDocument();
 
     fireEvent.change(passwordInput, { target: { value: "wrong-pass" } });
     fireEvent.click(screen.getByRole("button", { name: /Sign In/i }));

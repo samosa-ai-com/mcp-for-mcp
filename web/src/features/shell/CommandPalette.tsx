@@ -5,6 +5,7 @@ import { Command } from "cmdk";
 import {
   Bot,
   FileCode2,
+  Import,
   Laptop,
   RotateCw,
   ScrollText,
@@ -131,10 +132,10 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
       onClick={() => onOpenChange(false)}
     >
       <div
-        className="w-full max-w-xl overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl"
+        className="w-full max-w-xl overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <Command label="Global Command Palette" className="flex flex-col">
+        <Command label="Command palette" className="flex flex-col">
           <div className="flex items-center gap-2 border-b border-border px-3">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
             <Command.Input
@@ -142,8 +143,8 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               placeholder="Jump to server, tool, machine, agent, or action..."
               className="h-11 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
             />
-            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-              ESC
+            <kbd className="rounded-sm border border-border bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+              Esc
             </kbd>
           </div>
 
@@ -154,7 +155,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
 
             <Command.Group
               heading="Actions"
-              className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
+              className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
             >
               <Command.Item
                 value="action copy snippet client config"
@@ -163,9 +164,20 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               >
                 <span className="flex items-center gap-2">
                   <FileCode2 className="h-4 w-4 text-primary" />
-                  <span>Copy Client Snippet</span>
+                  <span>Copy client snippet</span>
                 </span>
                 <span className="text-xs text-muted-foreground">/snippets</span>
+              </Command.Item>
+              <Command.Item
+                value="action import servers configuration"
+                onSelect={() => goTo("/import")}
+                className={itemClass}
+              >
+                <span className="flex items-center gap-2">
+                  <Import className="h-4 w-4 text-muted-foreground" />
+                  <span>Import servers</span>
+                </span>
+                <span className="text-xs text-muted-foreground">/import</span>
               </Command.Item>
               <Command.Item
                 value="action setup wizard onboarding"
@@ -174,7 +186,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               >
                 <span className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-primary" />
-                  <span>Open Setup Wizard</span>
+                  <span>Open setup wizard</span>
                 </span>
                 <span className="text-xs text-muted-foreground">/setup</span>
               </Command.Item>
@@ -185,7 +197,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               >
                 <span className="flex items-center gap-2">
                   <ScrollText className="h-4 w-4 text-muted-foreground" />
-                  <span>View Logs & Audit</span>
+                  <span>View logs and audit</span>
                 </span>
                 <span className="text-xs text-muted-foreground">/logs</span>
               </Command.Item>
@@ -193,8 +205,8 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
 
             {servers.length > 0 && (
               <Command.Group
-                heading="Upstream Servers"
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
+                heading="Servers"
+                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
               >
                 {servers.map((server) => (
                   <Command.Item
@@ -206,7 +218,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                     <span className="flex min-w-0 items-center gap-2">
                       <Server className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <span className="truncate">{server.display_name}</span>
-                      <code className="truncate rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                      <code className="truncate text-xs text-muted-foreground">
                         {server.slug}
                       </code>
                     </span>
@@ -240,7 +252,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                       </span>
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      {restartingId === server.id ? "Restarting..." : "Action"}
+                      {restartingId === server.id ? "Restarting…" : "Action"}
                     </span>
                   </Command.Item>
                 ))}
@@ -250,7 +262,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
             {tools.length > 0 && (
               <Command.Group
                 heading="Tools"
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
+                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
               >
                 {tools.slice(0, 30).map((tool) => (
                   <Command.Item
@@ -274,7 +286,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
             {machines.length > 0 && (
               <Command.Group
                 heading="Machines"
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
+                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
               >
                 {machines.map((machine) => (
                   <Command.Item
@@ -286,7 +298,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                     <span className="flex min-w-0 items-center gap-2">
                       <Laptop className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <span className="truncate">{machine.display_name}</span>
-                      <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                      <code className="text-xs text-muted-foreground">
                         {machine.slug}
                       </code>
                     </span>
@@ -301,7 +313,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
             {agents.length > 0 && (
               <Command.Group
                 heading="Agents"
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
+                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
               >
                 {agents.map((agent) => (
                   <Command.Item
@@ -313,7 +325,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                     <span className="flex min-w-0 items-center gap-2">
                       <Bot className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <span className="truncate">{agent.display_name}</span>
-                      <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                      <code className="text-xs text-muted-foreground">
                         {agent.machine_slug}/{agent.slug}
                       </code>
                     </span>

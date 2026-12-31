@@ -15,6 +15,7 @@ import { useDialogFocus } from "@/lib/useDialogFocus";
 import { useSseEvent } from "@/lib/sse";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox, Label } from "@/components/ui/field";
 import {
   type UpstreamServerDTO,
   type UpstreamServerStderrResponse,
@@ -76,7 +77,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-label={`Stderr logs for ${server.display_name}`}
+      aria-label={`Log for ${server.display_name}`}
       className="fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
@@ -93,14 +94,14 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="truncate text-sm font-semibold">
-                  Stderr Tail — {server.display_name}
+                  Log for {server.display_name}
                 </h2>
-                <Badge variant="outline" className="font-mono text-[11px]">
+                <Badge variant="outline" className="font-mono text-xs">
                   {server.slug}
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground">
-                Buffered &amp; live SSE stderr output (redacted by gateway)
+                Buffered and live server output (secrets hidden by the gateway)
               </p>
             </div>
           </div>
@@ -109,7 +110,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
             variant="ghost"
             size="icon"
             onClick={onClose}
-            aria-label="Close stderr drawer"
+            aria-label="Close log drawer"
           >
             <X className="h-4 w-4" />
           </Button>
@@ -129,15 +130,13 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <label className="mr-1 inline-flex cursor-pointer items-center gap-1.5 text-xs">
-              <input
-                type="checkbox"
+            <Label className="mr-1 inline-flex cursor-pointer items-center gap-1.5">
+              <Checkbox
                 checked={autoScroll}
                 onChange={(e) => setAutoScroll(e.target.checked)}
-                className="rounded border-input"
               />
               <span>Auto-scroll</span>
-            </label>
+            </Label>
 
             <Button
               type="button"
@@ -195,7 +194,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
               disabled={allLines.length === 0}
               onClick={() => {
                 void copyToClipboard(allLines.join("\n"), {
-                  label: "stderr logs",
+                  label: "server logs",
                 });
               }}
               className="h-7 gap-1 px-2 text-xs"
@@ -211,14 +210,14 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
           className="flex-1 overflow-y-auto bg-[#0b0d11] p-4 font-mono text-xs leading-relaxed text-[#e2e8f0]"
         >
           {stderrQuery.isLoading ? (
-            <div className="text-muted-foreground">Loading stderr buffer...</div>
+            <div className="text-zinc-400">Loading log…</div>
           ) : stderrQuery.isError ? (
             <div className="text-status-failed">
-              Failed to load stderr buffer for this server.
+              Failed to load the log for this server.
             </div>
           ) : allLines.length === 0 ? (
-            <div className="text-muted-foreground">
-              No stderr lines captured yet.
+            <div className="text-zinc-400">
+              No log lines captured yet.
             </div>
           ) : (
             allLines.map((line, idx) => (
@@ -226,7 +225,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
                 key={`${idx}-${line.slice(0, 24)}`}
                 className="whitespace-pre-wrap break-all py-0.5 hover:bg-white/5"
               >
-                <span className="mr-3 select-none text-slate-500">
+                <span className="mr-3 select-none text-slate-400">
                   {String(idx + 1).padStart(3, " ")}
                 </span>
                 <span>{line}</span>

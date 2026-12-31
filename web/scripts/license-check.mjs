@@ -32,6 +32,16 @@ const ALLOWLIST = new Set([
   "Unlicense",
 ]);
 
+/**
+ * Licences accepted for named packages only. OFL-1.1 covers font files, which may be
+ * bundled with software of any licence as long as the licence text ships with them
+ * (`web/public/licenses/`). It stays off the general allowlist.
+ */
+const PACKAGE_EXCEPTIONS = new Map([
+  ["@fontsource-variable/inter", "OFL-1.1"],
+  ["@fontsource-variable/jetbrains-mono", "OFL-1.1"],
+]);
+
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = resolve(SCRIPT_DIR, "..");
 const REPO_ROOT = resolve(WEB_DIR, "..");
@@ -138,7 +148,9 @@ while (queue.length > 0) {
 }
 
 const violations = records.filter(
-  (record) => record.ids.length === 0 || record.ids.some((id) => !ALLOWLIST.has(id)),
+  (record) =>
+    record.ids.length === 0 ||
+    record.ids.some((id) => !ALLOWLIST.has(id) && PACKAGE_EXCEPTIONS.get(record.name) !== id),
 );
 const undocumented = [];
 

@@ -12,8 +12,11 @@ import {
   Wrench,
 } from "lucide-react";
 import { ApiClientError, api } from "@/lib/api";
+import { getServerStatusVisual } from "@/lib/serverStatus";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox, Label } from "@/components/ui/field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import {
@@ -116,7 +119,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
       if (err instanceof ApiClientError && err.status === 409) {
         void queryClient.invalidateQueries({ queryKey });
         pushToast(
-          "Policy version conflict — refreshed latest permissions",
+          "Permissions changed elsewhere. Reloaded the latest rules.",
           "destructive"
         );
         return;
@@ -193,7 +196,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
 
   if (matrixQuery.isError) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+      <div className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-status-failed">
         <AlertCircle className="h-4 w-4 shrink-0" />
         <span>
           {matrixQuery.error instanceof Error
@@ -209,10 +212,9 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
     return (
       <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border p-8 text-center">
         <ShieldCheck className="h-6 w-6 text-muted-foreground" />
-        <p className="text-sm font-medium">No upstream servers configured</p>
+        <p className="text-sm font-medium">No servers configured</p>
         <p className="text-xs text-muted-foreground">
-          Add an upstream MCP server first to configure per-server and per-tool
-          permissions.
+          Add a server first to choose which tools, resources, and prompts each agent can use.
         </p>
       </div>
     );
@@ -220,18 +222,16 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>
-          {scopeType === "machine"
-            ? "Machine ceiling rules cap all agents on this machine."
-            : "Deny-by-default. Machine ceiling locks cannot be overridden by an agent."}
-        </span>
-        <span className="font-mono">
-          policy v{matrix.policy_version}
-        </span>
-      </div>
+      <p className="text-xs text-muted-foreground">
+        {scopeType === "machine"
+          ? "An agent can never use more than its machine allows."
+          : "Blocked unless you allow it. Machine limits cannot be overridden by an agent."}
+      </p>
 
-      <div className="space-y-2" data-testid="permission-matrix-accordion">
+      <div
+        data-testid="permission-matrix-accordion"
+        className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
+      >
         {matrix.servers.map((server) => {
           const isExpanded = Boolean(expandedServers[server.server_id]);
           const derived = deriveServerMode(server);
@@ -241,14 +241,19 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
             server.tools.length +
             server.resources.length +
             server.prompts.length;
+          const serverStatus = getServerStatusVisual(
+            server.health_state,
+            server.server_enabled
+          );
+          const showStatus = serverStatus.label !== "Healthy";
 
           return (
             <div
               key={server.server_id}
               data-testid={`matrix-server-${server.server_slug}`}
               className={cn(
-                "overflow-hidden rounded-lg border bg-card transition-colors",
-                isCeilingBlocked ? "border-border/70 opacity-90" : "border-border"
+                "transition-colors",
+                isCeilingBlocked && "opacity-90"
               )}
             >
               <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3">
@@ -256,119 +261,95 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                   type="button"
                   aria-expanded={isExpanded}
                   onClick={() => toggleExpanded(server.server_id)}
-                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                  className="flex min-h-10 min-w-0 flex-1 basis-52 items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-0"
                 >
                   {isExpanded ? (
                     <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
                   ) : (
                     <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                   )}
-                  <span
-                    className={cn(
-                      "h-2 w-2 shrink-0 rounded-full",
-                      server.health_state === "healthy"
-                        ? "bg-status-healthy"
-                        : server.health_state === "degraded"
-                          ? "bg-status-degraded"
-                          : server.health_state === "failed"
-                            ? "bg-status-failed"
-                            : "bg-muted-foreground/50"
-                    )}
-                    aria-hidden="true"
-                  />
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-medium">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="break-words text-sm font-medium">
                         {server.server_display_name}
                       </span>
-                      <code className="font-mono text-xs text-muted-foreground">
+                      <code className="break-all font-mono text-xs text-muted-foreground">
                         {server.server_slug}
                       </code>
-                      {!server.server_enabled && (
-                        <Badge
-                          variant="outline"
-                          className="px-1.5 py-0 text-[10px]"
+                      {showStatus && (
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 text-xs",
+                            serverStatus.textClass
+                          )}
                         >
-                          Disabled
-                        </Badge>
+                          <span
+                            className={cn(
+                              "h-2 w-2 shrink-0 rounded-full",
+                              serverStatus.dotClass
+                            )}
+                            aria-hidden="true"
+                          />
+                          {serverStatus.label}
+                        </span>
                       )}
                       {isCeilingBlocked && (
                         <Badge
-                          variant="outline"
-                          className="border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-[10px] text-amber-700 dark:text-amber-300"
-                          title="Denied by parent machine ceiling"
+                          variant="degraded"
+                          className="text-xs"
+                          title="Blocked by machine limits"
                         >
                           <Lock className="h-3 w-3" />
-                          Machine Ceiling
+                          Machine limits
                         </Badge>
                       )}
                     </div>
-                    <p className="text-[11px] text-muted-foreground">
-                      {derived.allowedTools}/{derived.totalTools} tools
+                    <p className="text-xs tabular-nums text-muted-foreground">
+                      {derived.allowedTools} of {derived.totalTools} tools
                       {server.resources.length > 0
-                        ? ` · ${server.allowed_resource_count}/${server.resources.length} resources`
+                        ? ` · ${server.allowed_resource_count} of ${server.resources.length} resources`
                         : ""}
                       {server.prompts.length > 0
-                        ? ` · ${server.allowed_prompt_count}/${server.prompts.length} prompts`
+                        ? ` · ${server.allowed_prompt_count} of ${server.prompts.length} prompts`
                         : ""}
                     </p>
                   </div>
                 </button>
 
-                <div
-                  role="group"
-                  aria-label={`Permission mode for ${server.server_display_name}`}
-                  className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
-                >
-                  <button
-                    type="button"
-                    disabled={isCeilingBlocked}
-                    aria-pressed={derived.mode === "denied"}
-                    onClick={() => handleModeChange(server, "denied")}
-                    className={cn(
-                      "min-h-10 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
-                      derived.mode === "denied"
-                        ? "bg-destructive/15 text-red-700 shadow-xs dark:text-red-400"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    Denied
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isCeilingBlocked}
-                    aria-pressed={derived.mode === "all_tools"}
-                    onClick={() => handleModeChange(server, "all_tools")}
-                    className={cn(
-                      "min-h-10 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
-                      derived.mode === "all_tools"
-                        ? "bg-status-healthy/15 text-status-healthy shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    All Tools
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isCeilingBlocked}
-                    aria-pressed={derived.mode === "custom"}
-                    onClick={() => {
+                <SegmentedControl
+                  label={`Permission mode for ${server.server_display_name}`}
+                  value={derived.mode}
+                  onValueChange={(nextMode) => {
+                    if (nextMode === "custom") {
                       if (!isExpanded) toggleExpanded(server.server_id);
-                    }}
-                    className={cn(
-                      "min-h-10 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
-                      derived.mode === "custom"
-                        ? "bg-primary/15 text-blue-700 shadow-xs dark:text-blue-300"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    Custom {derived.allowedTools}/{derived.totalTools}
-                  </button>
-                </div>
+                    } else {
+                      handleModeChange(server, nextMode);
+                    }
+                  }}
+                  options={[
+                    {
+                      value: "denied",
+                      label: "Denied",
+                      tone: "negative",
+                      disabled: isCeilingBlocked,
+                    },
+                    {
+                      value: "all_tools",
+                      label: "All tools",
+                      tone: "positive",
+                      disabled: isCeilingBlocked,
+                    },
+                    {
+                      value: "custom",
+                      label: "Custom",
+                      disabled: isCeilingBlocked,
+                    },
+                  ]}
+                />
               </div>
 
               {isExpanded && (
-                <div className="space-y-4 border-t border-border bg-muted/20 px-4 py-3">
+                <div className="space-y-4 border-t border-border py-3 pl-6 pr-3.5 sm:pl-10">
                   {totalCapabilities === 0 ? (
                     <p className="text-xs text-muted-foreground">
                       No tools, resources, or prompts discovered yet for this
@@ -437,89 +418,89 @@ function CapabilitySection({
   onToggle,
 }: CapabilitySectionProps) {
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+    <div className="space-y-1">
+      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         {icon}
         <span>{title}</span>
-        <span className="font-mono text-[11px]">({items.length})</span>
+        <span className="tabular-nums">{items.length}</span>
       </div>
-      <div className="divide-y divide-border/70 rounded-md border border-border bg-card">
+      <div className="divide-y divide-border border-t border-border">
         {items.map((item) => {
           const key = getCapabilityKey(capType, item);
           const locked = item.locked_by_machine_ceiling;
           const checked = locked ? false : item.agent_allowed;
 
           return (
-            <label
+            <div
               key={key}
               className={cn(
-                "flex items-start justify-between gap-3 px-3 py-2 text-xs",
                 locked
-                  ? "cursor-not-allowed bg-muted/30 opacity-75"
+                  ? "cursor-not-allowed opacity-75"
                   : "cursor-pointer hover:bg-muted/20"
               )}
             >
-              <div className="flex min-w-0 items-start gap-2.5">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  disabled={locked}
-                  aria-label={`Allow ${capType} ${key}`}
-                  onChange={() => onToggle(item)}
-                  className="mt-0.5 h-4 w-4 rounded border-input disabled:cursor-not-allowed"
-                />
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <code className="font-mono text-xs font-medium text-foreground">
-                      {key}
-                    </code>
-                    {item.is_aliased && item.exposed_name && (
-                      <span className="font-mono text-[11px] text-muted-foreground">
-                        → {item.exposed_name}
-                      </span>
-                    )}
-                    {item.is_template && (
-                      <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                        Template
-                      </Badge>
+              <Label className="flex min-h-10 items-start justify-between gap-3 py-2 sm:min-h-0">
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <Checkbox
+                    checked={checked}
+                    disabled={locked}
+                    aria-label={`Allow ${capType} ${key}`}
+                    onChange={() => onToggle(item)}
+                    className="mt-0.5"
+                  />
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <code className="break-all font-mono text-xs font-medium text-foreground">
+                        {key}
+                      </code>
+                      {item.is_aliased && item.exposed_name && (
+                        <span className="break-all font-mono text-xs text-muted-foreground">
+                          → {item.exposed_name}
+                        </span>
+                      )}
+                      {item.is_template && (
+                        <Badge variant="outline" className="text-xs">
+                          Template
+                        </Badge>
+                      )}
+                    </div>
+                    {item.description && (
+                      <p className="line-clamp-2 text-xs text-muted-foreground">
+                        {item.description}
+                      </p>
                     )}
                   </div>
-                  {item.description && (
-                    <p className="line-clamp-2 text-[11px] text-muted-foreground">
-                      {item.description}
-                    </p>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-x-3">
+                  {item.destructive_hint && (
+                    <Badge
+                      variant="failed"
+                      className="text-xs"
+                      title="Tool is annotated as destructive"
+                    >
+                      <AlertTriangle className="h-3 w-3" />
+                      Destructive
+                    </Badge>
+                  )}
+                  {item.read_only_hint && (
+                    <Badge variant="outline" className="text-xs">
+                      Read-only
+                    </Badge>
+                  )}
+                  {locked && (
+                    <span
+                      className="inline-flex items-center gap-1 text-xs font-medium text-status-degraded"
+                      title="Locked by machine limits"
+                      aria-label={`Locked by machine limits for ${key}`}
+                    >
+                      <Lock className="h-3 w-3" />
+                      Locked
+                    </span>
                   )}
                 </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1.5">
-                {item.destructive_hint && (
-                  <Badge
-                    variant="failed"
-                    className="px-1.5 py-0 text-[10px]"
-                    title="Tool is annotated as destructive"
-                  >
-                    <AlertTriangle className="h-3 w-3" />
-                    Destructive
-                  </Badge>
-                )}
-                {item.read_only_hint && (
-                  <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                    Read-only
-                  </Badge>
-                )}
-                {locked && (
-                  <span
-                    className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300"
-                    title="Locked by machine ceiling"
-                    aria-label={`Locked by machine ceiling for ${key}`}
-                  >
-                    <Lock className="h-3 w-3" />
-                    Locked
-                  </span>
-                )}
-              </div>
-            </label>
+              </Label>
+            </div>
           );
         })}
       </div>

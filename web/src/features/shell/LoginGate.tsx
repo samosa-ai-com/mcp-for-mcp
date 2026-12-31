@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { AlertTriangle, Lock, Moon, ShieldAlert, Sun } from "lucide-react";
+import { AlertTriangle, Lock, ShieldAlert } from "lucide-react";
 import { BrandMark } from "@/components/brand/BrandMark";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input, Label } from "@/components/ui/field";
+import { ThemeButton } from "@/components/ui/theme-button";
 import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
-import { useTheme } from "@/lib/theme";
 
 type AdminLoginRequest = ApiSchemas["AdminLoginRequest"];
 type AdminLoginResponse = ApiSchemas["AdminLoginResponse"];
@@ -15,7 +16,6 @@ export interface LoginGateProps {
 }
 
 export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
-  const { theme, toggleTheme } = useTheme();
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -48,12 +48,12 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
               : err.message || "Too many failed login attempts. Please wait before retrying."
           );
         } else if (err.isUnauthenticated || err.status === 401) {
-          setErrorMessage("Invalid admin password. Please try again.");
+          setErrorMessage("Incorrect admin password. Try again.");
         } else {
-          setErrorMessage(err.message || "Authentication failed.");
+          setErrorMessage(err.message || "Could not sign in.");
         }
       } else {
-        setErrorMessage("Unable to reach gateway authentication endpoint.");
+        setErrorMessage("Could not reach the gateway.");
       }
     } finally {
       setSubmitting(false);
@@ -63,29 +63,17 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-background px-4 py-12 text-foreground">
       <div className="fixed right-4 top-4">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={toggleTheme}
-          aria-label="Toggle theme"
-        >
-          {theme === "dark" ? (
-            <Sun className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <Moon className="h-4 w-4" aria-hidden="true" />
-          )}
-        </Button>
+        <ThemeButton />
       </div>
 
       <main className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-card shadow-xs">
+          <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-card shadow-xs">
             <BrandMark className="h-6 w-6" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight">MCP for MCP</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">MCP for MCP</h1>
           <p className="text-sm text-muted-foreground">
-            Control plane authentication required
+            Sign in to manage your gateway
           </p>
         </div>
 
@@ -93,24 +81,21 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Lock className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>Admin Sign In</span>
+              <span>Sign in</span>
             </CardTitle>
             <CardDescription>
               {lanModeEnabled
-                ? "LAN mode is active. Enter the gateway admin password to manage upstreams, tokens, and policies."
-                : "Enter your gateway admin password to unlock the control plane."}
+                ? "LAN mode is active. Enter the gateway admin password to manage servers, tokens, and access rules."
+                : "Enter your gateway admin password to continue."}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <label
-                  htmlFor="admin-password"
-                  className="block text-xs font-medium text-muted-foreground"
-                >
-                  Admin Password
-                </label>
-                <input
+                <Label htmlFor="admin-password" className="block">
+                  Admin password
+                </Label>
+                <Input
                   id="admin-password"
                   name="password"
                   type="password"
@@ -121,7 +106,6 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter admin password"
                   disabled={submitting}
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                 />
               </div>
 
@@ -131,7 +115,7 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
                   className={
                     isRateLimited
                       ? "flex items-start gap-2 rounded-md border border-status-degraded/40 bg-status-degraded/10 px-3 py-2 text-xs text-status-degraded"
-                      : "flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                      : "flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-status-failed"
                   }
                 >
                   {isRateLimited ? (
@@ -148,7 +132,7 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
                 className="w-full"
                 disabled={submitting || !password.trim()}
               >
-                {submitting ? "Signing in..." : "Sign In"}
+                {submitting ? "Signing in…" : "Sign in"}
               </Button>
             </form>
           </CardContent>

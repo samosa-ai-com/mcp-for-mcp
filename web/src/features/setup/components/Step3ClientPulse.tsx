@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { ApiClientError, api } from "@/lib/api";
 import { buildClientConnectPrompt } from "@/lib/agentPrompts";
+import { formatDurationMs } from "@/lib/format";
 import { copyToClipboard } from "@/lib/clipboard";
 import { sseStore, type ClientConnectedEvent } from "@/lib/sse";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { pushToast } from "@/components/ui/toast";
 import {
   slugify,
@@ -39,7 +41,7 @@ import {
   type ToolCatalogListResponse,
   type UpstreamServerDTO,
 } from "../types";
-import { Input, Label, Select } from "../ui";
+import { Checkbox, Input, Label, Select } from "@/components/ui/field";
 
 interface Step3ClientPulseProps {
   servers: UpstreamServerDTO[];
@@ -56,7 +58,7 @@ const CLIENT_TYPE_OPTIONS: Array<{ value: ClientType; label: string }> = [
   { value: "codex", label: "Codex" },
   { value: "opencode", label: "OpenCode" },
   { value: "windsurf", label: "Windsurf" },
-  { value: "custom", label: "Custom Client" },
+  { value: "custom", label: "Custom client" },
 ];
 
 export function Step3ClientPulse({
@@ -213,7 +215,7 @@ export function Step3ClientPulse({
         [serverId]: {
           ok: res.ok,
           detail: res.ok
-            ? `Passed (${count} tools, ${res.total_duration_ms}ms)`
+            ? `Passed (${count} tools, ${formatDurationMs(res.total_duration_ms)})`
             : "Test failed",
         },
       }));
@@ -338,18 +340,18 @@ export function Step3ClientPulse({
       <CardHeader className="border-b border-border/60">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <CardTitle>Step 3 — First Machine, Agent &amp; Live Connection</CardTitle>
+            <CardTitle>Step 3: First machine, agent, and connection</CardTitle>
             <CardDescription className="mt-1">
-              Register your client, grant explicit server access, copy the snippet, and verify the live connection pulse.
+              Create your first machine and agent, allow servers, copy the config, and check that it connects.
             </CardDescription>
           </div>
           <div
             data-testid="connection-pulse"
             className={cn(
-              "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium",
+              "inline-flex items-center gap-2 text-xs font-medium",
               isConnected
-                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                : "border-status-degraded/30 bg-status-degraded/10 text-status-degraded"
+                ? "text-status-healthy"
+                : "text-status-degraded"
             )}
           >
             {isConnected ? (
@@ -376,7 +378,7 @@ export function Step3ClientPulse({
             <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <Laptop className="h-4 w-4 text-primary" />
-                First Machine
+                First machine
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="machine-display-name">Machine name</Label>
@@ -396,7 +398,7 @@ export function Step3ClientPulse({
                 <Label htmlFor="machine-slug">Machine slug</Label>
                 <Input
                   id="machine-slug"
-                  className="font-mono"
+                  mono
                   value={machineSlug}
                   disabled={Boolean(createdMachine)}
                   onChange={(e) => {
@@ -408,11 +410,11 @@ export function Step3ClientPulse({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="machine-cidrs">
-                  Allowed CIDRs (optional, comma-separated)
+                  Allowed IP addresses (optional, comma-separated)
                 </Label>
                 <Input
                   id="machine-cidrs"
-                  className="font-mono text-xs"
+                  mono
                   value={allowedCidrs}
                   disabled={Boolean(createdMachine)}
                   onChange={(e) => setAllowedCidrs(e.target.value)}
@@ -424,7 +426,7 @@ export function Step3ClientPulse({
             <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <Radio className="h-4 w-4 text-primary" />
-                First Agent
+                First agent
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
@@ -445,7 +447,7 @@ export function Step3ClientPulse({
                   <Label htmlFor="agent-slug">Agent slug</Label>
                   <Input
                     id="agent-slug"
-                    className="font-mono"
+                    mono
                     value={agentSlug}
                     disabled={Boolean(createdAgent)}
                     onChange={(e) => {
@@ -477,57 +479,35 @@ export function Step3ClientPulse({
                 <span className="block text-xs font-medium leading-none text-foreground">
                   Discovery mode
                 </span>
-                <div
-                  role="radiogroup"
-                  aria-label="Discovery mode"
-                  className="grid grid-cols-2 gap-2"
-                >
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={discoveryMode === "direct"}
-                    disabled={Boolean(createdAgent)}
-                    onClick={() => setDiscoveryMode("direct")}
-                    className={cn(
-                      "rounded-md border px-3 py-2 text-left text-xs transition-colors",
-                      discoveryMode === "direct"
-                        ? "border-primary bg-accent/60 font-medium"
-                        : "border-border bg-card hover:bg-muted/50"
-                    )}
-                  >
-                    <div className="font-mono">direct</div>
-                    <div className="text-[11px] text-muted-foreground">
-                      Expose allowed tools directly
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={discoveryMode === "lazy_bm25"}
-                    disabled={Boolean(createdAgent)}
-                    onClick={() => setDiscoveryMode("lazy_bm25")}
-                    className={cn(
-                      "rounded-md border px-3 py-2 text-left text-xs transition-colors",
-                      discoveryMode === "lazy_bm25"
-                        ? "border-primary bg-accent/60 font-medium"
-                        : "border-border bg-card hover:bg-muted/50"
-                    )}
-                  >
-                    <div className="font-mono">lazy_bm25</div>
-                    <div className="text-[11px] text-muted-foreground">
-                      Search &amp; load on demand
-                    </div>
-                  </button>
-                </div>
+                <SegmentedControl
+                  label="Discovery mode"
+                  value={discoveryMode}
+                  disabled={Boolean(createdAgent)}
+                  onValueChange={setDiscoveryMode}
+                  options={[
+                    { value: "direct", label: "All tools up front" },
+                    { value: "lazy_bm25", label: "Search on demand" },
+                  ]}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {discoveryMode === "direct"
+                    ? "All allowed tools are sent to the model up front."
+                    : "Search on demand sends fewer tool descriptions to the model."}
+                </p>
               </div>
             </div>
           </div>
 
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Allowed Upstream Servers (Deny-by-default)
-              </h3>
+              <div className="space-y-0.5">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Allowed servers
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Blocked unless you allow it.
+                </p>
+              </div>
               {savingRules && (
                 <span className="text-xs text-muted-foreground">Saving rules…</span>
               )}
@@ -535,7 +515,7 @@ export function Step3ClientPulse({
 
             {servers.length === 0 ? (
               <div className="rounded-md border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
-                No upstream servers configured yet. You can add servers later from the{" "}
+                No servers set up yet. You can add servers later on the{" "}
                 <Link to="/servers" className="underline">
                   Servers
                 </Link>{" "}
@@ -551,10 +531,8 @@ export function Step3ClientPulse({
                       key={srv.id}
                       className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-3.5 py-2.5"
                     >
-                      <label className="flex cursor-pointer items-center gap-3 text-sm">
-                        <input
-                          type="checkbox"
-                          className="h-4 w-4 rounded border-input"
+                      <Label className="flex cursor-pointer items-center gap-3">
+                        <Checkbox
                           checked={Boolean(selectedServerIds[srv.id])}
                           onChange={(e) =>
                             handleToggleServer(srv.id, e.target.checked)
@@ -565,10 +543,10 @@ export function Step3ClientPulse({
                         <span className="font-mono text-xs text-muted-foreground">
                           {srv.slug}
                         </span>
-                        <Badge variant="outline" className="font-mono text-[11px]">
+                        <Badge variant="outline" className="tabular-nums text-xs">
                           {toolCount} {toolCount === 1 ? "tool" : "tools"}
                         </Badge>
-                      </label>
+                      </Label>
 
                       <div className="flex items-center gap-2">
                         {testRes && (
@@ -598,8 +576,8 @@ export function Step3ClientPulse({
             <div className="flex justify-end">
               <Button type="submit" disabled={creating}>
                 {creating
-                  ? "Creating Machine & Agent…"
-                  : "Create Machine, Agent & Generate Snippet"}
+                  ? "Creating machine and agent…"
+                  : "Create machine, agent, and snippet"}
               </Button>
             </div>
           )}
@@ -608,7 +586,7 @@ export function Step3ClientPulse({
         {errorMsg && (
           <div
             role="alert"
-            className="rounded-md border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
+            className="rounded-md border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-status-failed"
           >
             {errorMsg}
           </div>
@@ -618,7 +596,7 @@ export function Step3ClientPulse({
           <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold">Client Config Snippet</h3>
+                <h3 className="text-sm font-semibold">Client config snippet</h3>
                 <p className="text-xs text-muted-foreground">
                   {oneTimeToken.trim() ? (
                     <>
@@ -685,8 +663,8 @@ export function Step3ClientPulse({
                     {issuingToken
                       ? "Issuing…"
                       : oneTimeToken
-                        ? "Issue Another Token"
-                        : "Issue One-Time Token"}
+                        ? "Issue another token"
+                        : "Issue one-time token"}
                   </Button>
                 )}
                 {activeSnippet && (
@@ -717,7 +695,9 @@ export function Step3ClientPulse({
                   placeholder="Optional: paste or issue token (memory only)"
                   autoComplete="off"
                   spellCheck={false}
-                  className="h-8 min-w-[200px] flex-1 font-mono text-xs"
+                  controlSize="sm"
+                  mono
+                  className="min-w-[200px] flex-1"
                 />
                 <Button
                   type="button"
@@ -773,7 +753,7 @@ export function Step3ClientPulse({
 
             {activeSnippet && (
               <div className="space-y-1.5">
-                <div className="font-mono text-[11px] text-muted-foreground">
+                <div className="font-mono text-xs text-muted-foreground">
                   {activeSnippet.file_path_hint}
                 </div>
                 <pre className="overflow-x-auto rounded-md border border-border bg-card p-3 font-mono text-xs leading-relaxed">
@@ -785,7 +765,7 @@ export function Step3ClientPulse({
         )}
 
         {connectedEvent && (
-          <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-300">
+          <div className="rounded-md border border-status-healthy/30 bg-status-healthy/10 px-4 py-3 text-xs text-status-healthy">
             Live client connected:{" "}
             <span className="font-semibold">{connectedEvent.client_name}</span>{" "}
             <span className="font-mono">({connectedEvent.client_version})</span> via{" "}
@@ -799,7 +779,7 @@ export function Step3ClientPulse({
             Back
           </Button>
           <Button type="button" onClick={onFinish} disabled={finishing}>
-            {finishing ? "Finishing…" : "Finish Setup"}
+            {finishing ? "Finishing…" : "Finish setup"}
           </Button>
         </div>
       </CardContent>

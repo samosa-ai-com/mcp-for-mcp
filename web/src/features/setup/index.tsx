@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Bot, Check, SkipForward } from "lucide-react";
 import { ApiClientError, api } from "@/lib/api";
@@ -23,12 +24,13 @@ import type {
 } from "./types";
 
 const STEPS: Array<{ step: WizardStep; title: string }> = [
-  { step: 1, title: "Network & Security" },
-  { step: 2, title: "Upstream Servers" },
-  { step: 3, title: "Client & Live Pulse" },
+  { step: 1, title: "Network and security" },
+  { step: 2, title: "Servers" },
+  { step: 3, title: "Client and connection" },
 ];
 
 export default function SetupPage() {
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [step, setStep] = useState<WizardStep>(1);
   const [loading, setLoading] = useState(true);
@@ -71,7 +73,8 @@ export default function SetupPage() {
   const refreshServers = useCallback(async () => {
     const res = await api.get<UpstreamServerListResponse>("/api/v1/servers");
     setServers(res.items ?? []);
-  }, []);
+    void queryClient.invalidateQueries();
+  }, [queryClient]);
 
   const completeAndExit = async (skipped: boolean) => {
     setFinishing(true);
@@ -79,6 +82,7 @@ export default function SetupPage() {
       await api.patch<SettingsResponseDTO>("/api/v1/settings", {
         setup_completed: true,
       });
+      void queryClient.invalidateQueries();
       pushToast(skipped ? "Setup skipped" : "Setup completed");
       navigate("/");
     } catch (err) {
@@ -108,8 +112,8 @@ export default function SetupPage() {
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
               <BrandMark className="h-6 w-6" />
-              <h1 className="text-xl font-semibold tracking-tight">
-                MCP for MCP — Setup Wizard
+              <h1 className="text-2xl font-semibold tracking-tight">
+                MCP for MCP setup wizard
               </h1>
               {!loading && (
                 <Badge variant={isFirstRun ? "default" : "secondary"}>
@@ -118,7 +122,7 @@ export default function SetupPage() {
               )}
             </div>
             <p className="text-sm text-muted-foreground">
-              Configure network exposure, add upstream MCP servers, and connect your first client.
+              Set up network access, add servers, and connect your first agent.
             </p>
           </div>
 
@@ -157,7 +161,7 @@ export default function SetupPage() {
               >
                 <span
                   className={cn(
-                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold",
+                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold",
                     isActive
                       ? "bg-primary-action text-primary-foreground"
                       : isDone
@@ -181,7 +185,7 @@ export default function SetupPage() {
               </div>
               <div className="min-w-0 space-y-0.5">
                 <h2 className="text-sm font-semibold text-foreground">
-                  Install &amp; connect with your AI agent
+                  Install and connect with your AI agent
                 </h2>
                 <p className="text-xs text-muted-foreground">
                   Copy a guided prompt for Claude Code, Codex, Cursor, OpenCode,
@@ -192,10 +196,10 @@ export default function SetupPage() {
             </div>
             <div className="shrink-0">
               <AgentPromptButton
-                label="Open AI agent prompt"
+                label="Open AI prompt"
                 variant="default"
-                modalTitle="Install & connect with your AI agent"
-                modalDescription="Pick whether the agent should install a local gateway, connect to an existing one, or detect automatically."
+                modalTitle="Install and connect with your AI agent"
+                modalDescription="Choose whether the agent should install a local gateway, connect to an existing gateway, or decide automatically."
                 showBootstrapModes
                 initialBootstrapMode="both"
                 buildPrompt={({ gatewayUrl, adminPat, bootstrapMode }) =>
@@ -224,10 +228,10 @@ export default function SetupPage() {
         ) : loadError || !settings ? (
           <Card>
             <CardHeader>
-              <CardTitle>Unable to load setup configuration</CardTitle>
+              <CardTitle>Unable to load setup</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-sm text-destructive">
+              <p className="text-sm text-status-failed">
                 {loadError ?? "Settings payload was empty."}
               </p>
               <Button type="button" onClick={loadInitial}>

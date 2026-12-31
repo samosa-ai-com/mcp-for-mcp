@@ -1,13 +1,18 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useInRouterContext,
+  useSearchParams,
+} from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Eye, Search, Sparkles, X } from "lucide-react";
+import { AlertCircle, ArrowUp, Eye, Search, Sparkles, X } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input, Label, Select } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
-import { cn } from "@/lib/utils";
+import { Tabs } from "@/components/ui/tabs";
 import { CatalogList } from "./CatalogList";
 import { ToolDetailPanel } from "./ToolDetailPanel";
 import type {
@@ -26,17 +31,159 @@ import type {
 } from "./types";
 import { buildUpdatedServerRules, formatTokens } from "./utils";
 
-export default function ToolsPage() {
-  const queryClient = useQueryClient();
+function mediaMatches(query: string): boolean {
+  return window.matchMedia?.(query).matches ?? false;
+}
 
+function scrollBehavior(): ScrollBehavior {
+  return mediaMatches("(prefers-reduced-motion: reduce)") ? "auto" : "smooth";
+}
+
+interface ToolsView {
+  activeTab: CatalogTab;
+  serverFilter: string;
+  searchQuery: string;
+  previewAgentId: string | null;
+  visibilityFilter: VisibilityFilter;
+  setActiveTab: (tab: CatalogTab) => void;
+  setServerFilter: (server: string) => void;
+  setSearchQuery: (query: string) => void;
+  selectPreviewAgent: (agentId: string | null) => void;
+  setVisibilityFilter: (visibility: VisibilityFilter) => void;
+}
+
+function parseCatalogTab(raw: string | null): CatalogTab {
+  if (raw === "resources" || raw === "prompts") return raw;
+  return "tools";
+}
+
+function parseVisibility(raw: string | null): VisibilityFilter {
+  if (raw === "visible" || raw === "hidden") return raw;
+  return "all";
+}
+
+function useLocalToolsView(): ToolsView {
   const [activeTab, setActiveTab] = useState<CatalogTab>("tools");
   const [serverFilter, setServerFilter] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [previewAgentId, setPreviewAgentId] = useState<string | null>(null);
   const [visibilityFilter, setVisibilityFilter] =
     useState<VisibilityFilter>("all");
+  const selectPreviewAgent = useCallback((agentId: string | null) => {
+    setPreviewAgentId(agentId);
+    if (!agentId) setVisibilityFilter("all");
+  }, []);
+  return {
+    activeTab,
+    serverFilter,
+    searchQuery,
+    previewAgentId,
+    visibilityFilter,
+    setActiveTab,
+    setServerFilter,
+    setSearchQuery,
+    selectPreviewAgent,
+    setVisibilityFilter,
+  };
+}
+
+function ToolsPageWithRouter() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = parseCatalogTab(searchParams.get("tab"));
+  const serverFilter = searchParams.get("server") ?? "";
+  const searchQuery = searchParams.get("q") ?? "";
+  const previewAgentId = searchParams.get("preview");
+  const visibilityFilter = parseVisibility(searchParams.get("visibility"));
+
+  const updateParams = useCallback(
+    (updates: Record<string, string | null>) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const [key, value] of Object.entries(updates)) {
+            if (value === null || value === "") {
+              next.delete(key);
+            } else {
+              next.set(key, value);
+            }
+          }
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
+
+  const setActiveTab = useCallback(
+    (tab: CatalogTab) => updateParams({ tab: tab === "tools" ? null : tab }),
+    [updateParams]
+  );
+  const setServerFilter = useCallback(
+    (server: string) => updateParams({ server }),
+    [updateParams]
+  );
+  const setSearchQuery = useCallback(
+    (query: string) => updateParams({ q: query }),
+    [updateParams]
+  );
+  const setVisibilityFilter = useCallback(
+    (visibility: VisibilityFilter) =>
+      updateParams({ visibility: visibility === "all" ? null : visibility }),
+    [updateParams]
+  );
+  const selectPreviewAgent = useCallback(
+    (agentId: string | null) =>
+      updateParams({
+        preview: agentId,
+        visibility: agentId ? visibilityFilter : null,
+      }),
+    [updateParams, visibilityFilter]
+  );
+
+  return (
+    <ToolsPageContent
+      view={{
+        activeTab,
+        serverFilter,
+        searchQuery,
+        previewAgentId,
+        visibilityFilter,
+        setActiveTab,
+        setServerFilter,
+        setSearchQuery,
+        selectPreviewAgent,
+        setVisibilityFilter,
+      }}
+    />
+  );
+}
+
+function ToolsPageContent({ view }: { view: ToolsView }) {
+  const queryClient = useQueryClient();
+  const {
+    activeTab,
+    serverFilter,
+    searchQuery,
+    previewAgentId,
+    visibilityFilter,
+  } = view;
+
   const [selected, setSelected] = useState<SelectedCatalogItem | null>(null);
+  const detailsRef = useRef<HTMLDivElement>(null);
+  const listScrollY = useRef(0);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
+
+  // Show the start of the details for every pick. Side by side they are already in view (sticky);
+  // stacked, they sit below the whole list, so the page has to move to them.
+  useEffect(() => {
+    const details = detailsRef.current;
+    if (!selected || !details) return;
+    details.scrollTop = 0;
+    if (mediaMatches("(min-width: 1024px)")) return;
+    listScrollY.current = window.scrollY;
+    details.scrollIntoView?.({ behavior: scrollBehavior(), block: "start" });
+  }, [selected]);
 
   const serversQuery = useQuery({
     queryKey: ["servers"],
@@ -373,42 +520,39 @@ export default function ToolsPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Tools Browser &amp; Playground
+            Tools and playground
           </h1>
           <p className="text-sm text-muted-foreground">
-            Inspect discovered MCP capabilities, preview per-agent visibility,
-            and test-invoke tools through the gateway.
+            See discovered tools, resources, and prompts, preview what each
+            agent can use, and try tools through the gateway.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <label
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          <Label
             htmlFor="preview-agent-select"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Eye className="h-3.5 w-3.5" />
-            Preview as Agent
-          </label>
-          <select
+            Preview as agent
+          </Label>
+          <Select
             id="preview-agent-select"
-            aria-label="Preview as Agent"
+            aria-label="Preview as agent"
             value={previewAgentId ?? ""}
             onChange={(e) => {
               const next = e.target.value || null;
-              setPreviewAgentId(next);
-              if (!next) {
-                setVisibilityFilter("all");
-              }
+              view.selectPreviewAgent(next);
             }}
-            className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-auto min-w-0 max-w-full"
           >
-            <option value="">None (Admin View)</option>
+            <option value="">None (admin view)</option>
             {(agentsQuery.data?.items ?? []).map((agent) => (
               <option key={agent.id} value={agent.id}>
                 {agent.machine_display_name} → {agent.display_name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -427,9 +571,9 @@ export default function ToolsPage() {
                   : "—"}
             </span>
             {activePreviewSummary?.lazy_bm25_recommended && (
-              <Badge variant="degraded" className="text-[11px]">
+              <Badge variant="degraded" className="text-xs">
                 <Sparkles className="h-3 w-3" />
-                Lazy BM25 recommended
+                Search on demand recommended
               </Badge>
             )}
           </div>
@@ -450,68 +594,49 @@ export default function ToolsPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Capability type"
-          className="inline-flex rounded-md border border-border bg-muted/40 p-0.5"
-        >
-          {(
-            [
-              { id: "tools", label: "Tools" },
-              { id: "resources", label: "Resources" },
-              { id: "prompts", label: "Prompts" },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              role="tab"
-              type="button"
-              aria-selected={activeTab === tab.id}
-              onClick={() => {
-                setActiveTab(tab.id);
-                setSelected(null);
-              }}
-              className={cn(
-                "rounded px-3 py-1.5 text-xs font-medium transition-colors",
-                activeTab === tab.id
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <Tabs
+          label="Capability type"
+          value={activeTab}
+          onValueChange={(nextTab) => {
+            view.setActiveTab(nextTab);
+            setSelected(null);
+          }}
+          items={[
+            { value: "tools", label: "Tools" },
+            { value: "resources", label: "Resources" },
+            { value: "prompts", label: "Prompts" },
+          ]}
+        />
 
-        <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
-          <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center lg:flex-1 lg:justify-end">
+          <div className="relative min-w-0 flex-1 lg:max-w-xs">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <input
+            <Input
               type="search"
               aria-label="Search catalog"
               placeholder="Search name or description…"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-9 w-full rounded-md border border-border bg-background pl-8 pr-8 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              onChange={(e) => view.setSearchQuery(e.target.value)}
+              className="pl-8 pr-8"
             />
             {searchQuery && (
               <button
                 type="button"
                 aria-label="Clear search"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2 top-2.5 text-muted-foreground hover:text-foreground"
+                onClick={() => view.setSearchQuery("")}
+                className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9 sm:w-9"
               >
                 <X className="h-4 w-4" />
               </button>
             )}
           </div>
 
-          <select
+          <Select
             aria-label="Filter by server"
             value={serverFilter}
-            onChange={(e) => setServerFilter(e.target.value)}
-            className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onChange={(e) => view.setServerFilter(e.target.value)}
+            className="w-auto min-w-0 max-w-full"
           >
             <option value="">All servers</option>
             {(serversQuery.data?.items ?? []).map((srv) => (
@@ -519,27 +644,27 @@ export default function ToolsPage() {
                 {srv.display_name} ({srv.slug})
               </option>
             ))}
-          </select>
+          </Select>
 
           {previewAgentId && (
-            <select
+            <Select
               aria-label="Filter by visibility"
               value={visibilityFilter}
               onChange={(e) =>
-                setVisibilityFilter(e.target.value as VisibilityFilter)
+                view.setVisibilityFilter(e.target.value as VisibilityFilter)
               }
-              className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="w-auto min-w-0 max-w-full"
             >
               <option value="all">All visibility</option>
               <option value="visible">Visible only</option>
               <option value="hidden">Hidden only</option>
-            </select>
+            </Select>
           )}
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-6">
+        <div className="min-w-0 lg:col-span-6">
           {activeQuery.isLoading ? (
             <Card>
               <CardContent className="space-y-3 p-4">
@@ -597,7 +722,28 @@ export default function ToolsPage() {
           )}
         </div>
 
-        <div className="lg:col-span-6">
+        <div
+          ref={detailsRef}
+          data-testid="catalog-details"
+          className="min-w-0 space-y-2 lg:sticky lg:top-8 lg:col-span-6 lg:max-h-[calc(100dvh-4rem)] lg:self-start lg:overflow-y-auto"
+        >
+          {selected && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="lg:hidden"
+              onClick={() =>
+                window.scrollTo({
+                  top: listScrollY.current,
+                  behavior: scrollBehavior(),
+                })
+              }
+            >
+              <ArrowUp className="h-4 w-4" />
+              Back to list
+            </Button>
+          )}
           <ToolDetailPanel
             selected={resolvedSelected}
             previewAgentId={previewAgentId}
@@ -616,4 +762,17 @@ export default function ToolsPage() {
       </div>
     </div>
   );
+}
+
+function ToolsPageWithoutRouter() {
+  const view = useLocalToolsView();
+  return <ToolsPageContent view={view} />;
+}
+
+export default function ToolsPage() {
+  const inRouter = useInRouterContext();
+  if (!inRouter) {
+    return <ToolsPageWithoutRouter />;
+  }
+  return <ToolsPageWithRouter />;
 }

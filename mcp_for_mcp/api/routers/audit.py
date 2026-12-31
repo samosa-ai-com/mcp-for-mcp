@@ -25,6 +25,7 @@ from mcp_for_mcp.api.deps import (
     get_supervisor,
 )
 from mcp_for_mcp.api.errors import ApiError
+from mcp_for_mcp.api.session_counts import count_active_sessions
 from mcp_for_mcp.auth.models import Principal
 from mcp_for_mcp.db.repositories import (
     AgentRepository,
@@ -539,8 +540,8 @@ async def get_overview_dashboard(
                 AttentionItemDTO(
                     severity="error",
                     kind="server_failed",
-                    title=f"{s.slug} is in failed state",
-                    message="Inspect stderr logs and click Reset & Restart.",
+                    title=f"{s.display_name} is not working",
+                    message="Check its log, then restart it.",
                     target_type="server",
                     target_id=s.id,
                     action_hint="restart_server",
@@ -554,8 +555,12 @@ async def get_overview_dashboard(
                 AttentionItemDTO(
                     severity="warning",
                     kind=f"server_{state_str}",
-                    title=f"{s.slug} is {state_str}",
-                    message="Upstream health is degraded or restarting.",
+                    title=f"{s.display_name} is {state_str}",
+                    message=(
+                        "The gateway is starting it again. Check its log if this continues."
+                        if state_str == UpstreamHealthState.RESTARTING.value
+                        else "It does not answer reliably. Check its log."
+                    ),
                     target_type="server",
                     target_id=s.id,
                     action_hint="inspect_server",
@@ -627,12 +632,12 @@ async def get_overview_dashboard(
                         severity="warning",
                         kind="lazy_discovery_recommended",
                         title=(
-                            f"{ag.display_name} sees {total_visible} tools — "
-                            "consider Lazy Search (BM25)"
+                            f"{ag.display_name} sees {total_visible} tools, "
+                            "consider search on demand"
                         ),
                         message=(
-                            f"Switching {m.display_name} · {ag.display_name} to lazy_bm25 "
-                            "reduces prompt schema overhead."
+                            f"Search on demand sends {ag.display_name} on {m.display_name} "
+                            "fewer tool descriptions."
                         ),
                         target_type="agent",
                         target_id=ag.id,
@@ -705,9 +710,9 @@ async def get_overview_dashboard(
             )
         )
 
-    active_sessions = len(getattr(registry, "_sessions", ()))
-    if pool is not None:
-        active_sessions = max(active_sessions, len(getattr(pool, "_per_session", {})))
+    active_sessions = sum(
+        count_active_sessions(server, registry=registry, pool=pool) for server in servers
+    )
 
     machine_names = {m.id: m.display_name for m in machines}
     agent_names = {a.id: a.display_name for a in agents}

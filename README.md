@@ -106,12 +106,12 @@ mcp-for-mcp serve            # binds 127.0.0.1:8765 by default
 
 Open <http://127.0.0.1:8765> and finish the three-step wizard:
 
-1. **Network & Security** — keep loopback, or enable LAN mode (`0.0.0.0`) which *refuses to
+1. **Network and security** — keep loopback, or enable LAN mode (`0.0.0.0`) which *refuses to
    start without an admin password*. Put HTTPS in front of it before real LAN use:
    [`docs/LAN_HTTPS_GUIDE.md`](./docs/LAN_HTTPS_GUIDE.md).
-2. **Upstream Servers** — add your servers (stdio command, Streamable HTTP URL, or legacy SSE
+2. **Servers** — add your servers (stdio command, Streamable HTTP URL, or legacy SSE
    URL). Each one is validated in stages: resolve → connect → initialize → discover.
-3. **Client & Live Pulse** — create a machine, an agent, a token and permissions, copy the
+3. **Client and connection** — create a machine, an agent, a token and permissions, copy the
    snippet with that token already filled in, then watch a live `tools/list` round-trip.
 
 Then open **Snippets**, paste the block for your client, and replace `<YOUR_MFM_TOKEN>`:
@@ -136,16 +136,16 @@ expected to be **always-on** — see [Filesystem locality](#filesystem-locality)
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/dashboard-dark-desktop.png" alt="MCP for MCP Overview dashboard showing gateway health, upstream servers, topology ribbon and recent audit activity" width="100%">
+  <img src="docs/screenshots/dashboard-dark-desktop.png" alt="MCP for MCP Overview showing server health, servers that need attention, which agent can reach which server, and the calls of the last 24 hours" width="100%">
 </p>
 
 | Machines, agents &amp; permissions | Copy-paste client configs |
 |---|---|
 | ![Machines, agents and permissions matrix](docs/screenshots/clients-dark-desktop.png) | ![Client config snippets for Cursor, Claude Code, Claude Desktop, Codex, OpenCode, Windsurf, VS Code, Cline/Roo Code, Gemini CLI and Zed](docs/screenshots/snippets-dark-desktop.png) |
 
-| Tools browser &amp; playground | Upstream servers &amp; 4-stage live test |
+| Tools browser &amp; playground | Upstream servers &amp; connection test |
 |---|---|
-| ![Tools browser and playground](docs/screenshots/tools-dark-desktop.png) | ![4-stage live connection test for an upstream server](docs/screenshots/servers-dark-desktop.png) |
+| ![Tools browser and playground](docs/screenshots/tools-dark-desktop.png) | ![Four-stage connection test for an upstream server](docs/screenshots/servers-dark-desktop.png) |
 
 <p align="center">
   <img src="docs/screenshots/snippets-dark-mobile.png" alt="MCP for MCP snippets page on a phone" width="260">
@@ -218,15 +218,15 @@ endpoint (no separate frontend server, no CORS setup).
 
 | Screen | Route | What it does |
 |---|---|---|
-| Setup Wizard | `/setup` | Three steps — **Network & Security** (bind host, LAN mode, admin password) → **Upstream Servers** (add the first servers) → **Client & Live Pulse** (create the machine, agent and token, copy a snippet with that token already filled in, and verify the gateway answers `tools/list`) |
-| Overview | `/` | Gateway health, upstream health tiles, tool/client counts, recent audit activity |
-| Servers | `/servers` | Upstream CRUD per transport (stdio/HTTP/SSE), staged validation, enable/disable, restart, stderr viewer, live runtime status |
-| Import | `/import` | Import existing client configs (Claude Desktop, Cursor, Codex, OpenCode, VS Code…) and scan for local MCP servers; secret values are detected and routed to the vault |
-| Tools | `/tools` | Aggregated tool catalogue with per-agent visibility, schema token estimates, an admin playground for direct `tools/call`, and a Preview-as-Agent mode |
-| Clients | `/clients` | Machines and agents, the visual permission matrix (tools/resources/prompts), and client-token create/rotate/revoke |
+| Setup Wizard | `/setup` | Three steps — **Network and security** (bind host, LAN mode, admin password) → **Servers** (add the first servers) → **Client and connection** (create the machine, agent and token, copy a snippet with that token already filled in, and verify the gateway answers `tools/list`). Linked from Settings after the first run |
+| Overview | `/` | Server health in one sentence, servers that need attention, which agent can reach which server, and the calls of the last 24 hours |
+| Servers | `/servers` | Add, edit and delete upstream servers per transport (stdio/HTTP/SSE), run the four-stage connection test, turn them on or off, restart them, read their stderr log, and see their live status |
+| Import | `/import` | Opened from Servers. Import existing client configs (Claude Desktop, Cursor, Codex, OpenCode, VS Code…) and scan for local MCP servers; secret values are detected and routed to the vault |
+| Tools | `/tools` | All tools, resources and prompts in one list, with input fields and token estimates, a form to try a tool as admin, and **Preview as agent** to see what one agent gets |
+| Clients | `/clients` | Add, edit and delete machines and their agents, set permissions per server (tools/resources/prompts), machine limits, allowed IP addresses, and client-token create/rotate/revoke |
 | Snippets | `/snippets` | Ready-to-paste configs for Cursor, Claude Code CLI, Claude Desktop (remote HTTP / stdio bridge / zero-install `uvx mcp-proxy`), Codex CLI (URL and header variants), OpenCode, Windsurf, VS Code / GitHub Copilot, Cline / Roo Code, Gemini CLI and Zed, plus a `curl` verification command |
-| Logs & Audit | `/logs` | Filterable audit log with redacted arguments, plus the live SSE event stream (server health, stderr, tool-call outcomes) |
-| Settings | `/settings` | Bind host/port, LAN mode, allowed hosts/origins, vault backend and health, admin password, admin API tokens (PATs), backup/restore and declarative export/import |
+| Logs & Audit | `/logs` | **Calls**: the filterable audit log with redacted arguments and an export. **Live output**: the live event stream (server health, stderr, tool-call outcomes) |
+| Settings | `/settings` | Five sections: **Secrets**, **Network** (bind host/port, LAN mode, allowed hosts/origins), **Admin password**, **API tokens** (admin PATs) and **Backup** (config export/import without secret values, SQLite backup download) |
 
 ## Architecture
 

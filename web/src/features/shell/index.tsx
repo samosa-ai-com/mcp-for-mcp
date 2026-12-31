@@ -1,33 +1,28 @@
 import { useCallback, useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FileCode2,
-  Globe,
-  Import,
   KeyRound,
-  Laptop,
   LayoutDashboard,
   LogOut,
   Menu,
-  Moon,
   ScrollText,
   Search,
   Server,
   ShieldCheck,
-  Sparkles,
-  Sun,
   Wrench,
   X,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand/BrandMark";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ThemeButton } from "@/components/ui/theme-button";
 import { pushToast } from "@/components/ui/toast";
 import { api, type ApiSchemas } from "@/lib/api";
-import { sseStore, useSseConnectionState } from "@/lib/sse";
-import { useTheme } from "@/lib/theme";
+import { commandShortcutLabel } from "@/lib/format";
+import { getServerStatusVisual } from "@/lib/serverStatus";
+import { getSseStateLabel, sseStore, useSseConnectionState } from "@/lib/sse";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { cn } from "@/lib/utils";
 import { CommandPalette } from "./CommandPalette";
@@ -36,17 +31,84 @@ import { LoginGate } from "./LoginGate";
 type AuthStatusResponse = ApiSchemas["AuthStatusResponse"];
 type ReadyzResponse = ApiSchemas["ReadyzResponse"];
 type HealthzResponse = ApiSchemas["HealthzResponse"];
+type OverviewResponseDTO = ApiSchemas["OverviewResponseDTO"];
 
-const NAV_ITEMS = [
-  { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/servers", label: "Servers", icon: Server },
-  { to: "/import", label: "Import", icon: Import },
-  { to: "/tools", label: "Tools", icon: Wrench },
-  { to: "/clients", label: "Clients", icon: ShieldCheck },
-  { to: "/snippets", label: "Snippets", icon: FileCode2 },
-  { to: "/logs", label: "Logs & Audit", icon: ScrollText },
-  { to: "/settings", label: "Settings", icon: KeyRound },
-  { to: "/setup", label: "Setup Wizard", icon: Sparkles },
+interface NavItem {
+  to: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  matches: (pathname: string) => boolean;
+}
+
+const NAV_GROUPS: Array<{ heading?: string; items: NavItem[] }> = [
+  {
+    items: [
+      {
+        to: "/",
+        label: "Overview",
+        icon: LayoutDashboard,
+        matches: (pathname) => pathname === "/",
+      },
+      {
+        to: "/servers",
+        label: "Servers",
+        icon: Server,
+        matches: (pathname) =>
+          pathname === "/servers" ||
+          pathname.startsWith("/servers/") ||
+          pathname === "/import" ||
+          pathname.startsWith("/import/"),
+      },
+      {
+        to: "/tools",
+        label: "Tools",
+        icon: Wrench,
+        matches: (pathname) =>
+          pathname === "/tools" || pathname.startsWith("/tools/"),
+      },
+    ],
+  },
+  {
+    heading: "Access",
+    items: [
+      {
+        to: "/clients",
+        label: "Clients",
+        icon: ShieldCheck,
+        matches: (pathname) =>
+          pathname === "/clients" || pathname.startsWith("/clients/"),
+      },
+      {
+        to: "/snippets",
+        label: "Snippets",
+        icon: FileCode2,
+        matches: (pathname) =>
+          pathname === "/snippets" || pathname.startsWith("/snippets/"),
+      },
+    ],
+  },
+  {
+    heading: "System",
+    items: [
+      {
+        to: "/logs",
+        label: "Logs & Audit",
+        icon: ScrollText,
+        matches: (pathname) =>
+          pathname === "/logs" || pathname.startsWith("/logs/"),
+      },
+      {
+        to: "/settings",
+        label: "Settings",
+        icon: KeyRound,
+        matches: (pathname) =>
+          pathname === "/settings" ||
+          pathname.startsWith("/settings/") ||
+          pathname === "/setup" ||
+          pathname.startsWith("/setup/"),
+      },
+    ],
+  },
 ];
 
 interface GatewayHealthSummary {
@@ -54,17 +116,51 @@ interface GatewayHealthSummary {
   label: string;
 }
 
+function getAttentionCount(
+  readyz: ReadyzResponse | undefined,
+  overview: OverviewResponseDTO | undefined
+): number | undefined {
+  if (readyz?.upstreams) {
+    // Not `enabled - healthy`: a server that has not been needed yet is fine.
+    const { degraded, failed } = readyz.upstreams;
+    if (typeof degraded === "number" && typeof failed === "number") {
+      return degraded + failed;
+    }
+  }
+  const kpis = overview?.kpis;
+  if (
+    kpis &&
+    typeof kpis.upstreams_enabled === "number" &&
+    typeof kpis.upstreams_healthy === "number"
+  ) {
+    return Math.max(0, kpis.upstreams_enabled - kpis.upstreams_healthy);
+  }
+  return undefined;
+}
+
 function getGatewayHealthSummary(
   readyz: ReadyzResponse | undefined,
   healthz: HealthzResponse | undefined,
-  isError: boolean
+  isError: boolean,
+  overview: OverviewResponseDTO | undefined
 ): GatewayHealthSummary {
+  const attentionCount = getAttentionCount(readyz, overview);
+  if (attentionCount !== undefined && attentionCount > 0) {
+    return {
+      status: "degraded",
+      label:
+        attentionCount === 1
+          ? "1 server needs attention"
+          : `${attentionCount} servers need attention`,
+    };
+  }
+
   if (readyz) {
     switch (readyz.status) {
       case "ok":
-        return { status: "ok", label: "Gateway Healthy" };
+        return { status: "ok", label: "Gateway healthy" };
       case "degraded":
-        return { status: "degraded", label: "Gateway Degraded" };
+        return { status: "degraded", label: "Gateway degraded" };
       case "initializing":
         return { status: "initializing", label: "Initializing" };
       case "unavailable":
@@ -72,7 +168,7 @@ function getGatewayHealthSummary(
     }
   }
   if (healthz?.status === "ok") {
-    return { status: "ok", label: "Gateway Healthy" };
+    return { status: "ok", label: "Gateway healthy" };
   }
   if (isError) {
     return { status: "unavailable", label: "Unreachable" };
@@ -80,8 +176,17 @@ function getGatewayHealthSummary(
   return { status: "initializing", label: "Checking..." };
 }
 
+function healthVisualState(
+  health: GatewayHealthSummary
+): "healthy" | "degraded" | "starting" | "failed" {
+  if (health.status === "ok") return "healthy";
+  if (health.status === "unavailable") return "failed";
+  if (health.status === "initializing") return "starting";
+  return "degraded";
+}
+
 export function AppShell() {
-  const { theme, toggleTheme } = useTheme();
+  const location = useLocation();
   const sseState = useSseConnectionState();
   const queryClient = useQueryClient();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -181,11 +286,14 @@ export function AppShell() {
     );
   }
 
+  const overviewCache = queryClient.getQueryData<OverviewResponseDTO>(["overview"]);
   const gatewayHealth = getGatewayHealthSummary(
     readyzQuery.data?.readyz,
     readyzQuery.data?.healthz,
-    readyzQuery.isError
+    readyzQuery.isError,
+    overviewCache
   );
+  const healthVisual = getServerStatusVisual(healthVisualState(gatewayHealth));
 
   const navContent = (
     <>
@@ -208,61 +316,98 @@ export function AppShell() {
       <div className="px-3 pt-3">
         <button
           type="button"
-            onClick={() => {
-              setMobileNavOpen(false);
-              setPaletteOpen(true);
-            }}
-            className="flex min-h-10 w-full items-center justify-between rounded-md border border-border bg-background/70 px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:min-h-0"
-          >
-            <span className="flex items-center gap-2">
-              <Search className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Quick jump...</span>
-            </span>
-            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px]">
-              ⌘K
-            </kbd>
-          </button>
+          onClick={() => {
+            setMobileNavOpen(false);
+            setPaletteOpen(true);
+          }}
+          aria-label="Open command palette"
+          className="flex min-h-10 w-full items-center justify-between gap-2 rounded-md border border-border bg-background/70 px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
+        >
+          <span className="flex items-center gap-2">
+            <Search className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Jump to…</span>
+          </span>
+          <kbd className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-xs">
+            {commandShortcutLabel()}
+          </kbd>
+        </button>
       </div>
 
-      <nav aria-label="Primary navigation" className="flex-1 space-y-1 p-3">
-        {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            onClick={() => setMobileNavOpen(false)}
-            className={({ isActive }) =>
-              cn(
-                "flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
-                isActive
-                  ? "bg-accent text-accent-foreground"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )
-            }
-          >
-            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{label}</span>
-          </NavLink>
+      <nav
+        aria-label="Primary navigation"
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3"
+      >
+        {NAV_GROUPS.map((group, groupIndex) => (
+          <div key={group.heading ?? `group-${groupIndex}`} className="space-y-1">
+            {group.heading && (
+              <div className="px-3 pb-1 text-xs font-medium text-muted-foreground">
+                {group.heading}
+              </div>
+            )}
+            {group.items.map(({ to, label, icon: Icon, matches }) => {
+              const active = matches(location.pathname);
+              return (
+                <Link
+                  key={to}
+                  to={to}
+                  onClick={() => setMobileNavOpen(false)}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9",
+                    active
+                      ? "bg-accent text-accent-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  )}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{label}</span>
+                </Link>
+              );
+            })}
+          </div>
         ))}
       </nav>
 
-      <div className="border-t border-border p-3 text-xs text-muted-foreground">
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5">
-            <span
-              className={cn(
-                "h-2 w-2 rounded-full",
-                sseState === "open"
-                  ? "bg-status-healthy"
-                  : sseState === "reconnecting" || sseState === "connecting"
-                    ? "bg-status-degraded"
-                    : "bg-status-disabled"
-              )}
-            />
-            <span>SSE: {sseState}</span>
-          </span>
-          <span className="font-mono text-[10px] uppercase">v1</span>
+      <div className="space-y-2 border-t border-border p-3 text-xs text-muted-foreground">
+        <div className="flex items-center justify-between gap-2">
+        <Link
+          to="/"
+          className={cn(
+            "flex min-h-10 min-w-0 items-center gap-2 rounded-md px-1 py-1.5 text-xs transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
+            healthVisual.textClass
+          )}
+        >
+          <span
+            className={cn(
+              "h-2 w-2 shrink-0 rounded-full",
+              healthVisual.dotClass
+            )}
+            aria-hidden="true"
+          />
+          <span className="tabular-nums">{gatewayHealth.label}</span>
+        </Link>
+          <ThemeButton />
         </div>
+
+        {sseState !== "open" && (
+          <p className="px-1 text-xs text-muted-foreground">
+            {getSseStateLabel(sseState)}
+          </p>
+        )}
+
+        {showLogout && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            aria-label="Sign out"
+            className="gap-1.5 px-1 text-xs text-muted-foreground hover:text-foreground sm:px-1"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Sign out</span>
+          </Button>
+        )}
       </div>
     </>
   );
@@ -277,7 +422,7 @@ export function AppShell() {
       </a>
 
       {/* Desktop persistent sidebar */}
-      <aside className="hidden w-56 shrink-0 border-r border-border bg-card/60 md:flex md:flex-col">
+      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 border-r border-border bg-card/60 md:flex md:flex-col">
         {navContent}
       </aside>
 
@@ -302,107 +447,44 @@ export function AppShell() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top status bar */}
-        <header className="flex h-14 items-center justify-between gap-3 border-b border-border bg-card/40 px-4 md:px-6">
-          <div className="flex items-center gap-2.5">
+        {/* Mobile top bar */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-border bg-background px-4 md:hidden">
+          <div className="flex min-w-0 items-center gap-2">
             <Button
               variant="ghost"
               size="icon"
-              className="md:hidden"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open navigation"
             >
               <Menu className="h-4 w-4" />
             </Button>
-
-            <Badge
-              variant={
-                gatewayHealth.status === "ok"
-                  ? "healthy"
-                  : gatewayHealth.status === "degraded" ||
-                      gatewayHealth.status === "initializing"
-                    ? "degraded"
-                    : "failed"
-              }
-              className="gap-1.5"
-            >
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  gatewayHealth.status === "ok"
-                    ? "bg-status-healthy"
-                    : gatewayHealth.status === "degraded" ||
-                        gatewayHealth.status === "initializing"
-                      ? "bg-status-degraded"
-                      : "bg-status-failed"
-                )}
-              />
-              <span>{gatewayHealth.label}</span>
-            </Badge>
-
-            {authQuery.data && (
-              <Badge variant="outline" className="hidden gap-1 sm:inline-flex">
-                {authQuery.data.lan_mode_enabled ? (
-                  <>
-                    <Globe className="h-3 w-3 text-primary" />
-                    <span>LAN Bind</span>
-                  </>
-                ) : (
-                  <>
-                    <Laptop className="h-3 w-3 text-muted-foreground" />
-                    <span>Loopback</span>
-                  </>
-                )}
-              </Badge>
-            )}
+            <BrandMark className="h-6 w-6 shrink-0" />
+            <span className="truncate text-sm font-semibold tracking-tight">
+              MCP for MCP
+            </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="hidden gap-2 text-xs text-muted-foreground sm:inline-flex"
-              onClick={() => setPaletteOpen(true)}
-              aria-label="Open command palette"
-            >
-              <Search className="h-3.5 w-3.5" />
-              <span>Command</span>
-              <kbd className="rounded border border-border bg-muted px-1 font-mono text-[10px]">
-                ⌘K
-              </kbd>
-            </Button>
-
+          <div className="flex shrink-0 items-center gap-1">
             <Button
               variant="ghost"
               size="icon"
-              onClick={toggleTheme}
-              aria-label="Toggle theme"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Open command palette"
             >
-              {theme === "dark" ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
+              <Search className="h-4 w-4" />
             </Button>
-
-            {showLogout && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleLogout}
-                disabled={loggingOut}
-                aria-label="Sign out"
-                className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Sign out</span>
-              </Button>
-            )}
+            <ThemeButton />
           </div>
         </header>
 
-        <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 p-4 focus:outline-none md:p-6">
-          <Outlet />
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="min-w-0 flex-1 focus:outline-none"
+        >
+          <div className="mx-auto w-full max-w-[1400px] p-4 md:p-8">
+            <Outlet />
+          </div>
         </main>
       </div>
 

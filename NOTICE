@@ -8,6 +8,11 @@ This product's embedded web UI is built with software developed at Meta and
 contributors (React):
 - react / react-dom (https://github.com/facebook/react) — MIT License
 
+The embedded web UI bundles these unmodified fonts under the SIL Open Font
+License 1.1:
+- Inter (https://github.com/rsms/inter)
+- JetBrains Mono (https://github.com/JetBrains/JetBrainsMono)
+
 The published container image additionally bundles unmodified Node.js
 (https://nodejs.org, MIT License) and uv (https://github.com/astral-sh/uv,
 Apache-2.0 OR MIT) as runtimes for stdio MCP servers.

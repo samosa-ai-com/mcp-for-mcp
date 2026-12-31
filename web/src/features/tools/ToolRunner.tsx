@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { AlertCircle, Clock, Code2, Play } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
+import { formatDurationMs } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Checkbox, Input, Label, Select, Textarea } from "@/components/ui/field";
 import type {
   ToolCatalogItemDTO,
   ToolInvokeRequestDTO,
@@ -103,7 +105,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
         );
         setMode("form");
       } catch {
-        setValidationError("Fix invalid JSON before switching to Form mode.");
+        setValidationError("Fix invalid JSON before switching to form mode.");
       }
     }
   }
@@ -142,49 +144,31 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
     });
   }
 
+  const simulatedAsAgent = Boolean(previewAgentId && simulateAsAgent);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h3 className="text-sm font-semibold text-foreground">
-            Try It Runner
+            Try it
           </h3>
-          <Badge variant="outline" className="font-mono text-[11px]">
-            admin-playground
+          <Badge variant="outline" className="text-xs">
+            {simulatedAsAgent
+              ? "Runs as the previewed agent"
+              : "Runs as you, not as an agent"}
           </Badge>
         </div>
 
-        <div
-          role="group"
-          aria-label="Input mode"
-          className="inline-flex rounded-md border border-border bg-muted/40 p-0.5"
-        >
-          <button
-            type="button"
-            onClick={() => handleToggleMode("form")}
-            className={cn(
-              "rounded px-2.5 py-1 text-xs font-medium transition-colors",
-              mode === "form"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            Form
-          </button>
-          <button
-            type="button"
-            onClick={() => handleToggleMode("raw")}
-            className={cn(
-              "inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors",
-              mode === "raw"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Code2 className="h-3 w-3" />
-            Raw JSON
-          </button>
-        </div>
+        <SegmentedControl
+          label="Input mode"
+          value={mode}
+          onValueChange={handleToggleMode}
+          options={[
+            { value: "form", label: "Form" },
+            { value: "raw", label: "Raw JSON", icon: Code2 },
+          ]}
+        />
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-3">
@@ -202,28 +186,21 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                 return (
                   <div key={field.name} className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor={inputId}
-                        className="font-mono text-xs font-medium text-foreground"
-                      >
+                      <Label htmlFor={inputId} className="font-mono">
                         {field.name}
                         {field.required && (
                           <span className="ml-0.5 text-status-failed">*</span>
                         )}
-                      </label>
-                      <span className="font-mono text-[11px] text-muted-foreground">
+                      </Label>
+                      <span className="font-mono text-xs text-muted-foreground">
                         {field.kind}
                       </span>
                     </div>
 
                     {field.kind === "boolean" ? (
-                      <label
-                        htmlFor={inputId}
-                        className="flex cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-xs"
-                      >
-                        <input
+                      <div className="flex min-h-10 items-center gap-2 rounded-md border border-border bg-background px-3 py-2 sm:min-h-0">
+                        <Checkbox
                           id={inputId}
-                          type="checkbox"
                           checked={Boolean(val)}
                           onChange={(e) =>
                             setFormState((prev) => ({
@@ -231,14 +208,13 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                               [field.name]: e.target.checked,
                             }))
                           }
-                          className="h-4 w-4 rounded border-border"
                         />
-                        <span className="text-foreground">
+                        <Label htmlFor={inputId} className="cursor-pointer">
                           {val ? "true" : "false"}
-                        </span>
-                      </label>
+                        </Label>
+                      </div>
                     ) : field.kind === "enum" ? (
-                      <select
+                      <Select
                         id={inputId}
                         value={typeof val === "string" ? val : ""}
                         onChange={(e) =>
@@ -247,7 +223,6 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                             [field.name]: e.target.value,
                           }))
                         }
-                        className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {!field.required && (
                           <option value="">(optional)</option>
@@ -257,9 +232,9 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                             {opt}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     ) : field.kind === "json" ? (
-                      <textarea
+                      <Textarea
                         id={inputId}
                         rows={3}
                         value={typeof val === "string" ? val : ""}
@@ -270,10 +245,10 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                           }))
                         }
                         placeholder='{"key": "value"}'
-                        className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                        mono
                       />
                     ) : (
-                      <input
+                      <Input
                         id={inputId}
                         type={
                           field.kind === "number" || field.kind === "integer"
@@ -293,7 +268,6 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                             ? String(field.defaultValue)
                             : undefined
                         }
-                        className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
                     )}
 
@@ -309,32 +283,27 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           )
         ) : (
           <div className="space-y-1.5">
-            <label
-              htmlFor="raw-json-args"
-              className="block font-mono text-xs font-medium text-foreground"
-            >
+            <Label htmlFor="raw-json-args" className="block font-mono">
               Arguments (JSON)
-            </label>
-            <textarea
+            </Label>
+            <Textarea
               id="raw-json-args"
               rows={6}
               value={rawJson}
               onChange={(e) => setRawJson(e.target.value)}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              mono
             />
           </div>
         )}
 
         {previewAgentId && (
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
+          <Label className="flex min-h-10 cursor-pointer items-center gap-2 sm:min-h-0">
+            <Checkbox
               checked={simulateAsAgent}
               onChange={(e) => setSimulateAsAgent(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-border"
             />
-            <span>Simulate policy check as previewed agent</span>
-          </label>
+            <span>Check access as the previewed agent</span>
+          </Label>
         )}
 
         {validationError && (
@@ -354,7 +323,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           className="w-full sm:w-auto"
         >
           <Play className="h-3.5 w-3.5" />
-          {invokeMutation.isPending ? "Running…" : "Run Tool"}
+          {invokeMutation.isPending ? "Running…" : "Run tool"}
         </Button>
       </form>
 
@@ -371,7 +340,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           </div>
           <p className="text-foreground">{invokeError.message}</p>
           {Object.keys(invokeError.details).length > 0 && (
-            <pre className="overflow-x-auto rounded bg-background/80 p-2 font-mono text-[11px] text-muted-foreground">
+            <pre className="overflow-x-auto rounded-sm bg-background/80 p-2 font-mono text-xs text-muted-foreground">
               {JSON.stringify(invokeError.details, null, 2)}
             </pre>
           )}
@@ -397,7 +366,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
               </Badge>
               <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
                 <Clock className="h-3 w-3" />
-                {invokeResult.duration_ms} ms
+                {formatDurationMs(invokeResult.duration_ms)}
               </span>
             </div>
             <span className="font-mono text-xs text-muted-foreground">
@@ -406,7 +375,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           </div>
 
           {invokeResult.error_message && (
-            <div className="rounded border border-status-failed/30 bg-status-failed/10 px-2.5 py-2 font-mono text-xs text-status-failed">
+            <div className="rounded-sm border border-status-failed/30 bg-status-failed/10 px-2.5 py-2 font-mono text-xs text-status-failed">
               {invokeResult.error_code ? `[${invokeResult.error_code}] ` : ""}
               {invokeResult.error_message}
             </div>
@@ -414,10 +383,10 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
 
           {invokeResult.structured_content && (
             <div className="space-y-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                Structured Content
+              <span className="text-xs font-medium text-muted-foreground">
+                Structured content
               </span>
-              <pre className="max-h-60 overflow-auto rounded border border-border bg-background p-2.5 font-mono text-xs text-foreground">
+              <pre className="max-h-60 overflow-auto rounded-sm border border-border bg-background p-2.5 font-mono text-xs text-foreground">
                 {JSON.stringify(invokeResult.structured_content, null, 2)}
               </pre>
             </div>
@@ -425,8 +394,8 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
 
           {invokeResult.content && invokeResult.content.length > 0 && (
             <div className="space-y-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                Output Content
+              <span className="text-xs font-medium text-muted-foreground">
+                Output
               </span>
               <div className="space-y-1.5">
                 {invokeResult.content.map((block, idx) => {
@@ -437,7 +406,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                   return (
                     <pre
                       key={idx}
-                      className="max-h-60 overflow-auto rounded border border-border bg-background p-2.5 font-mono text-xs text-foreground"
+                      className="max-h-60 overflow-auto rounded-sm border border-border bg-background p-2.5 font-mono text-xs text-foreground"
                     >
                       {text}
                     </pre>

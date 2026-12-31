@@ -36,6 +36,22 @@ hot-reloading upstream supervision, and an embedded React 19 admin UI.
   still starting, and no longer reports every app as failing after a quiet period.
 - **`docker compose up -d` uses the published image** and only builds from source when that image is
   not available. `--build` always builds.
+- **A web UI you can run the whole gateway from**, in light, dark or your system's theme:
+  - **Overview** says in one sentence whether your servers are healthy, lists the ones that need
+    attention, draws which agent can reach which server, and shows ok, denied and failed calls of
+    the last 24 hours. A server that is turned off can be turned on from there.
+  - **Servers** lists every server with its status, tools and sessions, and asks before it deletes
+    one. Import opens from here.
+  - **Tools** shows all tools, resources and prompts in one list. The details stay beside the list
+    on wide screens and show the input fields as text, or as JSON if you prefer.
+  - **Clients** has the permissions of each agent, plus the limits and allowed IP addresses of each
+    machine. You can edit and delete both there, and it asks before it deletes.
+  - **Snippets** opens on the app the chosen agent uses, with the snippet ready to copy.
+  - **Logs & Audit** has a **Calls** tab with filters and export, and a **Live output** tab.
+  - **Settings** has five sections with their own addresses: Secrets, Network, Admin password, API
+    tokens and Backup. Secrets names the storage in use (encrypted file or system keychain), and
+    says which servers use a secret before it deletes one.
+  - It works on phones and offline: the Inter and JetBrains Mono fonts are included.
 - **Architecture & FastMCP Embedding**:
   - `fastmcp==4.2.10` and `mcp==2.3.0` embedded behind one ASGI gateway serving `/mcp` (Streamable HTTP) and `/sse` (legacy SSE), with `server__tool` namespacing, dynamically mounted proxy providers, per-call bearer-token authentication, and `stdio` / `streamable_http` / `sse` upstream aggregation.
 - **Core Data Model, Vault, Auth & Policy Engine**:
@@ -56,7 +72,7 @@ hot-reloading upstream supervision, and an embedded React 19 admin UI.
   - Checked-in OpenAPI snapshot (`docs/openapi.json`) with a drift check (`python -m mcp_for_mcp.api.export_openapi --check`).
 - **Embedded React 19 UI**:
   - React 19 + Vite + Tailwind CSS 4 + TanStack Query/Table SPA bundled into `mcp_for_mcp/ui_dist/` and served from the same `:8765` port, across 9 routes: Setup Wizard (`/setup`), Overview (`/`), Servers, Import, Tools, Clients, Snippets, Logs & Audit, Settings.
-  - Vitest + Testing Library suite (59 tests across 13 files at release) and a Playwright end-to-end test (`tests/e2e/test_full_flow.spec.ts`) covering fresh setup → import → four-stage test → allowlist → live MCP client call → redacted audit log.
+  - Vitest + Testing Library suite and a Playwright end-to-end test (`tests/e2e/test_full_flow.spec.ts`) covering fresh setup → import → four-stage test → allowlist → live MCP client call → redacted audit log.
 - **Installers, Docker & CLI Lifecycle**:
   - POSIX installer (`install/install.sh`): pinned `uv` with fail-closed SHA-256 verification, per-user install (never `sudo`), and `systemd --user` (Linux) / `launchd` LaunchAgent (macOS) service templates.
   - Windows installer (`install/install.ps1`): per-user, no elevation; `-Service` registers a **per-user Scheduled Task at logon**; `-ForceFirewallRule` is explicit opt-in, so **no** firewall rule is added by default.
@@ -75,9 +91,9 @@ hot-reloading upstream supervision, and an embedded React 19 admin UI.
   - Merges exactly one entry per client (preserving all other servers/keys), backs up any changed file to `<name>.mfm.bak-<UTC>`, writes atomically with `0600` on POSIX, tolerates JSONC (Zed) and surgical Codex TOML edits, and refuses to overwrite configs it cannot parse.
   - Verifies every configured client with a real MCP `initialize` + `tools/list`; reports token prefixes only, scrubs tokens from human and `--json` output, and supports `--dry-run`, `--list-clients`, `--client`, `--machine-slug` and `--server-name`.
 - **Copyable AI-agent prompts and admin PAT management in the UI**:
-  - `AgentPromptButton` / `AgentPromptModal` generate ready-to-paste prompts for installing a local gateway, connecting to an existing one (or both), adding servers, editing machine/agent rules, and inspecting/testing tools — from **Setup**, **Snippets**, **Servers**, **Tools**, **Clients** and **Settings → Admin API Tokens (PATs)**.
+  - `AgentPromptButton` / `AgentPromptModal` generate ready-to-paste prompts for installing a local gateway, connecting to an existing one (or both), adding servers, editing machine/agent rules, and inspecting/testing tools — from **Setup**, **Snippets**, **Servers**, **Tools**, **Clients** and **Settings → API tokens**.
   - The modal can mint an admin PAT with a 24 h / 7 day / 30 day TTL, keeps it in memory only (never in browser storage), shows its prefix and clears it when closed; prompts carry safety constraints and never include stored secret values (raw-looking draft secrets are rewritten to `${secret:NAME}`).
-  - Settings gained an **Admin API Tokens (PATs)** card: label + optional TTL create, one-time plaintext copy, label/prefix/status/last-used/expiry table, immediate revoke, and a "show revoked" filter.
+  - Settings has an **API tokens** section for admin PATs: label + optional TTL create, one-time plaintext copy, label/prefix/status/last-used/expiry table, immediate revoke, and a "show revoked" filter.
 - **New product brand mark and favicon**: a geometric gateway mark (client socket → central hub → three upstream nodes) replaces the generic Activity icon in the app shell, login gate and setup wizard; new `/favicon.svg` and theme colour ship with the SPA.
 
 ### Changed
@@ -123,6 +139,12 @@ hot-reloading upstream supervision, and an embedded React 19 admin UI.
   lowering **Max Sessions** also closes surplus idle `shared_pool` processes.
 - **A stdio session that ends normally is no longer counted as a crash.** With
   `restart_policy: never` it would have marked the whole server as failed.
+- **Imported servers show up right away** on the Servers page and the Overview. A list opened shortly
+  before the import could stay out of date.
+- **The Overview counts the same active sessions as the Servers page.** It used to miss the sessions
+  that agents share.
+- **Text is readable in both themes.** Status, code, label and error colours pass WCAG AA contrast,
+  and labels that only inform no longer look like buttons.
 - Completed security, licence and acceptance hardening passes, including installer fail-closed `.sha256` verification, secret redaction in audit/diagnostic outputs, LAN password enforcement, and clean subprocess/container teardown.
 - Post-validation hardening from independent review:
   - **OpenAPI snapshot version sync** — `docs/openapi.json` regenerated for `1.0.0`, so `export_openapi --check` and the API snapshot test agree again.

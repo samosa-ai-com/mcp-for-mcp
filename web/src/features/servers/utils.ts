@@ -1,4 +1,5 @@
 import { ApiClientError, type ApiSchemas } from "@/lib/api";
+import { formatDurationMs } from "@/lib/format";
 
 export type UpstreamServerDTO = ApiSchemas["UpstreamServerDTO"];
 export type UpstreamServerCreateRequest = ApiSchemas["UpstreamServerCreateRequest"];
@@ -18,6 +19,9 @@ export type UpstreamServerStderrResponse = ApiSchemas["UpstreamServerStderrRespo
 
 export { splitCommandLine, tokenizeCommandLine } from "@/lib/commandArgs";
 
+export const DEFAULT_HOST_LOCALITY_NOTICE =
+  "Servers that read files use the files on the computer running the gateway, not on each connected machine. Remote servers are unaffected.";
+
 export function suggestSlug(displayName: string): string {
   return displayName
     .toLowerCase()
@@ -28,69 +32,7 @@ export function suggestSlug(displayName: string): string {
 }
 
 export function formatLatencyMs(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined || Number.isNaN(ms)) {
-    return "—";
-  }
-  if (ms < 1) {
-    return "<1 ms";
-  }
-  return `${Math.round(ms)} ms`;
-}
-
-export interface HealthVisualMeta {
-  label: string;
-  dotClass: string;
-  textClass: string;
-  pulse: boolean;
-}
-
-const HEALTH_META: Record<UpstreamHealthState, HealthVisualMeta> = {
-  healthy: {
-    label: "Healthy",
-    dotClass: "bg-status-healthy",
-    textClass: "text-status-healthy",
-    pulse: false,
-  },
-  degraded: {
-    label: "Degraded",
-    dotClass: "bg-status-degraded",
-    textClass: "text-status-degraded",
-    pulse: false,
-  },
-  restarting: {
-    label: "Restarting",
-    dotClass: "bg-status-restarting",
-    textClass: "text-status-restarting",
-    pulse: true,
-  },
-  starting: {
-    label: "Starting",
-    dotClass: "bg-status-starting",
-    textClass: "text-status-starting",
-    pulse: true,
-  },
-  failed: {
-    label: "Failed",
-    dotClass: "bg-status-failed",
-    textClass: "text-status-failed",
-    pulse: false,
-  },
-  disabled: {
-    label: "Disabled",
-    dotClass: "bg-status-disabled",
-    textClass: "text-muted-foreground",
-    pulse: false,
-  },
-  unknown: {
-    label: "Unknown",
-    dotClass: "bg-status-unknown",
-    textClass: "text-muted-foreground",
-    pulse: false,
-  },
-};
-
-export function getHealthVisualMeta(state: UpstreamHealthState): HealthVisualMeta {
-  return HEALTH_META[state] ?? HEALTH_META.unknown;
+  return formatDurationMs(ms);
 }
 
 export function formatTransportLabel(transport: UpstreamTransport): string {
@@ -105,7 +47,7 @@ export function formatTransportLabel(transport: UpstreamTransport): string {
 }
 
 export function formatSessionModeLabel(mode: SessionMode): string {
-  return mode === "per_session" ? "Per-session" : "Shared pool";
+  return mode === "per_session" ? "Per session" : "Shared pool";
 }
 
 export interface ParsedValidationErrors {

@@ -125,16 +125,16 @@ describe("AdminPatsSection", () => {
     ).toBeInTheDocument();
 
     // Create PAT
-    fireEvent.change(screen.getByLabelText("Token Label"), {
+    fireEvent.change(screen.getByLabelText("Token label"), {
       target: { value: "codex-setup" },
     });
-    fireEvent.change(screen.getByLabelText("TTL Hours (optional)"), {
+    fireEvent.change(screen.getByLabelText("TTL hours (optional)"), {
       target: { value: "48" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Create PAT" }));
 
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("Admin PAT Created");
+    expect(dialog).toHaveTextContent("Admin PAT created");
     expect(dialog).toHaveTextContent("This admin PAT is only shown once.");
     const tokenInput = screen.getByLabelText(
       "Plaintext admin PAT"
@@ -150,7 +150,7 @@ describe("AdminPatsSection", () => {
     });
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Done — I saved this PAT/i })
+      screen.getByRole("button", { name: /Done, I saved this PAT/i })
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(await screen.findByText("codex-setup")).toBeInTheDocument();

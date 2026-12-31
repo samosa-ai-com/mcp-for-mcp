@@ -17,12 +17,14 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Menu, type MenuAction } from "@/components/ui/menu";
+import { getServerStatusVisual } from "@/lib/serverStatus";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import { cn } from "@/lib/utils";
+import { formatDurationMs } from "@/lib/format";
 import {
-  formatLatencyMs,
-  formatSessionModeLabel,
   formatTransportLabel,
-  getHealthVisualMeta,
   type UpstreamServerDTO,
 } from "./utils";
 
@@ -41,6 +43,256 @@ interface ServersTableProps {
 
 const columnHelper = createColumnHelper<UpstreamServerDTO>();
 
+function formatRunsAs(server: UpstreamServerDTO): string {
+  if (server.transport === "stdio") {
+    return `Local command, ${
+      server.session_mode === "per_session" ? "per session" : "shared"
+    }`;
+  }
+  const base = `Remote, ${formatTransportLabel(server.transport)}`;
+  return server.session_mode === "per_session"
+    ? `${base}, per session`
+    : base;
+}
+
+function formatToolCount(count: number | undefined): string {
+  if (typeof count !== "number") return "—";
+  return `${count} ${count === 1 ? "tool" : "tools"}`;
+}
+
+function ServerName({ server }: { server: UpstreamServerDTO }) {
+  const nsPrefix = server.namespace_prefix || `${server.slug}__`;
+  const showPrefix = nsPrefix !== `${server.slug}__`;
+  return (
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium text-foreground">
+          {server.display_name}
+        </span>
+        {server.transport === "sse" && (
+          <Badge variant="degraded" className="shrink-0">
+            Legacy SSE
+          </Badge>
+        )}
+      </div>
+      <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-muted-foreground">
+        <span className="whitespace-nowrap">{server.slug}</span>
+        {showPrefix && (
+          <span
+            title={`Tool name prefix: ${nsPrefix}`}
+            className="inline-flex max-w-full shrink-0 items-center gap-1"
+          >
+            <span className="sr-only">Tool prefix</span>
+            <span className="truncate whitespace-nowrap">{nsPrefix}</span>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ServerStatus({ server }: { server: UpstreamServerDTO }) {
+  const state = server.runtime?.health_state ?? "unknown";
+  const meta = getServerStatusVisual(state, server.enabled);
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-2">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "h-2.5 w-2.5 shrink-0 rounded-full",
+            meta.dotClass,
+            meta.pulse && "animate-pulse"
+          )}
+        />
+        <span
+          className={cn(
+            "whitespace-nowrap text-sm font-medium",
+            meta.textClass
+          )}
+        >
+          {meta.label}
+        </span>
+      </div>
+      {server.runtime?.breaker_state &&
+        server.runtime.breaker_state !== "closed" && (
+          <span className="mt-0.5 inline-block whitespace-nowrap font-mono text-xs text-status-failed">
+            breaker: {server.runtime.breaker_state}
+          </span>
+        )}
+    </div>
+  );
+}
+
+function EnabledSwitch({
+  server,
+  busy,
+  onToggleEnabled,
+}: {
+  server: UpstreamServerDTO;
+  busy: boolean;
+  onToggleEnabled: (server: UpstreamServerDTO) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={server.enabled}
+      aria-label={`Enable ${server.display_name}`}
+      disabled={busy}
+      onClick={() => onToggleEnabled(server)}
+      className="inline-flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 sm:min-w-0"
+    >
+      <span
+        className={cn(
+          "relative inline-flex h-5 w-9 items-center rounded-full border-2 border-transparent transition-colors",
+          server.enabled ? "bg-status-healthy" : "bg-input"
+        )}
+      >
+        <span
+          className={cn(
+            "pointer-events-none block h-4 w-4 rounded-full bg-white shadow-xs transition-transform",
+            server.enabled ? "translate-x-4" : "translate-x-0"
+          )}
+        />
+      </span>
+    </button>
+  );
+}
+
+interface ServerRowActionsProps {
+  server: UpstreamServerDTO;
+  restarting: boolean;
+  deleting: boolean;
+  variant: "table" | "list";
+  /** Too narrow for the word buttons: put them in the menu instead. */
+  compact?: boolean;
+  onOpenTest: (server: UpstreamServerDTO) => void;
+  onOpenStderr: (server: UpstreamServerDTO) => void;
+  onRestart: (server: UpstreamServerDTO) => void;
+  onEdit: (server: UpstreamServerDTO) => void;
+  onRequestDelete: (server: UpstreamServerDTO) => void;
+}
+
+function ServerRowActions({
+  server,
+  restarting,
+  deleting,
+  variant,
+  compact = false,
+  onOpenTest,
+  onOpenStderr,
+  onRestart,
+  onEdit,
+  onRequestDelete,
+}: ServerRowActionsProps) {
+  const actions: MenuAction[] = [
+    ...(compact
+      ? [
+          { label: "Test", icon: Activity, onSelect: () => onOpenTest(server) },
+          {
+            label: "View log",
+            icon: Terminal,
+            onSelect: () => onOpenStderr(server),
+          },
+        ]
+      : []),
+    {
+      label: "Restart",
+      icon: RotateCw,
+      disabled: restarting || !server.enabled,
+      onSelect: () => onRestart(server),
+    },
+    {
+      label: "Edit",
+      icon: Pencil,
+      onSelect: () => onEdit(server),
+    },
+    {
+      label: "Delete",
+      icon: Trash2,
+      destructive: true,
+      disabled: deleting,
+      onSelect: () => onRequestDelete(server),
+    },
+  ];
+
+  const testButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      onClick={() => onOpenTest(server)}
+      aria-label={`Test ${server.display_name}`}
+      className="h-10 gap-1.5 px-2 text-sm sm:h-8"
+    >
+      <Activity className="h-4 w-4" aria-hidden="true" />
+      <span>Test</span>
+    </Button>
+  );
+
+  const logButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      onClick={() => onOpenStderr(server)}
+      aria-label={`View log for ${server.display_name}`}
+      className="h-10 gap-1.5 px-2 text-sm sm:h-8"
+    >
+      <Terminal className="h-4 w-4" aria-hidden="true" />
+      <span>View log</span>
+    </Button>
+  );
+
+  const menu = (
+    <Menu
+      label={`More actions for ${server.display_name}`}
+      items={actions}
+    />
+  );
+
+  if (variant === "list") {
+    return (
+      <div className="-mx-2 flex items-center gap-2">
+        {testButton}
+        {logButton}
+        <span className="ml-auto">{menu}</span>
+      </div>
+    );
+  }
+
+  if (compact) {
+    return <div className="flex justify-end">{menu}</div>;
+  }
+
+  return (
+    <div className="flex items-center justify-end gap-1">
+      <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+        {testButton}
+        {logButton}
+      </div>
+      {menu}
+    </div>
+  );
+}
+
+function columnVisibilityClass(columnId: string): string {
+  if (columnId === "sessions" || columnId === "latency") {
+    return "hidden lg:table-cell";
+  }
+  if (columnId === "runs") {
+    return "hidden xl:table-cell";
+  }
+  return "";
+}
+
+function isRightAligned(columnId: string): boolean {
+  return (
+    columnId === "tools" || columnId === "sessions" || columnId === "latency"
+  );
+}
+
 export function ServersTable({
   servers,
   togglingIds,
@@ -54,115 +306,29 @@ export function ServersTable({
   onDelete,
 }: ServersTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] =
+    useState<UpstreamServerDTO | null>(null);
+  const isDesktop = useMediaQuery("(min-width: 768px)", true);
+  const isWide = useMediaQuery("(min-width: 1280px)", true);
 
   const columns = useMemo(
     () => [
       columnHelper.accessor("display_name", {
-        header: "Server & Namespace",
-        cell: (info) => {
-          const srv = info.row.original;
-          const nsPrefix = srv.namespace_prefix || `${srv.slug}__`;
-          return (
-            <div className="min-w-[180px]">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium text-foreground">
-                  {srv.display_name}
-                </span>
-                {srv.transport === "sse" && (
-                  <Badge
-                    variant="degraded"
-                    className="shrink-0 whitespace-nowrap px-1.5 py-0 text-[10px]"
-                  >
-                    Legacy SSE
-                  </Badge>
-                )}
-              </div>
-              <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
-                <span
-                  className={cn(
-                    "whitespace-nowrap",
-                    nsPrefix === `${srv.slug}__` && "hidden sm:inline"
-                  )}
-                >
-                  {srv.slug}
-                </span>
-                <span
-                  title={`Tool namespace prefix: ${nsPrefix}`}
-                  className="inline-flex max-w-full shrink-0 items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[11px] text-foreground/80"
-                >
-                  {nsPrefix === `${srv.slug}__` && (
-                    <span className="text-muted-foreground sm:hidden">prefix:</span>
-                  )}
-                  <span className="truncate whitespace-nowrap">{nsPrefix}</span>
-                </span>
-              </div>
-            </div>
-          );
-        },
+        header: "Name",
+        cell: (info) => <ServerName server={info.row.original} />,
       }),
       columnHelper.accessor((row) => row.runtime?.health_state ?? "unknown", {
         id: "health",
-        header: "Health",
-        cell: (info) => {
-          const srv = info.row.original;
-          const state = srv.runtime?.health_state ?? "unknown";
-          const meta = getHealthVisualMeta(state);
-          return (
-            <div className="min-w-[110px]">
-              <div className="flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "h-2.5 w-2.5 shrink-0 rounded-full",
-                    meta.dotClass,
-                    meta.pulse && "animate-pulse"
-                  )}
-                />
-                <span className={cn("whitespace-nowrap text-xs font-medium", meta.textClass)}>
-                  {meta.label}
-                </span>
-              </div>
-              {srv.runtime?.breaker_state &&
-                srv.runtime.breaker_state !== "closed" && (
-                  <span className="mt-0.5 inline-block whitespace-nowrap font-mono text-[10px] text-status-failed">
-                    breaker: {srv.runtime.breaker_state}
-                  </span>
-                )}
-            </div>
-          );
-        },
-      }),
-      columnHelper.accessor("transport", {
-        header: "Transport / Session",
-        cell: (info) => {
-          const srv = info.row.original;
-          return (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge
-                variant="secondary"
-                className="shrink-0 whitespace-nowrap font-mono text-[11px]"
-              >
-                {formatTransportLabel(srv.transport)}
-              </Badge>
-              <Badge
-                variant="outline"
-                className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground"
-              >
-                {formatSessionModeLabel(srv.session_mode)}
-              </Badge>
-            </div>
-          );
-        },
+        header: "Status",
+        cell: (info) => <ServerStatus server={info.row.original} />,
       }),
       columnHelper.accessor((row) => row.runtime?.tool_count ?? 0, {
         id: "tools",
         header: "Tools",
         cell: (info) => {
-          const srv = info.row.original;
-          const count = srv.runtime?.tool_count;
+          const count = info.row.original.runtime?.tool_count;
           return (
-            <span className="font-mono text-xs">
+            <span className="tabular-nums text-sm">
               {typeof count === "number" ? count : "—"}
             </span>
           );
@@ -174,7 +340,7 @@ export function ServersTable({
         cell: (info) => {
           const count = info.row.original.runtime?.active_sessions;
           return (
-            <span className="font-mono text-xs text-muted-foreground">
+            <span className="tabular-nums text-sm text-muted-foreground">
               {typeof count === "number" ? count : "—"}
             </span>
           );
@@ -182,38 +348,32 @@ export function ServersTable({
       }),
       columnHelper.accessor((row) => row.runtime?.p95_latency_ms ?? -1, {
         id: "latency",
-        header: "p95 Latency",
+        header: "95% of calls under",
         cell: (info) => (
-          <span className="font-mono text-xs text-muted-foreground">
-            {formatLatencyMs(info.row.original.runtime?.p95_latency_ms)}
+          <span className="whitespace-nowrap tabular-nums text-sm text-muted-foreground">
+            {formatDurationMs(info.row.original.runtime?.p95_latency_ms)}
+          </span>
+        ),
+      }),
+      columnHelper.accessor("transport", {
+        id: "runs",
+        header: "Runs as",
+        cell: (info) => (
+          <span className="whitespace-nowrap text-xs text-muted-foreground">
+            {formatRunsAs(info.row.original)}
           </span>
         ),
       }),
       columnHelper.accessor("enabled", {
-        header: "Enabled",
+        header: "On",
         cell: (info) => {
           const srv = info.row.original;
-          const busy = Boolean(togglingIds[srv.id]);
           return (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={srv.enabled}
-              aria-label={`Enable ${srv.display_name}`}
-              disabled={busy}
-              onClick={() => onToggleEnabled(srv)}
-              className={cn(
-                "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-                srv.enabled ? "bg-status-healthy" : "bg-input"
-              )}
-            >
-              <span
-                className={cn(
-                  "pointer-events-none block h-4 w-4 rounded-full bg-white shadow-xs transition-transform",
-                  srv.enabled ? "translate-x-4" : "translate-x-0"
-                )}
-              />
-            </button>
+            <EnabledSwitch
+              server={srv}
+              busy={Boolean(togglingIds[srv.id])}
+              onToggleEnabled={onToggleEnabled}
+            />
           );
         },
       }),
@@ -222,104 +382,26 @@ export function ServersTable({
         header: () => <span className="sr-only">Actions</span>,
         cell: (info) => {
           const srv = info.row.original;
-          const restarting = Boolean(restartingIds[srv.id]);
-          const deleting = Boolean(deletingIds[srv.id]);
-          const isConfirming = confirmDeleteId === srv.id;
-
           return (
-            <div className="flex items-center justify-end gap-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => onOpenTest(srv)}
-                aria-label={`Test ${srv.display_name}`}
-                title="Run 4-Stage Live Test"
-                className="h-7 gap-1 px-2 text-xs"
-              >
-                <Activity className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Test</span>
-              </Button>
-
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => onOpenStderr(srv)}
-                aria-label={`Stderr ${srv.display_name}`}
-                title="View Stderr Tail"
-                className="h-7 gap-1 px-2 text-xs"
-              >
-                <Terminal className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Stderr</span>
-              </Button>
-
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={restarting || !srv.enabled}
-                onClick={() => onRestart(srv)}
-                aria-label={`Restart ${srv.display_name}`}
-                title="Restart Server"
-                className="h-7 gap-1 px-2 text-xs"
-              >
-                <RotateCw
-                  className={cn("h-3.5 w-3.5", restarting && "animate-spin")}
-                />
-                <span className="hidden xl:inline">Restart</span>
-              </Button>
-
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => onEdit(srv)}
-                aria-label={`Edit ${srv.display_name}`}
-                title="Edit Server"
-                className="h-7 w-7"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </Button>
-
-              {isConfirming ? (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  disabled={deleting}
-                  onClick={() => {
-                    setConfirmDeleteId(null);
-                    onDelete(srv);
-                  }}
-                  aria-label={`Confirm delete ${srv.display_name}`}
-                  className="h-7 px-2 text-xs"
-                >
-                  Confirm
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  disabled={deleting}
-                  onClick={() => setConfirmDeleteId(srv.id)}
-                  aria-label={`Delete ${srv.display_name}`}
-                  title="Delete Server"
-                  className="h-7 w-7 text-muted-foreground hover:text-status-failed"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              )}
-            </div>
+            <ServerRowActions
+              server={srv}
+              restarting={Boolean(restartingIds[srv.id])}
+              deleting={Boolean(deletingIds[srv.id])}
+              variant="table"
+              compact={!isWide}
+              onOpenTest={onOpenTest}
+              onOpenStderr={onOpenStderr}
+              onRestart={onRestart}
+              onEdit={onEdit}
+              onRequestDelete={setPendingDelete}
+            />
           );
         },
       }),
     ],
     [
-      confirmDeleteId,
       deletingIds,
-      onDelete,
+      isWide,
       onEdit,
       onOpenStderr,
       onOpenTest,
@@ -339,63 +421,142 @@ export function ServersTable({
     getSortedRowModel: getSortedRowModel(),
   });
 
+  const deleteDialog = (
+    <ConfirmDialog
+      open={Boolean(pendingDelete)}
+      title={`Delete ${pendingDelete?.display_name ?? ""}?`}
+      confirmLabel="Delete server"
+      busy={pendingDelete ? Boolean(deletingIds[pendingDelete.id]) : false}
+      onCancel={() => setPendingDelete(null)}
+      onConfirm={() => {
+        if (!pendingDelete) return;
+        const target = pendingDelete;
+        setPendingDelete(null);
+        onDelete(target);
+      }}
+    >
+      This removes the server, its tools, prompts, resources and access rules.
+      Connected sessions stop. Secret values it references stay in the vault.
+    </ConfirmDialog>
+  );
+
+  if (!isDesktop) {
+    return (
+      <>
+        <ul
+          aria-label="Servers"
+          className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
+        >
+          {servers.map((srv) => (
+            <li key={srv.id} className="space-y-3 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <ServerName server={srv} />
+                </div>
+                <EnabledSwitch
+                  server={srv}
+                  busy={Boolean(togglingIds[srv.id])}
+                  onToggleEnabled={onToggleEnabled}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <ServerStatus server={srv} />
+                <span className="tabular-nums text-sm text-muted-foreground">
+                  {formatToolCount(srv.runtime?.tool_count)}
+                </span>
+              </div>
+              <ServerRowActions
+                server={srv}
+                restarting={Boolean(restartingIds[srv.id])}
+                deleting={Boolean(deletingIds[srv.id])}
+                variant="list"
+                onOpenTest={onOpenTest}
+                onOpenStderr={onOpenStderr}
+                onRestart={onRestart}
+                onEdit={onEdit}
+                onRequestDelete={setPendingDelete}
+              />
+            </li>
+          ))}
+        </ul>
+        {deleteDialog}
+      </>
+    );
+  }
+
   return (
-    <div className="space-y-1.5">
-      <p className="text-xs text-muted-foreground sm:hidden">
-        Scroll table horizontally for transport, toggle &amp; actions →
-      </p>
-      <div className="relative overflow-x-auto rounded-xl border border-border bg-card">
-      <table className="w-full border-collapse text-left text-sm">
-        <thead>
-          {table.getHeaderGroups().map((headerGroup) => (
-            <tr
-              key={headerGroup.id}
-              className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground"
-            >
-              {headerGroup.headers.map((header) => {
-                const canSort = header.column.getCanSort();
-                return (
-                  <th key={header.id} className="px-4 py-3">
-                    {header.isPlaceholder ? null : canSort ? (
-                      <button
-                        type="button"
-                        onClick={header.column.getToggleSortingHandler()}
-                        className="inline-flex min-h-10 items-center gap-1 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0"
-                      >
-                        {flexRender(
+    <>
+      <div className="overflow-x-auto rounded-lg border border-border bg-card">
+        <table className="w-full border-collapse text-left text-sm">
+          <thead>
+            {table.getHeaderGroups().map((headerGroup) => (
+              <tr
+                key={headerGroup.id}
+                className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground"
+              >
+                {headerGroup.headers.map((header) => {
+                  const canSort = header.column.getCanSort();
+                  const rightAligned = isRightAligned(header.column.id);
+                  return (
+                    <th
+                      key={header.id}
+                      className={cn(
+                        "px-4 py-3",
+                        columnVisibilityClass(header.column.id),
+                        rightAligned && "text-right"
+                      )}
+                    >
+                      {header.isPlaceholder ? null : canSort ? (
+                        <button
+                          type="button"
+                          onClick={header.column.getToggleSortingHandler()}
+                          className={cn(
+                            "inline-flex min-h-10 items-center gap-1 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
+                            rightAligned && "w-full justify-end"
+                          )}
+                        >
+                          {flexRender(
+                            header.column.columnDef.header,
+                            header.getContext()
+                          )}
+                          <ArrowUpDown className="h-3 w-3 opacity-60" />
+                        </button>
+                      ) : (
+                        flexRender(
                           header.column.columnDef.header,
                           header.getContext()
-                        )}
-                        <ArrowUpDown className="h-3 w-3 opacity-60" />
-                      </button>
-                    ) : (
-                      flexRender(
-                        header.column.columnDef.header,
-                        header.getContext()
-                      )
+                        )
+                      )}
+                    </th>
+                  );
+                })}
+              </tr>
+            ))}
+          </thead>
+          <tbody className="divide-y divide-border">
+            {table.getRowModel().rows.map((row) => (
+              <tr
+                key={row.id}
+                className="group transition-colors hover:bg-muted/30"
+              >
+                {row.getVisibleCells().map((cell) => (
+                  <td
+                    key={cell.id}
+                    className={cn(
+                      "px-4 py-3 align-middle",
+                      columnVisibilityClass(cell.column.id),
+                      isRightAligned(cell.column.id) && "text-right"
                     )}
-                  </th>
-                );
-              })}
-            </tr>
-          ))}
-        </thead>
-        <tbody className="divide-y divide-border">
-          {table.getRowModel().rows.map((row) => (
-            <tr
-              key={row.id}
-              className="transition-colors hover:bg-muted/30"
-            >
-              {row.getVisibleCells().map((cell) => (
-                <td key={cell.id} className="px-4 py-3 align-middle">
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-    </div>
+                  >
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {deleteDialog}
+    </>
   );
 }

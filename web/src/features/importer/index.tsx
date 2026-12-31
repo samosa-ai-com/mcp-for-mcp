@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ApiClientError, api } from "@/lib/api";
 import { pushToast } from "@/components/ui/toast";
 import { CommitSummary } from "./CommitSummary";
@@ -52,6 +53,7 @@ function toErrorPair(err: unknown, fallback: string): { code: string; message: s
 }
 
 export default function ImporterPage() {
+  const queryClient = useQueryClient();
   // Local scan state
   const [scanSources, setScanSources] = useState<LocalScanSource[] | null>(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -315,14 +317,18 @@ export default function ImporterPage() {
         payload
       );
       setCommitResponse(res);
+      // An import changes servers, secrets, tools and the Overview.
+      void queryClient.invalidateQueries();
 
       if (res.failed_count > 0) {
         pushToast(
-          `Imported ${res.imported_count} server(s), ${res.failed_count} failed`,
+          `Imported ${res.imported_count} ${res.imported_count === 1 ? "server" : "servers"}, ${res.failed_count} failed`,
           "destructive"
         );
       } else {
-        pushToast(`Imported ${res.imported_count} server(s)`);
+        pushToast(
+          `Imported ${res.imported_count} ${res.imported_count === 1 ? "server" : "servers"}`
+        );
       }
     } catch (err) {
       setCommitError(toErrorPair(err, "Failed to commit imported servers."));
@@ -335,12 +341,11 @@ export default function ImporterPage() {
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Config Importer
+          Import servers
         </h1>
         <p className="text-sm text-muted-foreground">
-          Discover local MCP client configurations or paste/drop a config file
-          to extract secrets into the Vault, resolve slug collisions, and
-          hot-reload servers into the gateway.
+          Find local MCP client configs or paste a file to move secrets into
+          Secrets, fix slug collisions, and add servers to the gateway.
         </p>
       </div>
 
