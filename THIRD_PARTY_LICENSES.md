@@ -24,7 +24,8 @@ stdlib-only and needs no `node_modules`: it walks the `dependencies`/`optionalDe
 `peerDependencies` closure of each `dependencies` entry in `package-lock.json` and fails on any
 licence outside the allowlist `MIT, ISC, Apache-2.0, BSD-2-Clause, BSD-3-Clause, 0BSD,
 BlueOak-1.0.0, CC0-1.0, Unlicense`, or on any direct runtime dependency that is not documented
-in this file.
+in this file. The two bundled font packages are named exceptions for `OFL-1.1`; the licence is
+not on the general allowlist.
 
 **Snapshot used for this file:** `pyproject.toml` / `uv.lock` (last updated 2026-12-17) and
 `web/package-lock.json` (last updated 2026-12-28 for dev-dependency upgrades `vitest` 5.x and
@@ -37,7 +38,7 @@ in this file.
 |---|---|---|
 | Python runtime closure (`uv export --no-dev`) | 78 installed (+3 platform-excluded, see §3) | Apache-2.0, MIT, BSD-2/3-Clause, ISC, MPL-2.0, PSF-2.0, Unlicense, MIT-0; dual-licensed variants (`MIT OR Apache-2.0`, `Apache-2.0 OR BSD-2/3-Clause`) |
 | Python dev/tooling group (`pytest`, `ruff`, `pyright`, … + editable `mcp-for-mcp`) | 10 installed (+1 Windows-only, see §3) | Apache-2.0, MIT, BSD |
-| Web UI runtime closure (`web/package.json` dependencies) | 43 | MIT (40), Apache-2.0 (1), ISC (1), 0BSD (1) |
+| Web UI runtime closure (`web/package.json` dependencies) | 45 | MIT (40), OFL-1.1 (2, fonts), Apache-2.0 (1), ISC (1), 0BSD (1) |
 
 All observed licences are permissive and compatible with redistributing MCP for MCP under
 Apache-2.0. `certifi` is MPL-2.0 (file-level copyleft, unmodified use as a dependency);
@@ -171,8 +172,13 @@ that closure contains `lightningcss` (MPL-2.0), `argparse` (Python-2.0), `canius
 permissive, build-only, and absent from every shipped artefact, so they are not on the runtime
 allowlist and the default (shipped-runtime) check stays strict.
 
+The fonts are the unmodified Inter and JetBrains Mono files. Their licence texts ship with the UI
+at `/licenses/inter-OFL.txt` and `/licenses/jetbrains-mono-OFL.txt` (source: `web/public/licenses/`).
+
 | Package | Version | Licence | Scope |
 |---|---|---|---|
+| `@fontsource-variable/inter` | `5.3.1` | OFL-1.1 | direct |
+| `@fontsource-variable/jetbrains-mono` | `5.3.1` | OFL-1.1 | direct |
 | `@radix-ui/react-compose-refs` | `1.1.7` | MIT | transitive |
 | `@radix-ui/react-context` | `1.3.2` | MIT | transitive |
 | `@radix-ui/react-dialog` | `1.3.5` | MIT | transitive |
