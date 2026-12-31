@@ -119,6 +119,8 @@
 
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono Variable", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  /* No ligatures: "__" and "://" must stay readable in tool names and URLs. */
+  --font-mono--font-feature-settings: "calt" 0, "liga" 0;
 }
 
 @layer base {
@@ -144,6 +146,7 @@
   kbd,
   samp {
     font-family: var(--font-mono);
+    font-feature-settings: "calt" 0, "liga" 0;
   }
 
   /* Intentional reduced-motion alternative: keep static state cues visible */
