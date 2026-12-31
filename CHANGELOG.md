@@ -5,6 +5,16 @@ All notable changes to **MCP for MCP** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Tool lists no longer come back empty when a client sends several list requests at once.** A
+  `shared_pool` stdio upstream whose processes were all busy rejected the next request with a
+  process-cap error, which the gateway turned into an empty `tools/list`; Claude Code then showed
+  "no tools". Requests now wait for a free process, up to the server's request timeout, before
+  the cap error is raised.
+
 ## [1.0.0] - 2026-12-29
 
 First production release (`v1.0.0`) of **MCP for MCP** — a single-endpoint LAN MCP proxy/gateway

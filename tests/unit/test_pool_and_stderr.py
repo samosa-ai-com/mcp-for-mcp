@@ -477,3 +477,39 @@ async def test_pool_registration_and_mode_errors() -> None:
             pass
 
     await pool.close_all()
+
+
+async def test_shared_pool_waits_for_a_free_slot_when_all_are_busy() -> None:
+    """More parallel callers than processes must queue, not fail with a cap error."""
+    pool = StdioProcessPool(global_cap=4, default_per_server_cap=2)
+    pool.register_server(_stateful_spec("busy", session_mode="shared_pool"))
+    active = peak = served = 0
+
+    async def _call() -> None:
+        nonlocal active, peak, served
+        async with pool.acquire_shared("busy"):
+            active += 1
+            peak = max(peak, active)
+            await anyio.sleep(0.01)
+            active -= 1
+            served += 1
+
+    async with anyio.create_task_group() as tg:
+        for _ in range(8):
+            tg.start_soon(_call)
+
+    assert served == 8
+    assert peak == 2
+    assert pool.stats().per_server_counts["busy"] == 2
+
+
+async def test_shared_pool_reports_cap_error_after_waiting_out_the_timeout() -> None:
+    pool = StdioProcessPool(default_per_server_cap=1)
+    spec = _stateful_spec("stuck", session_mode="shared_pool")
+    pool.register_server(spec.model_copy(update={"request_timeout_s": 1}))
+    async with pool.acquire_shared("stuck"):
+        with pytest.raises(ProcessCapExceededError):
+            async with pool.acquire_shared("stuck"):
+                pass
+    async with pool.acquire_shared("stuck"):
+        pass
