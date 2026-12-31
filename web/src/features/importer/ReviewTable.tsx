@@ -135,7 +135,7 @@ export function ReviewTable({
         {commitError && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+            className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-sm text-status-failed"
           >
             <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
@@ -385,7 +385,7 @@ export function ReviewTable({
                   {commitResult && (commitResult.error || commitResult.test_result) && (
                     <div className="mt-3 space-y-2 border-t border-border pt-3">
                       {commitResult.error && (
-                        <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                        <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-status-failed">
                           <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                           <span>{commitResult.error}</span>
                         </div>

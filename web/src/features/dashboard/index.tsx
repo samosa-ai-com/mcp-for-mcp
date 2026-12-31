@@ -106,7 +106,7 @@ export function DashboardPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
         <Card className="border-destructive/40">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-destructive">
+            <CardTitle className="flex items-center gap-2 text-status-failed">
               <AlertCircle className="h-5 w-5" aria-hidden="true" />
               <span>Unable to load overview</span>
             </CardTitle>

@@ -203,7 +203,7 @@ export function AdminPasswordSection() {
           {setError && (
             <div
               role="alert"
-              className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-status-failed"
             >
               <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
               <span>{setError}</span>
@@ -250,7 +250,7 @@ export function AdminPasswordSection() {
             {clearError && (
               <div
                 role="alert"
-                className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-status-failed"
               >
                 <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
                 <span>{clearError}</span>

@@ -124,7 +124,7 @@ export default function SnippetsPage() {
       {agentsQuery.isError && (
         <Card className="border-destructive/40">
           <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-2.5 text-sm text-destructive">
+            <div className="flex items-start gap-2.5 text-sm text-status-failed">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 {agentsQuery.error instanceof ApiClientError

@@ -231,7 +231,7 @@ export default function SetupPage() {
               <CardTitle>Unable to load setup</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-sm text-destructive">
+              <p className="text-sm text-status-failed">
                 {loadError ?? "Settings payload was empty."}
               </p>
               <Button type="button" onClick={loadInitial}>

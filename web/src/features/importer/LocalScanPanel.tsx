@@ -84,7 +84,7 @@ export function LocalScanPanel({
         {scanError && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+            className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-sm text-status-failed"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{scanError}</span>
@@ -163,7 +163,7 @@ export function LocalScanPanel({
                       </p>
 
                       {src.error && (
-                        <p className="text-xs text-destructive">{src.error}</p>
+                        <p className="text-xs text-status-failed">{src.error}</p>
                       )}
                     </div>
 

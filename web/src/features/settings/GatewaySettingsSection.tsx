@@ -199,7 +199,7 @@ export function GatewaySettingsSection() {
             <Skeleton className="h-24 w-full" />
           </div>
         ) : settingsQuery.isError ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-status-failed">
             <div className="flex items-center gap-2">
               <ShieldAlert className="h-4 w-4 shrink-0" />
               <span>
@@ -337,7 +337,7 @@ export function GatewaySettingsSection() {
             </div>
 
             {saveError && (
-              <p role="alert" className="text-xs text-destructive">
+              <p role="alert" className="text-xs text-status-failed">
                 {saveError}
               </p>
             )}

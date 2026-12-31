@@ -263,7 +263,7 @@ export function BackupSection() {
           </div>
 
           {importError && (
-            <p role="alert" className="text-xs text-destructive">
+            <p role="alert" className="text-xs text-status-failed">
               {importError}
             </p>
           )}

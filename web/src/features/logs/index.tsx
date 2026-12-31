@@ -305,7 +305,7 @@ export default function LogsPage() {
               <Skeleton className="h-9 w-full" />
             </div>
           ) : auditQuery.isError ? (
-            <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-status-failed">
               <div className="flex items-center gap-2">
                 <ShieldAlert className="h-4 w-4 shrink-0" />
                 <span>

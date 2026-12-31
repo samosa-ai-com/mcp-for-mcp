@@ -238,7 +238,7 @@ export function SecretsVaultSection() {
           })
         }
       >
-        <Trash2 className="h-3.5 w-3.5 text-destructive" />
+        <Trash2 className="h-3.5 w-3.5 text-status-failed" />
       </Button>
     </div>
   );
@@ -263,7 +263,7 @@ export function SecretsVaultSection() {
             <Skeleton className="h-24 w-full" />
           </div>
         ) : secretsQuery.isError ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-status-failed">
             <div className="flex items-center gap-2">
               <ShieldAlert className="h-4 w-4 shrink-0" />
               <span>
@@ -336,7 +336,7 @@ export function SecretsVaultSection() {
             {deleteError && (
               <div
                 role="alert"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-status-failed"
               >
                 <div className="flex items-center gap-2">
                   <ShieldAlert className="h-4 w-4 shrink-0" />
@@ -500,7 +500,7 @@ export function SecretsVaultSection() {
             </div>
 
             {putError && (
-              <p role="alert" className="text-xs text-destructive">
+              <p role="alert" className="text-xs text-status-failed">
                 {putError}
               </p>
             )}
@@ -565,7 +565,7 @@ export function SecretsVaultSection() {
             </Label>
 
             {bulkError && (
-              <p role="alert" className="text-xs text-destructive">
+              <p role="alert" className="text-xs text-status-failed">
                 {bulkError}
               </p>
             )}
@@ -576,7 +576,7 @@ export function SecretsVaultSection() {
                 {bulkResult.updated.length} · Skipped:{" "}
                 {bulkResult.skipped.length}
                 {bulkResult.errors.length > 0 && (
-                  <span className="text-destructive">
+                  <span className="text-status-failed">
                     {" "}
                     · Errors: {bulkResult.errors.length}
                   </span>

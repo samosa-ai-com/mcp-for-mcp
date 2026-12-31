@@ -48,7 +48,7 @@ export function SegmentedControl<T extends string>({
             disabled={disabled || option.disabled}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              "inline-flex min-h-[34px] max-w-full shrink-0 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[26px]",
+              "inline-flex min-h-10 max-w-full shrink-0 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[26px]",
               selected
                 ? [
                     "shadow-xs ring-1 ring-border",

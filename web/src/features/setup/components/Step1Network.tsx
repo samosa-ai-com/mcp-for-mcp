@@ -298,7 +298,7 @@ export function Step1Network({
           {validationError && (
             <div
               role="alert"
-              className="rounded-md border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
+              className="rounded-md border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-status-failed"
             >
               {validationError}
             </div>
