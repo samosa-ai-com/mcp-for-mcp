@@ -130,7 +130,7 @@ export function LocalScanPanel({
                     )}
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span className="text-sm font-medium text-foreground">
                           {src.display_name}
                         </span>
@@ -138,7 +138,7 @@ export function LocalScanPanel({
                           {src.client_type}
                         </Badge>
                         {src.exists && src.readable && !src.error ? (
-                          <Badge variant="healthy">
+                          <Badge variant="healthy" className="tabular-nums">
                             <CheckCircle2 className="h-3 w-3" />
                             {src.server_count}{" "}
                             {src.server_count === 1 ? "server" : "servers"}

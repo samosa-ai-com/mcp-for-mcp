@@ -175,7 +175,7 @@ export function CatalogList({
                     )}
                   >
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <Wrench className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                         <span className="truncate font-mono text-sm font-medium text-foreground">
                           {tool.exposed_name}
@@ -284,7 +284,7 @@ export function CatalogList({
                     )}
                   >
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span className="truncate font-mono text-sm font-medium text-foreground">
                           {res.exposed_uri}
                         </span>
@@ -377,12 +377,12 @@ export function CatalogList({
                   )}
                 >
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span className="truncate font-mono text-sm font-medium text-foreground">
                         {prompt.exposed_name}
                       </span>
                       {prompt.arguments && prompt.arguments.length > 0 && (
-                        <Badge variant="outline" className="text-[11px]">
+                        <Badge variant="outline" className="tabular-nums text-[11px]">
                           {prompt.arguments.length} args
                         </Badge>
                       )}

@@ -346,9 +346,9 @@ export function Step3ClientPulse({
           <div
             data-testid="connection-pulse"
             className={cn(
-              "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium",
+              "inline-flex items-center gap-2 text-xs font-medium",
               isConnected
-                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                ? "border-status-healthy/40 bg-status-healthy/10 text-status-healthy"
                 : "border-status-degraded/30 bg-status-degraded/10 text-status-degraded"
             )}
           >
@@ -565,7 +565,7 @@ export function Step3ClientPulse({
                         <span className="font-mono text-xs text-muted-foreground">
                           {srv.slug}
                         </span>
-                        <Badge variant="outline" className="font-mono text-[11px]">
+                        <Badge variant="outline" className="tabular-nums text-[11px]">
                           {toolCount} {toolCount === 1 ? "tool" : "tools"}
                         </Badge>
                       </label>
@@ -785,7 +785,7 @@ export function Step3ClientPulse({
         )}
 
         {connectedEvent && (
-          <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-300">
+          <div className="rounded-md border border-status-healthy/30 bg-status-healthy/10 px-4 py-3 text-xs text-status-healthy">
             Live client connected:{" "}
             <span className="font-semibold">{connectedEvent.client_name}</span>{" "}
             <span className="font-mono">({connectedEvent.client_version})</span> via{" "}

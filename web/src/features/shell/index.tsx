@@ -321,24 +321,12 @@ export function AppShell() {
                     ? "degraded"
                     : "failed"
               }
-              className="gap-1.5"
             >
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  gatewayHealth.status === "ok"
-                    ? "bg-status-healthy"
-                    : gatewayHealth.status === "degraded" ||
-                        gatewayHealth.status === "initializing"
-                      ? "bg-status-degraded"
-                      : "bg-status-failed"
-                )}
-              />
               <span>{gatewayHealth.label}</span>
             </Badge>
 
             {authQuery.data && (
-              <Badge variant="outline" className="hidden gap-1 sm:inline-flex">
+              <Badge variant="outline" className="hidden sm:inline-flex">
                 {authQuery.data.lan_mode_enabled ? (
                   <>
                     <Globe className="h-3 w-3 text-primary" />

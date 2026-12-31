@@ -72,21 +72,20 @@ function StringListEditor({
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {items.map((item) => (
-            <Badge
+            <span
               key={item}
-              variant="secondary"
-              className="gap-1 font-mono text-[11px]"
+              className="inline-flex min-h-7 items-center gap-1 rounded-md border border-input bg-card px-2 font-mono text-[11px]"
             >
               <span>{item}</span>
               <button
                 type="button"
                 aria-label={`Remove ${item}`}
                 onClick={() => onChange(items.filter((x) => x !== item))}
-                className="rounded-full p-0.5 hover:bg-background/60"
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <X className="h-3 w-3" />
               </button>
-            </Badge>
+            </span>
           ))}
         </div>
       )}

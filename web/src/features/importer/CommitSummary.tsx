@@ -51,11 +51,11 @@ export function CommitSummary({ response }: CommitSummaryProps) {
       </CardHeader>
 
       <CardContent className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="healthy">{response.imported_count} imported</Badge>
-          <Badge variant="outline">{response.skipped_count} skipped</Badge>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Badge variant="healthy" className="tabular-nums">{response.imported_count} imported</Badge>
+          <Badge variant="outline" className="tabular-nums">{response.skipped_count} skipped</Badge>
           {response.failed_count > 0 && (
-            <Badge variant="failed">{response.failed_count} failed</Badge>
+            <Badge variant="failed" className="tabular-nums">{response.failed_count} failed</Badge>
           )}
         </div>
 

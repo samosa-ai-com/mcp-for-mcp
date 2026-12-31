@@ -71,7 +71,7 @@ export function ReviewTable({
     <Card>
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <CardTitle>Import Review</CardTitle>
             <Badge variant="secondary">{formatLabel(detectedFormat)}</Badge>
             <Badge variant="outline">
@@ -174,14 +174,14 @@ export function ReviewTable({
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                     {/* Left: Server details */}
                     <div className="min-w-0 flex-1 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span className="text-sm font-semibold text-foreground">
                           {candidate.display_name}
                         </span>
-                        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
+                        <code className="font-mono text-xs text-foreground">
                           {candidate.slug}
                         </code>
-                        <Badge variant="secondary" className="font-mono text-[11px]">
+                        <Badge variant="secondary" className="text-[11px]">
                           {transportLabel(candidate.transport)}
                         </Badge>
                         {candidate.collision_status === "collision" ? (
@@ -194,7 +194,7 @@ export function ReviewTable({
                           <Badge
                             variant="outline"
                             data-testid={`row-spinner-${candidate.source_key}`}
-                            className="border-primary/40 text-primary"
+                            className="text-primary"
                           >
                             <Loader2 className="h-3 w-3 animate-spin" />
                             Testing &amp; importing…
@@ -336,7 +336,7 @@ export function ReviewTable({
                             className="flex flex-col gap-2 rounded border border-border/70 bg-background/80 px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
                           >
                             <div className="min-w-0 space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                                 <code className="font-mono font-medium text-foreground">
                                   {sec.key}
                                 </code>
@@ -409,7 +409,7 @@ export function ReviewTable({
                       )}
 
                       {commitResult.test_result && (
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                           <span className="text-muted-foreground">
                             Preflight ({commitResult.test_result.total_duration_ms}
                             ms):

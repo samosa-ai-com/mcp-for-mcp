@@ -333,7 +333,7 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
                     <td className="px-3.5 py-2.5">
                       <Badge
                         variant={statusVariant}
-                        className="px-2 py-0 text-[11px] capitalize"
+                        className="capitalize"
                       >
                         {tok.status}
                       </Badge>

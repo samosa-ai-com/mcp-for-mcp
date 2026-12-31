@@ -2,20 +2,25 @@ import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
+/**
+ * If it has an outline or a filled shape, you can click it. Badges label
+ * non-interactive information, so they are plain inline text with no border,
+ * background, rounded pill or padding (controls use Button, links or tabs).
+ */
 const badgeVariants = cva(
-  "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors",
+  "inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium",
   {
     variants: {
       variant: {
-        default: "border-transparent bg-primary-action text-primary-foreground",
-        secondary: "border-transparent bg-secondary text-secondary-foreground",
-        outline: "border-border text-foreground",
+        default: "text-primary",
+        secondary: "text-muted-foreground",
+        outline: "text-muted-foreground",
         healthy:
-          "border-status-healthy/30 bg-status-healthy/10 text-status-healthy",
+          "text-status-healthy before:inline-block before:h-1.5 before:w-1.5 before:shrink-0 before:rounded-full before:bg-status-healthy before:content-[''] has-[svg]:before:hidden",
         degraded:
-          "border-status-degraded/30 bg-status-degraded/10 text-status-degraded",
+          "text-status-degraded before:inline-block before:h-1.5 before:w-1.5 before:shrink-0 before:rounded-full before:bg-status-degraded before:content-[''] has-[svg]:before:hidden",
         failed:
-          "border-status-failed/30 bg-status-failed/10 text-status-failed",
+          "text-status-failed before:inline-block before:h-1.5 before:w-1.5 before:shrink-0 before:rounded-full before:bg-status-failed before:content-[''] has-[svg]:before:hidden",
       },
     },
     defaultVariants: {

@@ -330,7 +330,7 @@ export function SecretsVaultSection() {
                           {secret.referenced_by.length === 0 ? (
                             <span className="text-muted-foreground">Unused</span>
                           ) : (
-                            <div className="flex flex-wrap gap-1">
+                            <div className="flex flex-wrap gap-x-3 gap-y-1">
                               {secret.referenced_by.map((ref) => (
                                 <Badge
                                   key={`${ref.server_id}-${ref.field}-${ref.key}`}
@@ -497,7 +497,7 @@ export function SecretsVaultSection() {
             />
 
             {dotenvPreview.validNames.length > 0 && (
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-x-3 gap-y-1">
                 {dotenvPreview.validNames.map((name, idx) => (
                   <Badge
                     key={`${name}-${idx}`}

@@ -151,7 +151,7 @@ export function MachinesSidebar({
         <div className="flex items-center gap-2">
           <Laptop className="h-4 w-4 text-muted-foreground" />
           <h2 className="text-sm font-semibold tracking-tight">Machines</h2>
-          <Badge variant="secondary" className="px-2 py-0 text-[11px]">
+          <Badge variant="secondary" className="tabular-nums">
             {machines.length}
           </Badge>
         </div>
@@ -335,11 +335,11 @@ export function MachinesSidebar({
                     </span>
                   </div>
                   {!machine.enabled ? (
-                    <Badge variant="failed" className="px-1.5 py-0 text-[10px]">
+                    <Badge variant="failed" className="text-[11px]">
                       Killed
                     </Badge>
                   ) : machine.os_hint ? (
-                    <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                    <Badge variant="outline" className="text-[11px]">
                       {OS_HINT_LABELS[machine.os_hint]}
                     </Badge>
                   ) : null}

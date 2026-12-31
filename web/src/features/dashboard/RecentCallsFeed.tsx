@@ -25,7 +25,7 @@ function formatTime(ts: string): string {
 function statusBadgeVariant(status: string): "healthy" | "degraded" | "failed" | "secondary" {
   switch (status) {
     case "ok":
-      return "healthy";
+      return "secondary";
     case "denied":
     case "timeout":
       return "degraded";

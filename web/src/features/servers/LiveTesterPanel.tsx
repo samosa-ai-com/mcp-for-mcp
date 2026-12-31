@@ -73,7 +73,7 @@ export function LiveTesterPanel({
               <Badge variant={result.ok ? "healthy" : "failed"}>
                 {result.ok ? "Passed" : "Failed"}
               </Badge>
-              <Badge variant="outline" className="font-mono text-[11px]">
+              <Badge variant="outline" className="text-[11px]">
                 {formatTransportLabel(result.transport_tested)}
               </Badge>
               <span className="font-mono text-xs text-muted-foreground">
@@ -277,7 +277,7 @@ export function LiveTesterPanel({
                   {result.discovered.tools.map((tool) => (
                     <span
                       key={tool.exposed_name}
-                      className="rounded border border-border bg-muted px-2 py-0.5 font-mono text-[11px]"
+                      className="font-mono text-[11px]"
                     >
                       {tool.original_name}
                     </span>

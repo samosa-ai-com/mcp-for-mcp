@@ -54,10 +54,10 @@ export function formatTimeOnly(ts: string): string {
 
 export function statusBadgeVariant(
   status: AuditStatus
-): "healthy" | "degraded" | "failed" {
+): "secondary" | "degraded" | "failed" {
   switch (status) {
     case "ok":
-      return "healthy";
+      return "secondary";
     case "denied":
       return "degraded";
     case "error":

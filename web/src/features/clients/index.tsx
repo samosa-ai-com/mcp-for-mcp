@@ -368,7 +368,7 @@ export default function ClientsPage() {
                   </code>
                   <Badge
                     variant={selectedMachine.enabled ? "healthy" : "failed"}
-                    className="px-2 py-0 text-[11px]"
+                    className="text-[11px]"
                   >
                     {selectedMachine.enabled ? "Active" : "Killed"}
                   </Badge>
@@ -527,11 +527,11 @@ export default function ClientsPage() {
                       <CardHeader className="space-y-3 border-b border-border pb-4">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                               <CardTitle className="text-lg">
                                 {selectedAgent.display_name}
                               </CardTitle>
-                              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                              <code className="font-mono text-xs text-muted-foreground">
                                 {selectedAgent.slug}
                               </code>
                               <Badge variant="outline">
@@ -659,7 +659,7 @@ export default function ClientsPage() {
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                           <span className="inline-flex items-center gap-1 text-muted-foreground">
                             <Pin className="h-3 w-3" />
                             Pinned tools:

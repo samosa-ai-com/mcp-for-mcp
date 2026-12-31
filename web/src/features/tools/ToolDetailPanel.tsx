@@ -102,7 +102,7 @@ export function ToolDetailPanel({
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {over64 && (
               <Badge variant="degraded">
                 <AlertTriangle className="h-3 w-3" />
@@ -179,7 +179,7 @@ export function ToolDetailPanel({
               </code>
             </span>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
             {res.is_template && <Badge variant="outline">URI Template</Badge>}
             {res.mime_type && (
               <Badge variant="secondary">{res.mime_type}</Badge>
@@ -254,7 +254,7 @@ export function ToolDetailPanel({
                     {arg.name}
                   </span>
                   {arg.required && (
-                    <Badge variant="outline" className="text-[10px]">
+                    <Badge variant="outline" className="text-[11px]">
                       required
                     </Badge>
                   )}

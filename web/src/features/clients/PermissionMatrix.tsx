@@ -277,7 +277,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                     aria-hidden="true"
                   />
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span className="truncate text-sm font-medium">
                         {server.server_display_name}
                       </span>
@@ -287,15 +287,15 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                       {!server.server_enabled && (
                         <Badge
                           variant="outline"
-                          className="px-1.5 py-0 text-[10px]"
+                          className="text-[11px]"
                         >
                           Disabled
                         </Badge>
                       )}
                       {isCeilingBlocked && (
                         <Badge
-                          variant="outline"
-                          className="border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-[10px] text-amber-700 dark:text-amber-300"
+                          variant="degraded"
+                          className="text-[11px]"
                           title="Denied by parent machine ceiling"
                         >
                           <Lock className="h-3 w-3" />
@@ -328,7 +328,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                     className={cn(
                       "min-h-10 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
                       derived.mode === "denied"
-                        ? "bg-destructive/15 text-red-700 shadow-xs dark:text-red-400"
+                        ? "bg-destructive/15 text-status-failed shadow-xs"
                         : "text-muted-foreground hover:text-foreground"
                     )}
                   >
@@ -358,7 +358,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                     className={cn(
                       "min-h-10 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
                       derived.mode === "custom"
-                        ? "bg-primary/15 text-blue-700 shadow-xs dark:text-blue-300"
+                        ? "bg-primary/15 text-primary shadow-xs"
                         : "text-muted-foreground hover:text-foreground"
                     )}
                   >
@@ -469,7 +469,7 @@ function CapabilitySection({
                   className="mt-0.5 h-4 w-4 rounded border-input disabled:cursor-not-allowed"
                 />
                 <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <code className="font-mono text-xs font-medium text-foreground">
                       {key}
                     </code>
@@ -479,7 +479,7 @@ function CapabilitySection({
                       </span>
                     )}
                     {item.is_template && (
-                      <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                      <Badge variant="outline" className="text-[11px]">
                         Template
                       </Badge>
                     )}
@@ -492,11 +492,11 @@ function CapabilitySection({
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-x-3">
                 {item.destructive_hint && (
                   <Badge
                     variant="failed"
-                    className="px-1.5 py-0 text-[10px]"
+                    className="text-[11px]"
                     title="Tool is annotated as destructive"
                   >
                     <AlertTriangle className="h-3 w-3" />
@@ -504,13 +504,13 @@ function CapabilitySection({
                   </Badge>
                 )}
                 {item.read_only_hint && (
-                  <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                  <Badge variant="outline" className="text-[11px]">
                     Read-only
                   </Badge>
                 )}
                 {locked && (
                   <span
-                    className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-status-degraded"
                     title="Locked by machine ceiling"
                     aria-label={`Locked by machine ceiling for ${key}`}
                   >

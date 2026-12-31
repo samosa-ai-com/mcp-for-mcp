@@ -308,7 +308,7 @@ export default function ServersPage() {
               Upstream Servers
             </h1>
             {allServers.length > 0 && (
-              <Badge variant="outline" className="font-mono text-xs">
+              <Badge variant="outline" className="tabular-nums">
                 {healthyCount}/{allServers.length} healthy
               </Badge>
             )}

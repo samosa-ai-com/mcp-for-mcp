@@ -67,7 +67,7 @@ export function AttentionQueue({ items, servers }: AttentionQueueProps) {
               Unhealthy upstreams, disabled servers, and policy hints
             </CardDescription>
           </div>
-          <Badge variant={combinedItems.length > 0 ? "degraded" : "healthy"}>
+          <Badge variant={combinedItems.length > 0 ? "degraded" : "healthy"} className="tabular-nums">
             {combinedItems.length} {combinedItems.length === 1 ? "item" : "items"}
           </Badge>
         </div>

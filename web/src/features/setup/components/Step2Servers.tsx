@@ -385,7 +385,7 @@ export function Step2Servers({
                     >
                       <div className="flex w-full items-center justify-between gap-2">
                         <span className="text-sm font-medium">{tpl.display_name}</span>
-                        <Badge variant="outline" className="font-mono text-[10px]">
+                        <Badge variant="outline" className="font-mono text-[11px]">
                           {tpl.transport}
                         </Badge>
                       </div>
@@ -630,9 +630,9 @@ export function Step2Servers({
                         className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
                       >
                         <div className="space-y-0.5">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-3">
                             <span className="font-medium">{src.display_name}</span>
-                            <Badge variant={src.exists ? "healthy" : "outline"}>
+                            <Badge variant={src.exists ? "healthy" : "outline"} className="tabular-nums">
                               {src.exists ? `${src.server_count} servers` : "Not found"}
                             </Badge>
                           </div>
@@ -715,12 +715,12 @@ export function Step2Servers({
                             }
                           />
                           <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                               <span className="font-medium">{cand.display_name}</span>
                               <span className="font-mono text-muted-foreground">
                                 {cand.slug}
                               </span>
-                              <Badge variant="outline" className="font-mono text-[10px]">
+                              <Badge variant="outline" className="font-mono text-[11px]">
                                 {cand.transport}
                               </Badge>
                               {cand.collision_status === "collision" && (

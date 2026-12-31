@@ -34,12 +34,12 @@
   --status-failed: #c21f1f;
   --status-disabled: #64748b;
   --status-unknown: #475569;
-}
 
   --code-key: #0369a1;
   --code-string: #0a7a52;
   --code-token: #9a4a06;
   --code-keyword: #6d28d9;
+}
 
 .dark {
   color-scheme: dark;
@@ -71,13 +71,13 @@
   --status-failed: #f87171;
   --status-disabled: #94a3b8;
   --status-unknown: #94a3b8;
-}
-
 
   --code-key: #38bdf8;
   --code-string: #34d399;
   --code-token: #fcd34d;
   --code-keyword: #a78bfa;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -108,13 +108,13 @@
   --color-status-disabled: var(--status-disabled);
   --color-status-unknown: var(--status-unknown);
 
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: var(--radius);
   --color-code-key: var(--code-key);
   --color-code-string: var(--code-string);
   --color-code-token: var(--code-token);
   --color-code-keyword: var(--code-keyword);
 
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
 
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

@@ -72,7 +72,7 @@ export function ServersTable({
                 {srv.transport === "sse" && (
                   <Badge
                     variant="degraded"
-                    className="shrink-0 whitespace-nowrap px-1.5 py-0 text-[10px]"
+                    className="shrink-0"
                   >
                     Legacy SSE
                   </Badge>
@@ -89,7 +89,7 @@ export function ServersTable({
                 </span>
                 <span
                   title={`Tool namespace prefix: ${nsPrefix}`}
-                  className="inline-flex max-w-full shrink-0 items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[11px] text-foreground/80"
+                  className="inline-flex max-w-full shrink-0 items-center gap-1 text-[11px] text-foreground/80"
                 >
                   {nsPrefix === `${srv.slug}__` && (
                     <span className="text-muted-foreground sm:hidden">prefix:</span>
@@ -138,10 +138,10 @@ export function ServersTable({
         cell: (info) => {
           const srv = info.row.original;
           return (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <Badge
                 variant="secondary"
-                className="shrink-0 whitespace-nowrap font-mono text-[11px]"
+                className="shrink-0 whitespace-nowrap text-[11px]"
               >
                 {formatTransportLabel(srv.transport)}
               </Badge>

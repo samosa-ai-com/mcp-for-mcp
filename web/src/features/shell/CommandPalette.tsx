@@ -206,7 +206,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                     <span className="flex min-w-0 items-center gap-2">
                       <Server className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <span className="truncate">{server.display_name}</span>
-                      <code className="truncate rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                      <code className="truncate text-xs text-muted-foreground">
                         {server.slug}
                       </code>
                     </span>
@@ -286,7 +286,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                     <span className="flex min-w-0 items-center gap-2">
                       <Laptop className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <span className="truncate">{machine.display_name}</span>
-                      <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                      <code className="text-xs text-muted-foreground">
                         {machine.slug}
                       </code>
                     </span>
@@ -313,7 +313,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                     <span className="flex min-w-0 items-center gap-2">
                       <Bot className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <span className="truncate">{agent.display_name}</span>
-                      <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                      <code className="text-xs text-muted-foreground">
                         {agent.machine_slug}/{agent.slug}
                       </code>
                     </span>

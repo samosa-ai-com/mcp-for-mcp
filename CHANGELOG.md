@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The web UI bundles the Inter and JetBrains Mono fonts, so it renders with the intended
+  typography and works offline.
+- Status, code and label colours now use theme tokens that pass WCAG AA contrast in both the
+  light and dark themes; badges and other static labels no longer look like buttons.
+- The theme button now offers System, Light and Dark, follows the operating system setting live,
+  and lets browser-native controls match the chosen theme.
+- Successful tool calls stay quiet in the logs and dashboard feed, while denied, timeout and
+  error calls keep their status dot and colour.
+
+### Fixed
+
+- Navigation stays in view: the desktop sidebar and top bar are sticky, the sidebar scrolls on
+  short screens, and focused or linked elements are no longer hidden behind the top bar.
+- Browser-native date icons, scrollbars, checkboxes and select lists follow the active theme.
+
 ## [1.0.0] - 2026-12-31
 
 First production release (`v1.0.0`) of **MCP for MCP** — a single-endpoint LAN MCP proxy/gateway

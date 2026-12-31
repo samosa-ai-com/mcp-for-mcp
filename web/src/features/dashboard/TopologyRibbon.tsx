@@ -71,7 +71,7 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
               Hover an agent or server to inspect allowed upstream routes
             </CardDescription>
           </div>
-          <Badge variant="outline" className="font-mono text-xs">
+          <Badge variant="outline" className="tabular-nums">
             {edges.length} active {edges.length === 1 ? "route" : "routes"}
           </Badge>
         </div>
@@ -109,7 +109,7 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                         <Laptop className="h-3.5 w-3.5 text-muted-foreground" />
                         <span>{machine.display_name}</span>
                       </Link>
-                      <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                      <code className="text-[11px] text-muted-foreground">
                         {machine.slug}
                       </code>
                     </div>
@@ -147,7 +147,7 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                                 {agent.client_type}
                               </code>
                               {serverMatchCount !== undefined && (
-                                <Badge variant="secondary" className="ml-0.5 px-1.5 py-0 text-[10px]">
+                                <Badge variant="secondary" className="ml-0.5 tabular-nums text-[11px]">
                                   {serverMatchCount} tools
                                 </Badge>
                               )}
@@ -232,11 +232,11 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
 
                         <div className="flex shrink-0 items-center gap-1.5">
                           {agentMatchCount !== undefined ? (
-                            <Badge variant="default" className="font-mono text-[10px]">
+                            <Badge variant="default" className="tabular-nums text-[11px]">
                               {agentMatchCount} allowed
                             </Badge>
                           ) : (
-                            <Badge variant="outline" className="font-mono text-[10px]">
+                            <Badge variant="outline" className="tabular-nums text-[11px]">
                               {server.tool_count} tools
                             </Badge>
                           )}

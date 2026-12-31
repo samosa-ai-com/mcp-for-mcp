@@ -406,12 +406,11 @@ export function SnippetViewer({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="min-w-0 break-all rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+          <span className="min-w-0 break-all font-mono text-[11px] text-muted-foreground">
             {data.endpoint_url}
           </span>
           {pulseEvent ? (
-            <Badge variant="healthy" className="shrink-0 whitespace-nowrap gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-status-healthy" />
+            <Badge variant="healthy" className="shrink-0">
               Connected ({pulseEvent.client_name || pulseEvent.transport})
             </Badge>
           ) : (
@@ -567,7 +566,7 @@ export function SnippetViewer({
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="font-mono text-[10px] uppercase">
+                  <Badge variant="outline" className="font-mono text-[11px] uppercase">
                     {activeSnippet.language}
                   </Badge>
                   <Button
@@ -754,11 +753,11 @@ export function SnippetViewer({
                       className={cn(
                         "inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
                         isSelected
-                          ? "border-primary bg-primary/10 font-medium text-blue-700 dark:text-blue-300"
+                          ? "border-primary bg-primary/10 font-medium text-primary"
                           : "border-border bg-background text-foreground hover:bg-accent"
                       )}
                     >
-                      <span className="shrink-0 whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-muted-foreground">
                         {candidateKindBadge(candidate.kind)}
                       </span>
                       <span className="min-w-0 break-all font-mono">{candidate.url}</span>

@@ -160,7 +160,7 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
                 </CardTitle>
                 <Badge
                   variant={sseBadgeVariant}
-                  className="shrink-0 whitespace-nowrap font-mono text-[11px]"
+                  className="shrink-0 whitespace-nowrap text-[11px]"
                 >
                   SSE: {sseState}
                 </Badge>
@@ -265,7 +265,7 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
           className="h-64 overflow-y-auto rounded-lg border border-border bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-200"
         >
           {filteredEntries.length === 0 ? (
-            <div className="flex h-full items-center justify-center text-zinc-500">
+            <div className="flex h-full items-center justify-center text-zinc-400">
               {entries.length === 0
                 ? "Waiting for live SSE stderr or lifecycle events…"
                 : "No live events match the current stream filters."}
@@ -274,7 +274,7 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
             <ul className="space-y-1">
               {filteredEntries.map((entry) => (
                 <li key={entry.id} className="flex items-start gap-2">
-                  <span className="shrink-0 text-zinc-500">
+                  <span className="shrink-0 text-zinc-400">
                     {formatTimeOnly(entry.ts)}
                   </span>
                   <span className="w-14 shrink-0 font-semibold text-zinc-400">
