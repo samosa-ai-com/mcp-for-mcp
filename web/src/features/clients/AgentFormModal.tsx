@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertCircle, Bot, X } from "lucide-react";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { Button } from "@/components/ui/button";
+import { Checkbox, Input, Label, Select } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   CLIENT_TYPE_LABELS,
@@ -150,13 +151,8 @@ export function AgentFormModal({
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
           <div className="space-y-1">
-            <label
-              htmlFor="agent-display-name"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              Display Name
-            </label>
-            <input
+            <Label htmlFor="agent-display-name">Display Name</Label>
+            <Input
               id="agent-display-name"
               type="text"
               value={displayName}
@@ -167,19 +163,13 @@ export function AgentFormModal({
                 }
               }}
               placeholder="Cursor IDE"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label
-                htmlFor="agent-slug"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Slug
-              </label>
-              <input
+              <Label htmlFor="agent-slug">Slug</Label>
+              <Input
                 id="agent-slug"
                 type="text"
                 value={slug}
@@ -188,29 +178,23 @@ export function AgentFormModal({
                   setSlug(e.target.value);
                 }}
                 placeholder="cursor"
-                className="h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+                mono
               />
             </div>
 
             <div className="space-y-1">
-              <label
-                htmlFor="agent-client-type"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Client Type
-              </label>
-              <select
+              <Label htmlFor="agent-client-type">Client Type</Label>
+              <Select
                 id="agent-client-type"
                 value={clientType}
                 onChange={(e) => setClientType(e.target.value as ClientType)}
-                className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {Object.entries(CLIENT_TYPE_LABELS).map(([val, label]) => (
                   <option key={val} value={val}>
                     {label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
 
@@ -235,31 +219,26 @@ export function AgentFormModal({
           </div>
 
           <div className="space-y-1">
-            <label
-              htmlFor="agent-pinned-tools"
-              className="text-xs font-medium text-muted-foreground"
-            >
+            <Label htmlFor="agent-pinned-tools">
               Pinned Tools (comma-separated, optional)
-            </label>
-            <input
+            </Label>
+            <Input
               id="agent-pinned-tools"
               type="text"
               value={pinnedToolsText}
               onChange={(e) => setPinnedToolsText(e.target.value)}
               placeholder="github__get_issue, fs__read_file"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+              mono
             />
           </div>
 
-          <label className="flex items-center gap-2 text-xs font-medium">
-            <input
-              type="checkbox"
+          <Label className="flex items-center gap-2">
+            <Checkbox
               checked={enabled}
               onChange={(e) => setEnabled(e.target.checked)}
-              className="h-4 w-4 rounded-sm border-input"
             />
             <span>Agent enabled</span>
-          </label>
+          </Label>
 
           {error && (
             <p

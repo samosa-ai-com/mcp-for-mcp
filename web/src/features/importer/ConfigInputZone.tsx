@@ -16,6 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Label, Select, Textarea } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import type { ImportFormat } from "./types";
 import { detectFormatHint } from "./utils";
@@ -105,24 +106,20 @@ export function ConfigInputZone({
         </div>
 
         <div className="flex items-center gap-2">
-          <label
-            htmlFor="importer-format-select"
-            className="text-xs font-medium text-muted-foreground"
-          >
-            Format
-          </label>
-          <select
+          <Label htmlFor="importer-format-select">Format</Label>
+          <Select
             id="importer-format-select"
             aria-label="Config format"
             value={format}
             onChange={(e) => onFormatChange(e.target.value as ImportFormat)}
-            className="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            controlSize="sm"
+            className="w-auto"
           >
             <option value="auto">Auto-detect</option>
             <option value="mcp_servers_json">MCP Servers JSON</option>
             <option value="opencode_json">OpenCode JSON</option>
             <option value="codex_toml">Codex TOML</option>
-          </select>
+          </Select>
         </div>
       </CardHeader>
 
@@ -175,14 +172,14 @@ export function ConfigInputZone({
             </div>
           </div>
 
-          <textarea
+          <Textarea
             aria-label="Config content"
             value={content}
             onChange={(e) => onContentChange(e.target.value, null)}
             rows={7}
             spellCheck={false}
             placeholder={`{\n  "mcpServers": {\n    "github": {\n      "command": "npx",\n      "args": ["-y", "@modelcontextprotocol/server-github"],\n      "env": { "GITHUB_TOKEN": "ghp_..." }\n    }\n  }\n}`}
-            className="w-full resize-y rounded-md border border-input bg-background p-3 font-mono text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-ring"
+            mono
           />
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/card";
 import { pushToast } from "@/components/ui/toast";
 import type { AuthStatusResponse, SettingsResponseDTO } from "../types";
-import { Input, Label } from "../ui";
+import { Input, Label } from "@/components/ui/field";
 
 interface Step1NetworkProps {
   settings: SettingsResponseDTO;

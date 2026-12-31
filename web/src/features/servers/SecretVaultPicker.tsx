@@ -5,6 +5,7 @@ import { KeyRound, Plus, Search, ShieldCheck, X, Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/field";
 import { pushToast } from "@/components/ui/toast";
 import {
   extractApiValidationErrors,
@@ -80,15 +81,16 @@ export function SecretVaultPicker({
           aria-label="Secret Vault Picker"
           className="absolute right-0 z-50 mt-1.5 w-72 rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-xl"
         >
-          <div className="mb-2 flex items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1">
-            <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <input
+          <div className="relative mb-2">
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
               type="text"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Filter secret names..."
               aria-label="Filter secrets"
-              className="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+              controlSize="sm"
+              className="pl-7"
             />
           </div>
 
@@ -269,55 +271,45 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label
-              htmlFor="vault-secret-name"
-              className="mb-1 block text-xs font-medium"
-            >
+            <Label htmlFor="vault-secret-name" className="mb-1 block">
               Secret Name
-            </label>
-            <input
+            </Label>
+            <Input
               id="vault-secret-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="GITHUB_TOKEN"
               autoComplete="off"
-              className="w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+              mono
             />
           </div>
 
           <div>
-            <label
-              htmlFor="vault-secret-value"
-              className="mb-1 block text-xs font-medium"
-            >
+            <Label htmlFor="vault-secret-value" className="mb-1 block">
               Secret Value
-            </label>
-            <input
+            </Label>
+            <Input
               id="vault-secret-value"
               type="password"
               value={value}
               onChange={(e) => setValue(e.target.value)}
               placeholder="Paste secret value..."
               autoComplete="new-password"
-              className="w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+              mono
             />
           </div>
 
           <div>
-            <label
-              htmlFor="vault-secret-desc"
-              className="mb-1 block text-xs font-medium"
-            >
+            <Label htmlFor="vault-secret-desc" className="mb-1 block">
               Description <span className="text-muted-foreground">(optional)</span>
-            </label>
-            <input
+            </Label>
+            <Input
               id="vault-secret-desc"
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Used by GitHub MCP upstream"
-              className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
             />
           </div>
 

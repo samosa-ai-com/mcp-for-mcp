@@ -13,6 +13,7 @@ import { api, ApiClientError } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox, Input, Label, Textarea } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import {
@@ -399,30 +400,20 @@ export function SecretsVaultSection() {
             </div>
 
             <div className="space-y-1">
-              <label
-                htmlFor="secret-name-input"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Secret Name
-              </label>
-              <input
+              <Label htmlFor="secret-name-input">Secret Name</Label>
+              <Input
                 id="secret-name-input"
                 type="text"
                 value={secretName}
                 onChange={(e) => setSecretName(e.target.value)}
                 placeholder="GITHUB_TOKEN"
-                className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                mono
               />
             </div>
 
             <div className="space-y-1">
-              <label
-                htmlFor="secret-value-input"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Secret Value
-              </label>
-              <input
+              <Label htmlFor="secret-value-input">Secret Value</Label>
+              <Input
                 ref={valueInputRef}
                 id="secret-value-input"
                 type="password"
@@ -430,24 +421,20 @@ export function SecretsVaultSection() {
                 value={secretValue}
                 onChange={(e) => setSecretValue(e.target.value)}
                 placeholder="Enter secret value (never displayed)"
-                className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                mono
               />
             </div>
 
             <div className="space-y-1">
-              <label
-                htmlFor="secret-desc-input"
-                className="text-xs font-medium text-muted-foreground"
-              >
+              <Label htmlFor="secret-desc-input">
                 Description (optional)
-              </label>
-              <input
+              </Label>
+              <Input
                 id="secret-desc-input"
                 type="text"
                 value={secretDescription}
                 onChange={(e) => setSecretDescription(e.target.value)}
                 placeholder="Used by GitHub MCP"
-                className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
 
@@ -487,13 +474,13 @@ export function SecretsVaultSection() {
               </span>
             </div>
 
-            <textarea
+            <Textarea
               aria-label="Paste .env lines"
               rows={5}
               value={dotenvText}
               onChange={(e) => setDotenvText(e.target.value)}
               placeholder={"OPENAI_API_KEY=sk-...\nGITHUB_TOKEN=ghp_..."}
-              className="w-full rounded-md border border-border bg-background p-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              mono
             />
 
             {dotenvPreview.validNames.length > 0 && (
@@ -510,15 +497,13 @@ export function SecretsVaultSection() {
               </div>
             )}
 
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              <input
-                type="checkbox"
+            <Label className="flex items-center gap-2">
+              <Checkbox
                 checked={bulkOverwrite}
                 onChange={(e) => setBulkOverwrite(e.target.checked)}
-                className="rounded-sm border-border"
               />
               Overwrite existing secrets
-            </label>
+            </Label>
 
             {bulkError && (
               <p role="alert" className="text-xs text-destructive">

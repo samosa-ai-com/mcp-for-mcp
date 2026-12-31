@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox, Label, Select } from "@/components/ui/field";
 import { pushToast } from "@/components/ui/toast";
 import {
   downloadBackupFromApi,
@@ -182,12 +183,9 @@ export function BackupSection() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <div className="space-y-1 sm:col-span-2">
-              <label
-                htmlFor="backup-import-file"
-                className="text-xs font-medium text-muted-foreground"
-              >
+              <Label htmlFor="backup-import-file">
                 Config File (.yaml, .yml, .json)
-              </label>
+              </Label>
               <input
                 id="backup-import-file"
                 type="file"
@@ -203,55 +201,40 @@ export function BackupSection() {
             </div>
 
             <div className="space-y-1">
-              <label
-                htmlFor="backup-import-format"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Format
-              </label>
-              <select
+              <Label htmlFor="backup-import-format">Format</Label>
+              <Select
                 id="backup-import-format"
                 value={importFormat}
                 onChange={(e) =>
                   setImportFormat(e.target.value as "yaml" | "json")
                 }
-                className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <option value="yaml">YAML</option>
                 <option value="json">JSON</option>
-              </select>
+              </Select>
             </div>
 
             <div className="space-y-1">
-              <label
-                htmlFor="backup-import-mode"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Mode
-              </label>
-              <select
+              <Label htmlFor="backup-import-mode">Mode</Label>
+              <Select
                 id="backup-import-mode"
                 value={importMode}
                 onChange={(e) =>
                   setImportMode(e.target.value as "merge" | "replace")
                 }
-                className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <option value="merge">Merge</option>
                 <option value="replace">Replace</option>
-              </select>
+              </Select>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-6">
             <div className="flex items-center gap-2">
-              <label
-                htmlFor="backup-collision-policy"
-                className="text-xs font-medium text-muted-foreground"
-              >
+              <Label htmlFor="backup-collision-policy">
                 Collision policy:
-              </label>
-              <select
+              </Label>
+              <Select
                 id="backup-collision-policy"
                 value={collisionPolicy}
                 onChange={(e) =>
@@ -259,23 +242,22 @@ export function BackupSection() {
                     e.target.value as "replace" | "skip" | "rename"
                   )
                 }
-                className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                controlSize="sm"
+                className="w-auto"
               >
                 <option value="replace">Replace</option>
                 <option value="skip">Skip</option>
                 <option value="rename">Rename</option>
-              </select>
+              </Select>
             </div>
 
-            <label className="flex items-center gap-2 text-xs font-medium text-foreground">
-              <input
-                type="checkbox"
+            <Label className="flex items-center gap-2">
+              <Checkbox
                 checked={dryRun}
                 onChange={(e) => setDryRun(e.target.checked)}
-                className="rounded-sm border-border"
               />
               Dry-run (validate without applying changes)
-            </label>
+            </Label>
           </div>
 
           {importError && (

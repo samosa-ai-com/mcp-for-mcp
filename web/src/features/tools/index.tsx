@@ -5,6 +5,7 @@ import { api, ApiClientError } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input, Label, Select } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import { Tabs } from "@/components/ui/tabs";
@@ -403,14 +404,14 @@ export default function ToolsPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <label
+          <Label
             htmlFor="preview-agent-select"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+            className="inline-flex items-center gap-1.5"
           >
             <Eye className="h-3.5 w-3.5" />
             Preview as Agent
-          </label>
-          <select
+          </Label>
+          <Select
             id="preview-agent-select"
             aria-label="Preview as Agent"
             value={previewAgentId ?? ""}
@@ -421,7 +422,7 @@ export default function ToolsPage() {
                 setVisibilityFilter("all");
               }
             }}
-            className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-auto"
           >
             <option value="">None (Admin View)</option>
             {(agentsQuery.data?.items ?? []).map((agent) => (
@@ -429,7 +430,7 @@ export default function ToolsPage() {
                 {agent.machine_display_name} → {agent.display_name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -489,13 +490,13 @@ export default function ToolsPage() {
         <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
           <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <input
+            <Input
               type="search"
               aria-label="Search catalog"
               placeholder="Search name or description…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-9 w-full rounded-md border border-border bg-background pl-8 pr-8 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              className="pl-8 pr-8"
             />
             {searchQuery && (
               <button
@@ -509,11 +510,11 @@ export default function ToolsPage() {
             )}
           </div>
 
-          <select
+          <Select
             aria-label="Filter by server"
             value={serverFilter}
             onChange={(e) => setServerFilter(e.target.value)}
-            className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-auto"
           >
             <option value="">All servers</option>
             {(serversQuery.data?.items ?? []).map((srv) => (
@@ -521,21 +522,21 @@ export default function ToolsPage() {
                 {srv.display_name} ({srv.slug})
               </option>
             ))}
-          </select>
+          </Select>
 
           {previewAgentId && (
-            <select
+            <Select
               aria-label="Filter by visibility"
               value={visibilityFilter}
               onChange={(e) =>
                 setVisibilityFilter(e.target.value as VisibilityFilter)
               }
-              className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="w-auto"
             >
               <option value="all">All visibility</option>
               <option value="visible">Visible only</option>
               <option value="hidden">Hidden only</option>
-            </select>
+            </Select>
           )}
         </div>
       </div>

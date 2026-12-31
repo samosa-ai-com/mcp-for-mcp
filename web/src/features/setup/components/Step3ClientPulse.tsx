@@ -40,7 +40,7 @@ import {
   type ToolCatalogListResponse,
   type UpstreamServerDTO,
 } from "../types";
-import { Input, Label, Select } from "../ui";
+import { Checkbox, Input, Label, Select } from "@/components/ui/field";
 
 interface Step3ClientPulseProps {
   servers: UpstreamServerDTO[];
@@ -397,7 +397,7 @@ export function Step3ClientPulse({
                 <Label htmlFor="machine-slug">Machine slug</Label>
                 <Input
                   id="machine-slug"
-                  className="font-mono"
+                  mono
                   value={machineSlug}
                   disabled={Boolean(createdMachine)}
                   onChange={(e) => {
@@ -413,7 +413,7 @@ export function Step3ClientPulse({
                 </Label>
                 <Input
                   id="machine-cidrs"
-                  className="font-mono text-xs"
+                  mono
                   value={allowedCidrs}
                   disabled={Boolean(createdMachine)}
                   onChange={(e) => setAllowedCidrs(e.target.value)}
@@ -446,7 +446,7 @@ export function Step3ClientPulse({
                   <Label htmlFor="agent-slug">Agent slug</Label>
                   <Input
                     id="agent-slug"
-                    className="font-mono"
+                    mono
                     value={agentSlug}
                     disabled={Boolean(createdAgent)}
                     onChange={(e) => {
@@ -525,10 +525,8 @@ export function Step3ClientPulse({
                       key={srv.id}
                       className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-3.5 py-2.5"
                     >
-                      <label className="flex cursor-pointer items-center gap-3 text-sm">
-                        <input
-                          type="checkbox"
-                          className="h-4 w-4 rounded-sm border-input"
+                      <Label className="flex cursor-pointer items-center gap-3">
+                        <Checkbox
                           checked={Boolean(selectedServerIds[srv.id])}
                           onChange={(e) =>
                             handleToggleServer(srv.id, e.target.checked)
@@ -542,7 +540,7 @@ export function Step3ClientPulse({
                         <Badge variant="outline" className="tabular-nums text-xs">
                           {toolCount} {toolCount === 1 ? "tool" : "tools"}
                         </Badge>
-                      </label>
+                      </Label>
 
                       <div className="flex items-center gap-2">
                         {testRes && (
@@ -691,7 +689,9 @@ export function Step3ClientPulse({
                   placeholder="Optional: paste or issue token (memory only)"
                   autoComplete="off"
                   spellCheck={false}
-                  className="h-8 min-w-[200px] flex-1 font-mono text-xs"
+                  controlSize="sm"
+                  mono
+                  className="min-w-[200px] flex-1"
                 />
                 <Button
                   type="button"

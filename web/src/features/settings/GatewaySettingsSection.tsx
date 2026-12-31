@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox, Input, Label } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import {
@@ -41,14 +42,9 @@ function StringListEditor({
 
   return (
     <div className="space-y-2">
-      <label
-        htmlFor={id}
-        className="text-xs font-medium text-muted-foreground"
-      >
-        {label}
-      </label>
+      <Label htmlFor={id}>{label}</Label>
       <div className="flex gap-2">
-        <input
+        <Input
           id={id}
           type="text"
           value={draft}
@@ -60,7 +56,9 @@ function StringListEditor({
             }
           }}
           placeholder={placeholder}
-          className="h-8 flex-1 rounded-md border border-border bg-background px-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          controlSize="sm"
+          mono
+          className="flex-1"
         />
         <Button type="button" variant="outline" size="sm" onClick={addItem}>
           <Plus className="h-3.5 w-3.5" />
@@ -234,43 +232,32 @@ export function GatewaySettingsSection() {
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="space-y-1">
-                <label
-                  htmlFor="settings-bind-host"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  Bind Host
-                </label>
-                <input
+                <Label htmlFor="settings-bind-host">Bind Host</Label>
+                <Input
                   id="settings-bind-host"
                   type="text"
                   value={bindHost}
                   onChange={(e) => setBindHost(e.target.value)}
-                  className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  mono
                 />
               </div>
 
               <div className="space-y-1">
-                <label
-                  htmlFor="settings-bind-port"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  Bind Port
-                </label>
-                <input
+                <Label htmlFor="settings-bind-port">Bind Port</Label>
+                <Input
                   id="settings-bind-port"
                   type="number"
                   min={1}
                   max={65535}
                   value={bindPort}
                   onChange={(e) => setBindPort(e.target.value)}
-                  className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  mono
                 />
               </div>
 
               <div className="flex items-end pb-1">
-                <label className="flex items-center gap-2 text-xs font-medium text-foreground">
-                  <input
-                    type="checkbox"
+                <Label className="flex items-center gap-2">
+                  <Checkbox
                     checked={lanMode}
                     onChange={(e) => {
                       const next = e.target.checked;
@@ -279,10 +266,9 @@ export function GatewaySettingsSection() {
                         setBindHost("0.0.0.0");
                       }
                     }}
-                    className="rounded-sm border-border"
                   />
                   LAN Mode Enabled
-                </label>
+                </Label>
               </div>
             </div>
 
@@ -304,47 +290,39 @@ export function GatewaySettingsSection() {
             </div>
 
             <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
-              <label className="flex items-center gap-2 text-xs font-medium text-foreground">
-                <input
-                  type="checkbox"
+              <Label className="flex items-center gap-2">
+                <Checkbox
                   checked={tlsEnabled}
                   onChange={(e) => setTlsEnabled(e.target.checked)}
-                  className="rounded-sm border-border"
                 />
                 Enable TLS (HTTPS)
-              </label>
+              </Label>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <label
-                    htmlFor="settings-tls-cert"
-                    className="text-xs font-medium text-muted-foreground"
-                  >
+                  <Label htmlFor="settings-tls-cert">
                     TLS Certificate Path
-                  </label>
-                  <input
+                  </Label>
+                  <Input
                     id="settings-tls-cert"
                     type="text"
                     value={tlsCertPath}
                     onChange={(e) => setTlsCertPath(e.target.value)}
                     placeholder="/etc/ssl/certs/mfm.pem"
-                    className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    mono
                   />
                 </div>
                 <div className="space-y-1">
-                  <label
-                    htmlFor="settings-tls-key"
-                    className="text-xs font-medium text-muted-foreground"
-                  >
+                  <Label htmlFor="settings-tls-key">
                     TLS Private Key Path
-                  </label>
-                  <input
+                  </Label>
+                  <Input
                     id="settings-tls-key"
                     type="text"
                     value={tlsKeyPath}
                     onChange={(e) => setTlsKeyPath(e.target.value)}
                     placeholder="/etc/ssl/private/mfm.key"
-                    className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    mono
                   />
                 </div>
               </div>

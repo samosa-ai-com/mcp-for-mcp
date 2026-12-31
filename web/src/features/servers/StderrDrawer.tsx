@@ -15,6 +15,7 @@ import { useDialogFocus } from "@/lib/useDialogFocus";
 import { useSseEvent } from "@/lib/sse";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox, Label } from "@/components/ui/field";
 import {
   type UpstreamServerDTO,
   type UpstreamServerStderrResponse,
@@ -129,15 +130,13 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <label className="mr-1 inline-flex cursor-pointer items-center gap-1.5 text-xs">
-              <input
-                type="checkbox"
+            <Label className="mr-1 inline-flex cursor-pointer items-center gap-1.5">
+              <Checkbox
                 checked={autoScroll}
                 onChange={(e) => setAutoScroll(e.target.checked)}
-                className="rounded-sm border-input"
               />
               <span>Auto-scroll</span>
-            </label>
+            </Label>
 
             <Button
               type="button"

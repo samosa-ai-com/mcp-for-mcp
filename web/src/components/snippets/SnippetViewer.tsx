@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input, Label } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
@@ -708,7 +709,7 @@ export function SnippetViewer({
               onSubmit={handleApplyCustomUrl}
               className="flex flex-col gap-2 sm:flex-row sm:items-center"
             >
-              <input
+              <Input
                 type="url"
                 aria-label="Custom gateway base URL"
                 value={customUrlInput}
@@ -717,7 +718,10 @@ export function SnippetViewer({
                   if (customUrlError) setCustomUrlError(null);
                 }}
                 placeholder="http://127.0.0.1:8765"
-                className="h-10 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:flex-1"
+                controlSize="sm"
+                mono
+                aria-invalid={customUrlError ? true : undefined}
+                className="sm:flex-1"
               />
               <Button type="submit" variant="outline" size="sm">
                 Apply URL
@@ -769,20 +773,20 @@ export function SnippetViewer({
           {/* Local-only Token Input */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
+              <Label
                 htmlFor={`snippet-token-${agentId}`}
-                className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                className="flex items-center gap-1.5"
               >
                 <KeyRound className="h-3.5 w-3.5" />
                 Client Bearer Token (local browser memory only)
-              </label>
+              </Label>
               <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-muted-foreground">
                 <ShieldCheck className="h-3 w-3 text-status-healthy" />
                 Never sent to /snippets
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <input
+              <Input
                 id={`snippet-token-${agentId}`}
                 type={showToken ? "text" : "password"}
                 aria-label="Client bearer token"
@@ -791,7 +795,9 @@ export function SnippetViewer({
                 placeholder="YOUR_MFM_TOKEN"
                 autoComplete="off"
                 spellCheck={false}
-                className="h-10 flex-1 rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8"
+                controlSize="sm"
+                mono
+                className="flex-1"
               />
               <Button
                 type="button"

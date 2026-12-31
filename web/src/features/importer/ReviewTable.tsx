@@ -19,6 +19,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Checkbox, Input, Label } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import type {
   CandidateRowState,
@@ -270,13 +271,12 @@ export function ReviewTable({
 
                       {action === "rename" && (
                         <div className="flex items-center gap-1.5">
-                          <label
+                          <Label
                             htmlFor={`rename-${candidate.source_key}`}
-                            className="text-xs text-muted-foreground"
                           >
                             Slug:
-                          </label>
-                          <input
+                          </Label>
+                          <Input
                             id={`rename-${candidate.source_key}`}
                             aria-label={`Rename slug for ${candidate.slug}`}
                             type="text"
@@ -288,7 +288,9 @@ export function ReviewTable({
                                 e.target.value
                               )
                             }
-                            className="h-7 w-44 rounded-md border border-input bg-background px-2 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                            controlSize="sm"
+                            mono
+                            className="w-44"
                           />
                         </div>
                       )}
@@ -336,11 +338,11 @@ export function ReviewTable({
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2">
-                              <label className="flex items-center gap-1.5 text-xs text-foreground">
+                              <Label className="flex items-center gap-1.5">
                                 <span className="text-muted-foreground">
                                   Vault name:
                                 </span>
-                                <input
+                                <Input
                                   type="text"
                                   aria-label={`Vault secret name for ${sec.key}`}
                                   value={sec.secretName}
@@ -352,13 +354,14 @@ export function ReviewTable({
                                       e.target.value
                                     )
                                   }
-                                  className="h-7 w-44 rounded-sm border border-input bg-background px-2 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                                  controlSize="sm"
+                                  mono
+                                  className="w-44"
                                 />
-                              </label>
+                              </Label>
 
-                              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-muted/40 px-2 py-1 text-xs font-medium">
-                                <input
-                                  type="checkbox"
+                              <Label className="inline-flex cursor-pointer items-center gap-1.5">
+                                <Checkbox
                                   checked={sec.promote}
                                   disabled={isCommitting}
                                   onChange={() =>
@@ -367,10 +370,9 @@ export function ReviewTable({
                                       sec.id
                                     )
                                   }
-                                  className="h-3.5 w-3.5 rounded-sm border-input accent-primary"
                                 />
                                 <span>Promote to Vault</span>
-                              </label>
+                              </Label>
                             </div>
                           </div>
                         ))}

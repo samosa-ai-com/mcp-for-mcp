@@ -10,6 +10,7 @@ import {
 import { api } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input, Label, Select } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import {
@@ -157,37 +158,27 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
         className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-card p-3.5"
       >
         <div className="min-w-[180px] flex-1 space-y-1">
-          <label
-            htmlFor="new-token-label"
-            className="text-xs font-medium text-muted-foreground"
-          >
-            Token Label
-          </label>
-          <input
+          <Label htmlFor="new-token-label">Token Label</Label>
+          <Input
             id="new-token-label"
             type="text"
             value={labelInput}
             onChange={(e) => setLabelInput(e.target.value)}
             placeholder="cursor-laptop"
-            className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            controlSize="sm"
           />
         </div>
 
         <div className="w-36 space-y-1">
-          <label
-            htmlFor="new-token-ttl"
-            className="text-xs font-medium text-muted-foreground"
-          >
-            TTL Days (optional)
-          </label>
-          <input
+          <Label htmlFor="new-token-ttl">TTL Days (optional)</Label>
+          <Input
             id="new-token-ttl"
             type="number"
             min={1}
             value={ttlDaysInput}
             onChange={(e) => setTtlDaysInput(e.target.value)}
             placeholder="Never expires"
-            className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            controlSize="sm"
           />
         </div>
 
@@ -221,25 +212,21 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <label
-              htmlFor="rotate-overlap-select"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              Overlap
-            </label>
-            <select
+            <Label htmlFor="rotate-overlap-select">Overlap</Label>
+            <Select
               id="rotate-overlap-select"
               aria-label="Overlap minutes"
               value={overlapMinutes}
               onChange={(e) => setOverlapMinutes(Number(e.target.value))}
-              className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              controlSize="sm"
+              className="w-auto"
             >
               {OVERLAP_PRESETS.map((preset) => (
                 <option key={preset.value} value={preset.value}>
                   {preset.label}
                 </option>
               ))}
-            </select>
+            </Select>
             <Button
               type="button"
               size="sm"

@@ -9,6 +9,7 @@ import {
 import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Label, Select } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SnippetViewer } from "./SnippetViewer";
 
@@ -72,19 +73,19 @@ export default function SnippetsPage() {
         <div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row sm:items-center">
           {agents.length > 0 && effectiveAgentId && (
             <div className="flex min-w-0 items-center gap-2">
-              <label
+              <Label
                 htmlFor="snippets-agent-select"
-                className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                className="flex shrink-0 items-center gap-1.5"
               >
                 <Laptop className="h-3.5 w-3.5" aria-hidden="true" />
                 Agent
-              </label>
-              <select
+              </Label>
+              <Select
                 id="snippets-agent-select"
                 aria-label="Select agent"
                 value={effectiveAgentId}
                 onChange={(e) => setSelectedAgentId(e.target.value)}
-                className="h-10 w-full min-w-0 flex-1 truncate rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9 sm:w-[260px] sm:flex-none"
+                className="min-w-0 flex-1 truncate sm:w-[260px] sm:flex-none"
               >
                 {agents.map((agent) => (
                   <option key={agent.id} value={agent.id}>
@@ -92,7 +93,7 @@ export default function SnippetsPage() {
                     {agent.client_type})
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           )}
           <AgentPromptButton

@@ -14,6 +14,7 @@ import { useSseEvent } from "@/lib/sse";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input, Select } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import { AuditDetailDrawer } from "./AuditDetailDrawer";
@@ -227,21 +228,21 @@ export default function LogsPage() {
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-12">
             <div className="relative sm:col-span-2 xl:col-span-6">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-              <input
+              <Input
                 type="search"
                 value={filters.q}
                 onChange={(e) => updateFilter("q", e.target.value)}
                 placeholder="Search tool, method, actor, error…"
                 aria-label="Search audit logs"
-                className="h-9 w-full rounded-md border border-border bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="pl-8"
               />
             </div>
 
-            <select
+            <Select
               value={filters.server_slug}
               onChange={(e) => updateFilter("server_slug", e.target.value)}
               aria-label="Filter by server"
-              className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:col-span-3"
+              className="min-w-0 xl:col-span-3"
             >
               <option value="">All servers</option>
               {servers.map((srv) => (
@@ -249,48 +250,49 @@ export default function LogsPage() {
                   {srv.display_name} ({srv.slug})
                 </option>
               ))}
-            </select>
+            </Select>
 
-            <select
+            <Select
               value={filters.status}
               onChange={(e) =>
                 updateFilter("status", e.target.value as "" | AuditStatus)
               }
               aria-label="Filter by status"
-              className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:col-span-3"
+              className="min-w-0 xl:col-span-3"
             >
               <option value="">All statuses</option>
               <option value="ok">ok</option>
               <option value="denied">denied</option>
               <option value="error">error</option>
               <option value="timeout">timeout</option>
-            </select>
+            </Select>
 
-            <input
+            <Input
               type="text"
               value={filters.mcp_method}
               onChange={(e) => updateFilter("mcp_method", e.target.value)}
               placeholder="Method (e.g. tools/call)"
               aria-label="Filter by MCP method"
-              className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:col-span-2 xl:col-span-6"
+              mono
+              className="min-w-0 sm:col-span-2 xl:col-span-6"
             />
 
             <div className="grid grid-cols-1 gap-2.5 sm:col-span-2 sm:grid-cols-2 xl:col-span-6">
-              <input
+              <Input
                 type="date"
                 value={filters.since}
                 onChange={(e) => updateFilter("since", e.target.value)}
                 aria-label="Filter since date"
                 title="Since date"
-                className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-w-0"
               />
-              <input
+              <Input
                 type="date"
                 value={filters.until}
                 onChange={(e) => updateFilter("until", e.target.value)}
                 aria-label="Filter until date"
                 title="Until date"
-                className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-w-0"
               />
             </div>
           </div>

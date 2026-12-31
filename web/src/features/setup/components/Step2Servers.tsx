@@ -38,7 +38,7 @@ import {
   type UpstreamServerDTO,
   type UpstreamTransport,
 } from "../types";
-import { Input, Label, Select, Textarea } from "../ui";
+import { Checkbox, Input, Label, Select, Textarea } from "@/components/ui/field";
 
 interface Step2ServersProps {
   servers: UpstreamServerDTO[];
@@ -407,7 +407,7 @@ export function Step2Servers({
                   <Label htmlFor="draft-slug">Slug</Label>
                   <Input
                     id="draft-slug"
-                    className="font-mono"
+                    mono
                     value={draft.slug}
                     onChange={(e) => {
                       setSlugTouched(true);
@@ -442,7 +442,7 @@ export function Step2Servers({
                     <Label htmlFor="draft-command">Command</Label>
                     <Input
                       id="draft-command"
-                      className="font-mono"
+                      mono
                       value={draft.command}
                       onChange={(e) =>
                         setDraft((prev) => ({ ...prev, command: e.target.value }))
@@ -454,7 +454,7 @@ export function Step2Servers({
                     <Label htmlFor="draft-args">Arguments (quotes supported)</Label>
                     <Input
                       id="draft-args"
-                      className="font-mono"
+                      mono
                       value={draft.argsText}
                       onChange={(e) =>
                         setDraft((prev) => ({ ...prev, argsText: e.target.value }))
@@ -468,7 +468,7 @@ export function Step2Servers({
                   <Label htmlFor="draft-url">Endpoint URL</Label>
                   <Input
                     id="draft-url"
-                    className="font-mono"
+                    mono
                     value={draft.url}
                     onChange={(e) =>
                       setDraft((prev) => ({ ...prev, url: e.target.value }))
@@ -510,7 +510,7 @@ export function Step2Servers({
                       <div key={idx} className="flex items-center gap-2">
                         <Input
                           aria-label={`Env key ${idx + 1}`}
-                          className="font-mono text-xs"
+                          mono
                           value={row.key}
                           onChange={(e) =>
                             setDraft((prev) => ({
@@ -524,7 +524,7 @@ export function Step2Servers({
                         />
                         <Input
                           aria-label={`Vault placeholder ${idx + 1}`}
-                          className="font-mono text-xs"
+                          mono
                           value={row.ref}
                           onChange={(e) =>
                             setDraft((prev) => ({
@@ -633,7 +633,7 @@ export function Step2Servers({
               </Label>
               <Textarea
                 id="import-paste-textarea"
-                className="font-mono text-xs"
+                mono
                 value={pasteContent}
                 onChange={(e) => setPasteContent(e.target.value)}
                 placeholder={'{\n  "mcpServers": {\n    "fetch": { "command": "uvx", "args": ["mcp-server-fetch"] }\n  }\n}'}
@@ -669,22 +669,22 @@ export function Step2Servers({
                 ) : (
                   <div className="space-y-2">
                     {(parsedResult.candidates ?? []).map((cand) => (
-                      <label
+                      <div
                         key={cand.source_key}
-                        className="flex items-start justify-between gap-3 rounded-md border border-border bg-card p-3 text-xs"
+                        className="rounded-md border border-border bg-card p-3"
                       >
-                        <div className="flex items-start gap-2.5">
-                          <input
-                            type="checkbox"
-                            className="mt-0.5 h-4 w-4 rounded-sm border-input"
-                            checked={Boolean(selectedSlugs[cand.source_key])}
-                            onChange={(e) =>
-                              setSelectedSlugs((prev) => ({
-                                ...prev,
-                                [cand.source_key]: e.target.checked,
-                              }))
-                            }
-                          />
+                        <Label className="flex items-start justify-between gap-3">
+                          <div className="flex items-start gap-2.5">
+                            <Checkbox
+                              className="mt-0.5"
+                              checked={Boolean(selectedSlugs[cand.source_key])}
+                              onChange={(e) =>
+                                setSelectedSlugs((prev) => ({
+                                  ...prev,
+                                  [cand.source_key]: e.target.checked,
+                                }))
+                              }
+                            />
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                               <span className="font-medium">{cand.display_name}</span>
@@ -709,8 +709,9 @@ export function Step2Servers({
                               </div>
                             )}
                           </div>
-                        </div>
-                      </label>
+                          </div>
+                        </Label>
+                      </div>
                     ))}
                   </div>
                 )}

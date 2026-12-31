@@ -11,6 +11,7 @@ import { sseStore, useSseEvent, type SseConnectionState } from "@/lib/sse";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input, Select } from "@/components/ui/field";
 import {
   formatTimeOnly,
   normalizeClientEvent,
@@ -230,21 +231,23 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[220px] flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-            <input
+            <Input
               type="search"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               placeholder="Filter live stream output..."
               aria-label="Filter live stream output"
-              className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              controlSize="sm"
+              className="pl-8 pr-3"
             />
           </div>
 
-          <select
+          <Select
             value={serverFilter}
             onChange={(e) => setServerFilter(e.target.value)}
             aria-label="Filter live stream by server"
-            className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            controlSize="sm"
+            className="w-auto"
           >
             <option value="">All servers</option>
             {serverOptions.map((slug) => (
@@ -252,7 +255,7 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
                 {slug}
               </option>
             ))}
-          </select>
+          </Select>
 
           <span className="font-mono text-xs text-muted-foreground">
             {filteredEntries.length} / {entries.length} events

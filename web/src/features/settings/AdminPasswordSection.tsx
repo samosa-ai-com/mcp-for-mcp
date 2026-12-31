@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox, Input, Label } from "@/components/ui/field";
 import { pushToast } from "@/components/ui/toast";
 import {
   formatErrorMessage,
@@ -136,66 +137,52 @@ export function AdminPasswordSection() {
 
           {passwordSet && (
             <div className="space-y-1">
-              <label
-                htmlFor="admin-current-password"
-                className="text-xs font-medium text-muted-foreground"
-              >
+              <Label htmlFor="admin-current-password">
                 Current Password
-              </label>
-              <input
+              </Label>
+              <Input
                 id="admin-current-password"
                 type="password"
                 autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
           )}
 
           <div className="space-y-1">
-            <label
-              htmlFor="admin-new-password"
-              className="text-xs font-medium text-muted-foreground"
-            >
+            <Label htmlFor="admin-new-password">
               New Password (min 8 characters)
-            </label>
-            <input
+            </Label>
+            <Input
               id="admin-new-password"
               type="password"
               autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             />
           </div>
 
           <div className="space-y-1">
-            <label
-              htmlFor="admin-confirm-password"
-              className="text-xs font-medium text-muted-foreground"
-            >
+            <Label htmlFor="admin-confirm-password">
               Confirm New Password
-            </label>
-            <input
+            </Label>
+            <Input
               id="admin-confirm-password"
               type="password"
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             />
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
+          <Label className="flex items-center gap-2">
+            <Checkbox
               checked={revokeOtherSessions}
               onChange={(e) => setRevokeOtherSessions(e.target.checked)}
-              className="rounded-sm border-border"
             />
             Revoke other active admin sessions
-          </label>
+          </Label>
 
           {setError && (
             <div
@@ -232,20 +219,14 @@ export function AdminPasswordSection() {
           </p>
 
           <div className="space-y-1">
-            <label
-              htmlFor="admin-clear-password"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              Current Password
-            </label>
-            <input
+            <Label htmlFor="admin-clear-password">Current Password</Label>
+            <Input
               id="admin-clear-password"
               type="password"
               autoComplete="current-password"
               disabled={!passwordSet || lanModeEnabled}
               value={clearCurrentPassword}
               onChange={(e) => setClearCurrentPassword(e.target.value)}
-              className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-ring"
             />
           </div>
 

@@ -3,6 +3,7 @@ import { AlertTriangle, Check, Copy, KeyRound, X } from "lucide-react";
 import { copyToClipboard } from "@/lib/clipboard";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/field";
 
 export interface OneTimeTokenPayload {
   mode: "create" | "rotate";
@@ -92,21 +93,19 @@ export function TokenOneTimeModal({
         </div>
 
         <div className="mt-4 space-y-2">
-          <label
-            htmlFor="one-time-token-value"
-            className="text-xs font-medium text-muted-foreground"
-          >
+          <Label htmlFor="one-time-token-value">
             Plaintext Bearer Token
-          </label>
+          </Label>
           <div className="flex items-center gap-2">
-            <input
+            <Input
               id="one-time-token-value"
               type="text"
               readOnly
               value={payload.token}
               aria-label="Plaintext bearer token"
               onFocus={(e) => e.currentTarget.select()}
-              className="h-9 flex-1 rounded-md border border-input bg-muted/60 px-3 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              mono
+              className="flex-1"
             />
             <Button
               type="button"

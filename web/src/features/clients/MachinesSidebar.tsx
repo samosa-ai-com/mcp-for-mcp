@@ -13,6 +13,7 @@ import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input, Label, Select } from "@/components/ui/field";
 import {
   OS_HINT_LABELS,
   formatRelativeTime,
@@ -189,13 +190,8 @@ export function MachinesSidebar({
           </div>
 
           <div className="space-y-1">
-            <label
-              htmlFor="new-machine-name"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              Display Name
-            </label>
-            <input
+            <Label htmlFor="new-machine-name">Display Name</Label>
+            <Input
               id="new-machine-name"
               type="text"
               value={newName}
@@ -206,19 +202,14 @@ export function MachinesSidebar({
                 }
               }}
               placeholder="MacBook Pro"
-              className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              controlSize="sm"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
-              <label
-                htmlFor="new-machine-slug"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Slug
-              </label>
-              <input
+              <Label htmlFor="new-machine-slug">Slug</Label>
+              <Input
                 id="new-machine-slug"
                 type="text"
                 value={newSlug}
@@ -227,46 +218,40 @@ export function MachinesSidebar({
                   setNewSlug(e.target.value);
                 }}
                 placeholder="macbook-pro"
-                className="h-10 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8"
+                controlSize="sm"
+                mono
               />
             </div>
 
             <div className="space-y-1">
-              <label
-                htmlFor="new-machine-os"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                OS Hint
-              </label>
-              <select
+              <Label htmlFor="new-machine-os">OS Hint</Label>
+              <Select
                 id="new-machine-os"
                 value={newOsHint}
                 onChange={(e) => setNewOsHint(e.target.value as OsHint)}
-                className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                controlSize="sm"
               >
                 {Object.entries(OS_HINT_LABELS).map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
 
           <div className="space-y-1">
-            <label
-              htmlFor="new-machine-cidrs"
-              className="text-xs font-medium text-muted-foreground"
-            >
+            <Label htmlFor="new-machine-cidrs">
               Allowed CIDRs (optional)
-            </label>
-            <input
+            </Label>
+            <Input
               id="new-machine-cidrs"
               type="text"
               value={newCidrs}
               onChange={(e) => setNewCidrs(e.target.value)}
               placeholder="192.168.1.0/24, 10.0.0.5/32"
-              className="h-10 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8"
+              controlSize="sm"
+              mono
             />
           </div>
 
@@ -409,19 +394,19 @@ export function MachinesSidebar({
 
           <form onSubmit={handleSaveCidrs} className="space-y-2">
             <div className="flex items-center justify-between">
-              <label
+              <Label
                 htmlFor="machine-cidr-input"
-                className="flex items-center gap-1.5 text-xs font-semibold"
+                className="flex items-center gap-1.5"
               >
                 <Network className="h-3.5 w-3.5 text-muted-foreground" />
                 <span>CIDR Pin</span>
-              </label>
+              </Label>
               <span className="text-xs text-muted-foreground">
                 Last seen: {formatRelativeTime(selectedMachine.last_seen_at)}
               </span>
             </div>
 
-            <input
+            <Input
               id="machine-cidr-input"
               aria-label="Allowed CIDRs"
               type="text"
@@ -432,7 +417,9 @@ export function MachinesSidebar({
                 if (cidrError) setCidrError(null);
               }}
               placeholder="Any IP (e.g. 192.168.1.0/24)"
-              className="h-10 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8"
+              controlSize="sm"
+              mono
+              aria-invalid={cidrError ? true : undefined}
             />
 
             {cidrError && (

@@ -21,6 +21,7 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { cn } from "@/lib/utils";
 import { Button, type ButtonProps } from "@/components/ui/button";
+import { Input, Label, Select, Textarea } from "@/components/ui/field";
 import { Tabs } from "@/components/ui/tabs";
 import { pushToast } from "@/components/ui/toast";
 
@@ -272,53 +273,48 @@ export function AgentPromptModal({
 
           {/* Gateway URL */}
           <div className="space-y-1.5">
-            <label
-              htmlFor={gatewayUrlId}
-              className="block text-xs font-medium text-foreground"
-            >
+            <Label htmlFor={gatewayUrlId} className="block">
               Gateway URL
-            </label>
-            <input
+            </Label>
+            <Input
               id={gatewayUrlId}
               type="url"
               value={gatewayUrl}
               onChange={(e) => setGatewayUrl(e.target.value)}
               placeholder="http://127.0.0.1:8765"
-              className="h-10 w-full rounded-md border border-input bg-background px-3 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9"
+              mono
             />
           </div>
 
           {/* Admin PAT controls */}
           <div className="space-y-2 rounded-lg border border-border bg-muted/25 p-3 sm:p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor={patInputId}
-                className="text-xs font-medium text-foreground"
-              >
+              <Label htmlFor={patInputId}>
                 Admin PAT{" "}
                 <span className="font-normal text-muted-foreground">
                   (optional — memory only, cleared when closed)
                 </span>
-              </label>
+              </Label>
 
               <div className="flex flex-wrap items-center gap-2">
-                <label htmlFor={ttlSelectId} className="sr-only">
+                <Label htmlFor={ttlSelectId} className="sr-only">
                   PAT expiration
-                </label>
-                <select
+                </Label>
+                <Select
                   id={ttlSelectId}
                   value={ttlHours}
                   onChange={(e) => setTtlHours(Number(e.target.value))}
                   disabled={creatingPat}
                   aria-label="PAT expiration"
-                  className="h-10 rounded-md border border-input bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8"
+                  controlSize="sm"
+                  className="w-auto"
                 >
                   {TTL_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <Button
                   type="button"
                   size="sm"
@@ -342,7 +338,7 @@ export function AgentPromptModal({
             </div>
 
             <div className="flex items-center gap-2">
-              <input
+              <Input
                 id={patInputId}
                 type={showPat ? "text" : "password"}
                 value={adminPat}
@@ -353,7 +349,8 @@ export function AgentPromptModal({
                 placeholder={`Optional — keeps ${ADMIN_PAT_PLACEHOLDER}`}
                 autoComplete="off"
                 spellCheck={false}
-                className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9"
+                mono
+                className="min-w-0 flex-1"
               />
               <Button
                 type="button"
@@ -419,12 +416,7 @@ export function AgentPromptModal({
           {/* Preview */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor={previewId}
-                className="text-xs font-medium text-foreground"
-              >
-                Prompt preview
-              </label>
+              <Label htmlFor={previewId}>Prompt preview</Label>
               {!hasPat && (
                 <span className="text-xs text-muted-foreground">
                   Uses <code className="font-mono">{ADMIN_PAT_PLACEHOLDER}</code>{" "}
@@ -432,14 +424,15 @@ export function AgentPromptModal({
                 </span>
               )}
             </div>
-            <textarea
+            <Textarea
               id={previewId}
               readOnly
               value={promptText}
               aria-label="Generated AI agent prompt"
               rows={11}
               onFocus={(e) => e.currentTarget.select()}
-              className="min-h-[190px] w-full resize-y rounded-md border border-input bg-muted/40 p-3 font-mono text-xs leading-relaxed text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[220px]"
+              mono
+              className="leading-relaxed"
             />
           </div>
         </div>

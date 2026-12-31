@@ -18,6 +18,7 @@ import { useDialogFocus } from "@/lib/useDialogFocus";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox, Input, Label } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import {
@@ -191,31 +192,20 @@ export function AdminPatsSection() {
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
             <div className="space-y-1 sm:col-span-6">
-              <label
-                htmlFor="admin-pat-label"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Token Label
-              </label>
-              <input
+              <Label htmlFor="admin-pat-label">Token Label</Label>
+              <Input
                 id="admin-pat-label"
                 type="text"
                 maxLength={64}
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
                 placeholder="e.g. cursor-onboarding or ci-bot"
-                className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
 
             <div className="space-y-1 sm:col-span-3">
-              <label
-                htmlFor="admin-pat-ttl"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                TTL Hours (optional)
-              </label>
-              <input
+              <Label htmlFor="admin-pat-ttl">TTL Hours (optional)</Label>
+              <Input
                 id="admin-pat-ttl"
                 type="number"
                 min={1}
@@ -224,7 +214,7 @@ export function AdminPatsSection() {
                 value={ttlHoursInput}
                 onChange={(e) => setTtlHoursInput(e.target.value)}
                 placeholder="No expiry"
-                className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                mono
               />
             </div>
 
@@ -256,15 +246,13 @@ export function AdminPatsSection() {
           <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Issued Admin PATs ({pats.length})
           </h3>
-          <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-xs text-muted-foreground sm:min-h-0">
-            <input
-              type="checkbox"
+          <Label className="inline-flex min-h-10 cursor-pointer items-center gap-2 sm:min-h-0">
+            <Checkbox
               checked={includeRevoked}
               onChange={(e) => setIncludeRevoked(e.target.checked)}
-              className="rounded-sm border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             Show revoked
-          </label>
+          </Label>
         </div>
 
         {patsQuery.isLoading ? (
@@ -474,21 +462,19 @@ function AdminPatOneTimeModal({ payload, onClose }: AdminPatOneTimeModalProps) {
         </div>
 
         <div className="mt-4 space-y-2">
-          <label
-            htmlFor="admin-pat-once-value"
-            className="text-xs font-medium text-muted-foreground"
-          >
+          <Label htmlFor="admin-pat-once-value">
             Plaintext Admin PAT
-          </label>
+          </Label>
           <div className="flex items-center gap-2">
-            <input
+            <Input
               id="admin-pat-once-value"
               type="text"
               readOnly
               value={payload.token}
               aria-label="Plaintext admin PAT"
               onFocus={(e) => e.currentTarget.select()}
-              className="h-9 flex-1 rounded-md border border-input bg-muted/60 px-3 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              mono
+              className="flex-1"
             />
             <Button
               type="button"

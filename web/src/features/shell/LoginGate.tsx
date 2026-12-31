@@ -3,6 +3,7 @@ import { AlertTriangle, Lock, ShieldAlert } from "lucide-react";
 import { BrandMark } from "@/components/brand/BrandMark";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input, Label } from "@/components/ui/field";
 import { ThemeButton } from "@/components/ui/theme-button";
 import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
 
@@ -91,13 +92,10 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <label
-                  htmlFor="admin-password"
-                  className="block text-xs font-medium text-muted-foreground"
-                >
+                <Label htmlFor="admin-password" className="block">
                   Admin Password
-                </label>
-                <input
+                </Label>
+                <Input
                   id="admin-password"
                   name="password"
                   type="password"
@@ -108,7 +106,6 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter admin password"
                   disabled={submitting}
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                 />
               </div>
 

@@ -15,6 +15,7 @@ import { useDialogFocus } from "@/lib/useDialogFocus";
 import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox, Input, Label, Select } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { pushToast } from "@/components/ui/toast";
 import { LiveTesterPanel } from "./LiveTesterPanel";
@@ -529,13 +530,13 @@ export function ServerFormDrawer({
             {/* Display Name & Slug */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label
+                <Label
                   htmlFor="server-display-name"
-                  className="mb-1 block text-xs font-medium"
+                  className="mb-1 block"
                 >
                   Display Name
-                </label>
-                <input
+                </Label>
+                <Input
                   id="server-display-name"
                   type="text"
                   required
@@ -548,7 +549,7 @@ export function ServerFormDrawer({
                     }
                   }}
                   placeholder="GitHub MCP"
-                  className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-ring"
+                  aria-invalid={fieldErrors.display_name ? true : undefined}
                 />
                 {fieldErrors.display_name && (
                   <p className="mt-1 text-xs text-status-failed">
@@ -558,9 +559,9 @@ export function ServerFormDrawer({
               </div>
 
               <div>
-                <label
+                <Label
                   htmlFor="server-slug"
-                  className="mb-1 flex items-center justify-between text-xs font-medium"
+                  className="mb-1 flex items-center justify-between"
                 >
                   <span>Slug</span>
                   {slug && (
@@ -568,8 +569,8 @@ export function ServerFormDrawer({
                       ns: {slug}__
                     </span>
                   )}
-                </label>
-                <input
+                </Label>
+                <Input
                   id="server-slug"
                   type="text"
                   required
@@ -579,7 +580,8 @@ export function ServerFormDrawer({
                     setSlug(e.target.value);
                   }}
                   placeholder="github"
-                  className="w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-sm outline-none focus:ring-2 focus:ring-ring"
+                  mono
+                  aria-invalid={fieldErrors.slug ? true : undefined}
                 />
                 {fieldErrors.slug && (
                   <p className="mt-1 text-xs text-status-failed">
@@ -593,15 +595,15 @@ export function ServerFormDrawer({
             {isStdio ? (
               <div className="space-y-4 rounded-lg border border-border bg-muted/20 p-4">
                 <div>
-                  <label
+                  <Label
                     htmlFor="stdio-quick-paste"
-                    className="mb-1 flex items-center gap-1.5 text-xs font-medium"
+                    className="mb-1 flex items-center gap-1.5"
                   >
                     <Sparkles className="h-3.5 w-3.5 text-primary" />
                     <span>Smart Command Paste</span>
-                  </label>
+                  </Label>
                   <div className="flex gap-2">
-                    <input
+                    <Input
                       id="stdio-quick-paste"
                       type="text"
                       value={quickCommand}
@@ -620,7 +622,9 @@ export function ServerFormDrawer({
                         }
                       }}
                       placeholder='Paste full command, e.g. npx -y @modelcontextprotocol/server-filesystem "/tmp/my docs"'
-                      className="flex-1 rounded-md border border-input bg-background px-3 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+                      controlSize="sm"
+                      mono
+                      className="flex-1"
                     />
                     <Button
                       type="button"
@@ -637,13 +641,13 @@ export function ServerFormDrawer({
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label
+                    <Label
                       htmlFor="stdio-command"
-                      className="mb-1 block text-xs font-medium"
+                      className="mb-1 block"
                     >
                       Command (Executable)
-                    </label>
-                    <input
+                    </Label>
+                    <Input
                       id="stdio-command"
                       type="text"
                       value={command}
@@ -656,7 +660,8 @@ export function ServerFormDrawer({
                         }
                       }}
                       placeholder="npx"
-                      className="w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+                      mono
+                      aria-invalid={fieldErrors.command ? true : undefined}
                     />
                     {fieldErrors.command && (
                       <p className="mt-1 text-xs text-status-failed">
@@ -666,19 +671,20 @@ export function ServerFormDrawer({
                   </div>
 
                   <div>
-                    <label
+                    <Label
                       htmlFor="stdio-cwd"
-                      className="mb-1 block text-xs font-medium"
+                      className="mb-1 block"
                     >
                       Working Directory <span className="text-muted-foreground">(optional)</span>
-                    </label>
-                    <input
+                    </Label>
+                    <Input
                       id="stdio-cwd"
                       type="text"
                       value={cwd}
                       onChange={(e) => setCwd(e.target.value)}
                       placeholder="/srv/workspace"
-                      className="w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+                      mono
+                      aria-invalid={fieldErrors.cwd ? true : undefined}
                     />
                     {fieldErrors.cwd && (
                       <p className="mt-1 text-xs text-status-failed">
@@ -697,9 +703,9 @@ export function ServerFormDrawer({
                     {args.map((arg, idx) => (
                       <div
                         key={`${idx}-${arg}`}
-                        className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 font-mono text-xs"
+                        className="inline-flex items-center gap-1"
                       >
-                        <input
+                        <Input
                           type="text"
                           value={arg}
                           aria-label={`Argument ${idx + 1}`}
@@ -710,7 +716,9 @@ export function ServerFormDrawer({
                             );
                           }}
                           style={{ width: `${Math.max(4, arg.length + 1)}ch` }}
-                          className="max-w-xs bg-transparent outline-none"
+                          controlSize="sm"
+                          mono
+                          className="max-w-xs"
                         />
                         <button
                           type="button"
@@ -726,7 +734,7 @@ export function ServerFormDrawer({
                     ))}
                   </div>
                   <div className="mt-2 flex gap-2">
-                    <input
+                    <Input
                       type="text"
                       value={newArg}
                       onChange={(e) => setNewArg(e.target.value)}
@@ -738,7 +746,9 @@ export function ServerFormDrawer({
                         }
                       }}
                       placeholder="Add argument..."
-                      className="flex-1 rounded-md border border-input bg-background px-2.5 py-1 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+                      controlSize="sm"
+                      mono
+                      className="flex-1"
                     />
                     <Button
                       type="button"
@@ -761,13 +771,13 @@ export function ServerFormDrawer({
             ) : (
               <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
                 <div>
-                  <label
+                  <Label
                     htmlFor="http-url"
-                    className="mb-1 block text-xs font-medium"
+                    className="mb-1 block"
                   >
                     Endpoint URL
-                  </label>
-                  <input
+                  </Label>
+                  <Input
                     id="http-url"
                     type="url"
                     value={url}
@@ -777,7 +787,8 @@ export function ServerFormDrawer({
                         ? "https://mcp.example.com/sse"
                         : "https://mcp.example.com/mcp"
                     }
-                    className="w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+                    mono
+                    aria-invalid={fieldErrors.url ? true : undefined}
                   />
                   {fieldErrors.url && (
                     <p className="mt-1 text-xs text-status-failed">
@@ -786,19 +797,17 @@ export function ServerFormDrawer({
                   )}
                 </div>
 
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs">
-                  <input
-                    type="checkbox"
+                <Label className="inline-flex cursor-pointer items-center gap-2">
+                  <Checkbox
                     checked={acceptEncodingIdentity}
                     onChange={(e) =>
                       setAcceptEncodingIdentity(e.target.checked)
                     }
-                    className="rounded-sm border-input"
                   />
                   <span>
                     Send <code className="font-mono">Accept-Encoding: identity</code>
                   </span>
-                </label>
+                </Label>
               </div>
             )}
 
@@ -834,7 +843,7 @@ export function ServerFormDrawer({
                 <div className="space-y-2">
                   {(isStdio ? envRows : headerRows).map((row) => (
                     <div key={row.id} className="flex items-center gap-2">
-                      <input
+                      <Input
                         type="text"
                         value={row.key}
                         onChange={(e) =>
@@ -842,9 +851,11 @@ export function ServerFormDrawer({
                         }
                         placeholder={isStdio ? "GITHUB_TOKEN" : "Authorization"}
                         aria-label={isStdio ? "Env key" : "Header key"}
-                        className="w-2/5 rounded-md border border-input bg-background px-2.5 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+                        controlSize="sm"
+                        mono
+                        className="w-2/5"
                       />
-                      <input
+                      <Input
                         type="text"
                         value={row.value}
                         onChange={(e) =>
@@ -852,7 +863,9 @@ export function ServerFormDrawer({
                         }
                         placeholder="${secret:GITHUB_TOKEN}"
                         aria-label={isStdio ? "Env value" : "Header value"}
-                        className="flex-1 rounded-md border border-input bg-background px-2.5 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+                        controlSize="sm"
+                        mono
+                        className="flex-1"
                       />
                       <SecretVaultPicker
                         onSelectRef={(ref) =>
@@ -878,88 +891,85 @@ export function ServerFormDrawer({
             {/* Session, Startup, Restart & Timeout Controls */}
             <div className="grid grid-cols-1 gap-3 rounded-lg border border-border p-4 sm:grid-cols-3">
               <div>
-                <label
+                <Label
                   htmlFor="server-session-mode"
-                  className="mb-1 block text-xs font-medium"
+                  className="mb-1 block"
                 >
                   Session Mode
-                </label>
-                <select
+                </Label>
+                <Select
                   id="server-session-mode"
                   value={sessionMode}
                   onChange={(e) => setSessionMode(e.target.value as SessionMode)}
-                  className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="shared_pool">Shared pool</option>
                   <option value="per_session">Per-session</option>
-                </select>
+                </Select>
               </div>
 
               <div>
-                <label
+                <Label
                   htmlFor="server-startup-mode"
-                  className="mb-1 block text-xs font-medium"
+                  className="mb-1 block"
                 >
                   Startup Mode
-                </label>
-                <select
+                </Label>
+                <Select
                   id="server-startup-mode"
                   value={startupMode}
                   onChange={(e) => setStartupMode(e.target.value as StartupMode)}
-                  className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="eager">Eager (on boot)</option>
                   <option value="on_demand">On-demand</option>
-                </select>
+                </Select>
               </div>
 
               <div>
-                <label
+                <Label
                   htmlFor="server-restart-policy"
-                  className="mb-1 block text-xs font-medium"
+                  className="mb-1 block"
                 >
                   Restart Policy
-                </label>
-                <select
+                </Label>
+                <Select
                   id="server-restart-policy"
                   value={restartPolicy}
                   onChange={(e) =>
                     setRestartPolicy(e.target.value as RestartPolicy)
                   }
-                  className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="on_failure">On failure</option>
                   <option value="always">Always</option>
                   <option value="never">Never</option>
-                </select>
+                </Select>
               </div>
 
               <div>
-                <label
+                <Label
                   htmlFor="server-max-sessions"
-                  className="mb-1 block text-xs font-medium"
+                  className="mb-1 block"
                 >
                   Max Sessions
-                </label>
-                <input
+                </Label>
+                <Input
                   id="server-max-sessions"
                   type="number"
                   min={1}
                   max={64}
                   value={maxSessions}
                   onChange={(e) => setMaxSessions(Number(e.target.value) || 1)}
-                  className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+                  mono
                 />
               </div>
 
               <div>
-                <label
+                <Label
                   htmlFor="server-ping-interval"
-                  className="mb-1 block text-xs font-medium"
+                  className="mb-1 block"
                 >
                   Ping Interval (s)
-                </label>
-                <input
+                </Label>
+                <Input
                   id="server-ping-interval"
                   type="number"
                   min={5}
@@ -968,18 +978,18 @@ export function ServerFormDrawer({
                   onChange={(e) =>
                     setPingIntervalS(Number(e.target.value) || 30)
                   }
-                  className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+                  mono
                 />
               </div>
 
               <div>
-                <label
+                <Label
                   htmlFor="server-request-timeout"
-                  className="mb-1 block text-xs font-medium"
+                  className="mb-1 block"
                 >
                   Request Timeout (s)
-                </label>
-                <input
+                </Label>
+                <Input
                   id="server-request-timeout"
                   type="number"
                   min={5}
@@ -988,7 +998,7 @@ export function ServerFormDrawer({
                   onChange={(e) =>
                     setRequestTimeoutS(Number(e.target.value) || 60)
                   }
-                  className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+                  mono
                 />
               </div>
             </div>
@@ -996,32 +1006,29 @@ export function ServerFormDrawer({
             {/* Tags & Enabled */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label
+                <Label
                   htmlFor="server-tags"
-                  className="mb-1 block text-xs font-medium"
+                  className="mb-1 block"
                 >
                   Tags <span className="text-muted-foreground">(comma-separated)</span>
-                </label>
-                <input
+                </Label>
+                <Input
                   id="server-tags"
                   type="text"
                   value={tagsText}
                   onChange={(e) => setTagsText(e.target.value)}
                   placeholder="git, dev, local"
-                  className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
 
               <div className="flex items-end pb-1.5">
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium">
-                  <input
-                    type="checkbox"
+                <Label className="inline-flex cursor-pointer items-center gap-2">
+                  <Checkbox
                     checked={enabled}
                     onChange={(e) => setEnabled(e.target.checked)}
-                    className="rounded-sm border-input"
                   />
                   <span>Enabled (hot-reload immediately)</span>
-                </label>
+                </Label>
               </div>
             </div>
 

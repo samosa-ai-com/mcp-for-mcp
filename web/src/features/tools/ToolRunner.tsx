@@ -5,6 +5,7 @@ import { api, ApiClientError } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Checkbox, Input, Label, Select, Textarea } from "@/components/ui/field";
 import type {
   ToolCatalogItemDTO,
   ToolInvokeRequestDTO,
@@ -180,28 +181,21 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                 return (
                   <div key={field.name} className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor={inputId}
-                        className="font-mono text-xs font-medium text-foreground"
-                      >
+                      <Label htmlFor={inputId} className="font-mono">
                         {field.name}
                         {field.required && (
                           <span className="ml-0.5 text-status-failed">*</span>
                         )}
-                      </label>
+                      </Label>
                       <span className="font-mono text-xs text-muted-foreground">
                         {field.kind}
                       </span>
                     </div>
 
                     {field.kind === "boolean" ? (
-                      <label
-                        htmlFor={inputId}
-                        className="flex cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-xs"
-                      >
-                        <input
+                      <div className="flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2">
+                        <Checkbox
                           id={inputId}
-                          type="checkbox"
                           checked={Boolean(val)}
                           onChange={(e) =>
                             setFormState((prev) => ({
@@ -209,14 +203,13 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                               [field.name]: e.target.checked,
                             }))
                           }
-                          className="h-4 w-4 rounded-sm border-border"
                         />
-                        <span className="text-foreground">
+                        <Label htmlFor={inputId} className="cursor-pointer">
                           {val ? "true" : "false"}
-                        </span>
-                      </label>
+                        </Label>
+                      </div>
                     ) : field.kind === "enum" ? (
-                      <select
+                      <Select
                         id={inputId}
                         value={typeof val === "string" ? val : ""}
                         onChange={(e) =>
@@ -225,7 +218,6 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                             [field.name]: e.target.value,
                           }))
                         }
-                        className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {!field.required && (
                           <option value="">(optional)</option>
@@ -235,9 +227,9 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                             {opt}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     ) : field.kind === "json" ? (
-                      <textarea
+                      <Textarea
                         id={inputId}
                         rows={3}
                         value={typeof val === "string" ? val : ""}
@@ -248,10 +240,10 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                           }))
                         }
                         placeholder='{"key": "value"}'
-                        className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                        mono
                       />
                     ) : (
-                      <input
+                      <Input
                         id={inputId}
                         type={
                           field.kind === "number" || field.kind === "integer"
@@ -271,7 +263,6 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                             ? String(field.defaultValue)
                             : undefined
                         }
-                        className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
                     )}
 
@@ -287,32 +278,27 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           )
         ) : (
           <div className="space-y-1.5">
-            <label
-              htmlFor="raw-json-args"
-              className="block font-mono text-xs font-medium text-foreground"
-            >
+            <Label htmlFor="raw-json-args" className="block font-mono">
               Arguments (JSON)
-            </label>
-            <textarea
+            </Label>
+            <Textarea
               id="raw-json-args"
               rows={6}
               value={rawJson}
               onChange={(e) => setRawJson(e.target.value)}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              mono
             />
           </div>
         )}
 
         {previewAgentId && (
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
+          <Label className="flex cursor-pointer items-center gap-2">
+            <Checkbox
               checked={simulateAsAgent}
               onChange={(e) => setSimulateAsAgent(e.target.checked)}
-              className="h-3.5 w-3.5 rounded-sm border-border"
             />
             <span>Simulate policy check as previewed agent</span>
-          </label>
+          </Label>
         )}
 
         {validationError && (
