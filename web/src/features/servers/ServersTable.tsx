@@ -78,7 +78,7 @@ export function ServersTable({
                   </Badge>
                 )}
               </div>
-              <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
+              <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-muted-foreground">
                 <span
                   className={cn(
                     "whitespace-nowrap",
