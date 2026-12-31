@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useInRouterContext,
+  useSearchParams,
+} from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   Bot,
-  Clock,
   Edit3,
   KeyRound,
-  Pin,
   Plus,
   RefreshCw,
   Shield,
@@ -18,15 +20,18 @@ import {
   buildPermissionsPrompt,
 } from "@/lib/agentPrompts";
 import { cn } from "@/lib/utils";
-import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
+import {
+  AgentPromptButton,
+  AgentPromptModal,
+} from "@/components/agent/AgentPromptModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
 import { pushToast } from "@/components/ui/toast";
 import { AgentFormModal } from "./AgentFormModal";
+import { MachineSettings } from "./MachineSettings";
 import { MachinesSidebar } from "./MachinesSidebar";
 import { PermissionMatrix } from "./PermissionMatrix";
 import { TokensTab } from "./TokensTab";
@@ -42,21 +47,137 @@ import {
   type OsHint,
 } from "./utils";
 
-type AgentTab = "matrix" | "tokens";
-type ScopeView = "agents" | "machine_ceiling";
+type AgentTab = "permissions" | "tokens";
+type MachineView = "agents" | "machine_limits" | "machine_settings";
 
-export default function ClientsPage() {
-  const queryClient = useQueryClient();
+interface ClientsView {
+  machineId: string | null;
+  agentId: string | null;
+  machineView: MachineView;
+  agentTab: AgentTab;
+  setMachineId: (id: string | null) => void;
+  setAgentId: (id: string | null) => void;
+  setMachineView: (view: MachineView) => void;
+  setAgentTab: (tab: AgentTab) => void;
+  selectMachine: (id: string) => void;
+}
 
-  const [selectedMachineId, setSelectedMachineId] = useState<string | null>(
-    null
+function parseMachineView(raw: string | null): MachineView {
+  if (raw === "limits" || raw === "machine_limits") return "machine_limits";
+  if (raw === "settings" || raw === "machine_settings") {
+    return "machine_settings";
+  }
+  return "agents";
+}
+
+function parseAgentTab(raw: string | null): AgentTab {
+  return raw === "tokens" ? "tokens" : "permissions";
+}
+
+function useLocalClientsView(): ClientsView {
+  const [machineId, setMachineId] = useState<string | null>(null);
+  const [agentId, setAgentId] = useState<string | null>(null);
+  const [machineView, setMachineView] = useState<MachineView>("agents");
+  const [agentTab, setAgentTab] = useState<AgentTab>("permissions");
+  const selectMachine = useCallback((id: string) => {
+    setMachineId(id);
+    setAgentId(null);
+    setMachineView("agents");
+  }, []);
+  return {
+    machineId,
+    agentId,
+    machineView,
+    agentTab,
+    setMachineId,
+    setAgentId,
+    setMachineView,
+    setAgentTab,
+    selectMachine,
+  };
+}
+
+function ClientsPageWithRouter() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const machineId = searchParams.get("machine");
+  const agentId = searchParams.get("agent");
+  const machineView = parseMachineView(searchParams.get("view"));
+  const agentTab = parseAgentTab(searchParams.get("tab"));
+
+  const updateParams = useCallback(
+    (updates: Record<string, string | null>) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const [key, value] of Object.entries(updates)) {
+            if (value === null) {
+              next.delete(key);
+            } else {
+              next.set(key, value);
+            }
+          }
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
   );
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<AgentTab>("matrix");
-  const [scopeView, setScopeView] = useState<ScopeView>("agents");
+
+  const setMachineId = useCallback(
+    (id: string | null) => updateParams({ machine: id, agent: null }),
+    [updateParams]
+  );
+  const setAgentId = useCallback(
+    (id: string | null) => updateParams({ agent: id }),
+    [updateParams]
+  );
+  const setMachineView = useCallback(
+    (nextView: MachineView) =>
+      updateParams({
+        view:
+          nextView === "agents"
+            ? null
+            : nextView === "machine_limits"
+              ? "limits"
+              : "settings",
+      }),
+    [updateParams]
+  );
+  const setAgentTab = useCallback(
+    (nextTab: AgentTab) =>
+      updateParams({ tab: nextTab === "permissions" ? null : "tokens" }),
+    [updateParams]
+  );
+  const selectMachine = useCallback(
+    (id: string) =>
+      updateParams({ machine: id, agent: null, view: null }),
+    [updateParams]
+  );
+
+  return (
+    <ClientsPageContent
+      view={{
+        machineId,
+        agentId,
+        machineView,
+        agentTab,
+        setMachineId,
+        setAgentId,
+        setMachineView,
+        setAgentTab,
+        selectMachine,
+      }}
+    />
+  );
+}
+
+function ClientsPageContent({ view }: { view: ClientsView }) {
+  const queryClient = useQueryClient();
 
   const [agentModalOpen, setAgentModalOpen] = useState(false);
   const [editingAgent, setEditingAgent] = useState<AgentDTO | null>(null);
+  const [agentPromptOpen, setAgentPromptOpen] = useState(false);
 
   const machinesQuery = useQuery({
     queryKey: ["machines"],
@@ -75,18 +196,19 @@ export default function ClientsPage() {
 
   // Auto-select first machine when loaded
   useEffect(() => {
+    if (!machinesQuery.isSuccess) return;
     if (machines.length === 0) {
-      setSelectedMachineId(null);
+      if (view.machineId !== null) view.setMachineId(null);
       return;
     }
-    if (!selectedMachineId || !machines.some((m) => m.id === selectedMachineId)) {
-      setSelectedMachineId(machines[0].id);
+    if (!view.machineId || !machines.some((m) => m.id === view.machineId)) {
+      view.setMachineId(machines[0].id);
     }
-  }, [machines, selectedMachineId]);
+  }, [machines, machinesQuery.isSuccess, view]);
 
   const selectedMachine = useMemo(
-    () => machines.find((m) => m.id === selectedMachineId) ?? null,
-    [machines, selectedMachineId]
+    () => machines.find((m) => m.id === view.machineId) ?? null,
+    [machines, view.machineId]
   );
 
   const machineAgents = useMemo(() => {
@@ -105,21 +227,22 @@ export default function ClientsPage() {
 
   // Auto-select first agent when machine changes
   useEffect(() => {
+    if (!selectedMachine || agentsQuery.isLoading) return;
     if (machineAgents.length === 0) {
-      setSelectedAgentId(null);
+      if (view.agentId !== null) view.setAgentId(null);
       return;
     }
     if (
-      !selectedAgentId ||
-      !machineAgents.some((a) => a.id === selectedAgentId)
+      !view.agentId ||
+      !machineAgents.some((a) => a.id === view.agentId)
     ) {
-      setSelectedAgentId(machineAgents[0].id);
+      view.setAgentId(machineAgents[0].id);
     }
-  }, [machineAgents, selectedAgentId]);
+  }, [agentsQuery.isLoading, machineAgents, selectedMachine, view]);
 
   const selectedAgent = useMemo(
-    () => machineAgents.find((a) => a.id === selectedAgentId) ?? null,
-    [machineAgents, selectedAgentId]
+    () => machineAgents.find((a) => a.id === view.agentId) ?? null,
+    [machineAgents, view.agentId]
   );
 
   const createMachineMutation = useMutation({
@@ -130,9 +253,10 @@ export default function ClientsPage() {
       allowed_cidrs: string[] | null;
       enabled: boolean;
     }) => api.post<MachineDTO>("/api/v1/machines", payload),
-    onSuccess: (created) => {
-      void queryClient.invalidateQueries({ queryKey: ["machines"] });
-      setSelectedMachineId(created.id);
+    onSuccess: async (created) => {
+      // Wait for the list, or the selection falls back to the first machine.
+      await queryClient.invalidateQueries({ queryKey: ["machines"] });
+      view.selectMachine(created.id);
       pushToast(`Created machine ${created.display_name}`);
     },
   });
@@ -195,12 +319,12 @@ export default function ClientsPage() {
         payload
       );
     },
-    onSuccess: (saved) => {
-      void queryClient.invalidateQueries({ queryKey: ["agents"] });
+    onSuccess: async (saved) => {
+      await queryClient.invalidateQueries({ queryKey: ["agents"] });
       void queryClient.invalidateQueries({ queryKey: ["machines"] });
       setAgentModalOpen(false);
       setEditingAgent(null);
-      setSelectedAgentId(saved.id);
+      view.setAgentId(saved.id);
       pushToast(
         editingAgent
           ? `Updated agent ${saved.display_name}`
@@ -240,11 +364,14 @@ export default function ClientsPage() {
   if (machinesQuery.isLoading) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Machines, agents, and permissions
-        </h1>
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Machines, the agents on them, and which tools each may use.
+          </p>
+        </div>
         <div className="flex flex-col gap-4 lg:flex-row">
-          <Skeleton className="h-96 w-full lg:w-80" />
+          <Skeleton className="h-96 w-full lg:w-72 xl:w-80" />
           <Skeleton className="h-96 flex-1" />
         </div>
       </div>
@@ -254,12 +381,15 @@ export default function ClientsPage() {
   if (machinesQuery.isError) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Machines, agents, and permissions
-        </h1>
-        <Card className="border-destructive/40">
-          <CardContent className="flex items-center justify-between gap-4 p-4">
-            <div className="flex items-center gap-2 text-sm text-destructive">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Machines, the agents on them, and which tools each may use.
+          </p>
+        </div>
+        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-2 text-sm text-status-failed">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>
                 {machinesQuery.error instanceof Error
@@ -276,22 +406,19 @@ export default function ClientsPage() {
               <RefreshCw className="h-3.5 w-3.5" />
               Retry
             </Button>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Machines, agents, and permissions
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Manage machines, allowed IP addresses, tokens, and which tools
-            each agent can use.
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Machines, the agents on them, and which tools each may use.
           </p>
         </div>
 
@@ -328,226 +455,248 @@ export default function ClientsPage() {
         <MachinesSidebar
           machines={machines}
           selectedMachineId={selectedMachine?.id ?? null}
-          onSelectMachine={(id) => {
-            setSelectedMachineId(id);
-            setScopeView("agents");
-          }}
-          onToggleKillSwitch={async (m) => {
-            await killSwitchMutation.mutateAsync(m);
-          }}
-          onSaveCidrs={async (machineId, cidrs) => {
-            await cidrMutation.mutateAsync({ machineId, cidrs });
-          }}
+          onSelectMachine={(id) => view.selectMachine(id)}
           onCreateMachine={async (payload) => {
             await createMachineMutation.mutateAsync(payload);
           }}
-          isSavingKillSwitch={killSwitchMutation.isPending}
-          isSavingCidrs={cidrMutation.isPending}
           isCreatingMachine={createMachineMutation.isPending}
         />
 
-        <section aria-label="Selected machine details" className="min-w-0 flex-1 space-y-4">
+        <section
+          aria-label="Selected machine details"
+          className="min-w-0 flex-1"
+        >
           {!selectedMachine ? (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center gap-2 p-10 text-center">
-                <Bot className="h-8 w-8 text-muted-foreground" />
-                <p className="text-sm font-medium">No machine selected</p>
-                <p className="text-xs text-muted-foreground">
-                  Register a machine in the sidebar to add agents and configure
-                  permissions.
-                </p>
-              </CardContent>
-            </Card>
+            <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border p-10 text-center">
+              <Bot className="h-8 w-8 text-muted-foreground" />
+              <p className="text-sm font-medium">No machine selected</p>
+              <p className="text-xs text-muted-foreground">
+                Add a machine to configure its agents and permissions.
+              </p>
+            </div>
           ) : (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold">
-                    {selectedMachine.display_name}
-                  </span>
-                  <code className="font-mono text-xs text-muted-foreground">
-                    {selectedMachine.slug}
-                  </code>
-                  <Badge
-                    variant={selectedMachine.enabled ? "healthy" : "failed"}
-                    className="text-xs"
-                  >
-                    {selectedMachine.enabled ? "On" : "Off"}
-                  </Badge>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Tabs
-                    label="Machine view"
-                    value={scopeView}
-                    onValueChange={setScopeView}
-                    items={[
-                      {
-                        value: "agents",
-                        label: `Agents (${machineAgents.length})`,
-                      },
-                      { value: "machine_ceiling", label: "Machine limits" },
-                    ]}
-                  />
-
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => {
-                      setEditingAgent(null);
-                      setAgentModalOpen(true);
-                    }}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    New agent
-                  </Button>
-                </div>
+            <div className="min-w-0 space-y-3">
+              <div className="min-w-0">
+                <h2 className="break-words text-base font-semibold tracking-tight">
+                  {selectedMachine.display_name}
+                </h2>
+                <code className="break-all font-mono text-xs text-muted-foreground">
+                  {selectedMachine.slug}
+                </code>
               </div>
 
-              {scopeView === "machine_ceiling" ? (
-                <Card>
-                  <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
-                    <CardTitle className="text-base">
-                      Machine limits for {selectedMachine.display_name}
-                    </CardTitle>
-                    <AgentPromptButton
-                      label="Copy prompt for AI"
-                      modalTitle={`Configure machine limits for ${selectedMachine.display_name}`}
-                      modalDescription="Generate a prompt to update this machine's access rules."
-                      buildPrompt={({ gatewayUrl, adminPat }) =>
-                        buildPermissionsPrompt({
-                          gatewayUrl,
-                          adminPat,
-                          scopeType: "machine",
-                          machine: {
-                            id: selectedMachine.id,
-                            slug: selectedMachine.slug,
-                            display_name: selectedMachine.display_name,
-                          },
-                        })
-                      }
-                    />
-                  </CardHeader>
-                  <CardContent>
+              <Tabs
+                label="Machine view"
+                value={view.machineView}
+                onValueChange={view.setMachineView}
+                items={[
+                  {
+                    value: "agents",
+                    label: `Agents (${machineAgents.length})`,
+                  },
+                  { value: "machine_limits", label: "Machine limits" },
+                  { value: "machine_settings", label: "Machine settings" },
+                ]}
+              />
+
+              <div className="min-w-0 pt-1">
+                {view.machineView === "machine_limits" && (
+                  <div className="space-y-3">
+                    <div className="flex justify-end">
+                      <AgentPromptButton
+                        label="Copy prompt for AI"
+                        modalTitle={`Configure machine limits for ${selectedMachine.display_name}`}
+                        modalDescription="Generate a prompt to update this machine's access rules."
+                        buildPrompt={({ gatewayUrl, adminPat }) =>
+                          buildPermissionsPrompt({
+                            gatewayUrl,
+                            adminPat,
+                            scopeType: "machine",
+                            machine: {
+                              id: selectedMachine.id,
+                              slug: selectedMachine.slug,
+                              display_name: selectedMachine.display_name,
+                            },
+                          })
+                        }
+                      />
+                    </div>
                     <PermissionMatrix
                       scopeType="machine"
                       scopeId={selectedMachine.id}
                     />
-                  </CardContent>
-                </Card>
-              ) : machineAgents.length === 0 ? (
-                <Card>
-                  <CardContent className="flex flex-col items-center justify-center gap-3 p-10 text-center">
-                    <Bot className="h-8 w-8 text-muted-foreground" />
-                    <div className="space-y-1">
-                      <p className="text-sm font-medium">
-                        No agents on {selectedMachine.display_name}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Create an agent (e.g. Cursor, Claude Code, Codex) to
-                        issue tokens and configure tool permissions.
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => {
-                        setEditingAgent(null);
-                        setAgentModalOpen(true);
-                      }}
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Create first agent
-                    </Button>
-                  </CardContent>
-                </Card>
-              ) : (
-                <>
-                  {/* Agent selector pills */}
-                  <div
-                    className="flex flex-wrap gap-2"
-                    role="tablist"
-                    aria-label="Agents on machine"
-                  >
-                    {machineAgents.map((agent) => {
-                      const active = agent.id === selectedAgent?.id;
-                      return (
-                        <button
-                          key={agent.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          onClick={() => setSelectedAgentId(agent.id)}
-                          className={cn(
-                            "flex min-h-10 items-center gap-2 rounded-md border px-3 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
-                            active
-                              ? "border-primary bg-accent/60 font-medium text-foreground shadow-xs"
-                              : "border-border bg-card text-muted-foreground hover:bg-accent/30 hover:text-foreground"
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              "h-2 w-2 rounded-full",
-                              agent.enabled
-                                ? "bg-status-healthy"
-                                : "bg-status-failed"
-                            )}
-                          />
-                          <span>{agent.display_name}</span>
-                          <code className="font-mono text-xs text-muted-foreground">
-                            {agent.slug}
-                          </code>
-                        </button>
-                      );
-                    })}
                   </div>
+                )}
 
-                  {selectedAgent && (
-                    <Card>
-                      <CardHeader className="space-y-3 border-b border-border pb-4">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                              <CardTitle>
-                                {selectedAgent.display_name}
-                              </CardTitle>
-                              <code className="font-mono text-xs text-muted-foreground">
-                                {selectedAgent.slug}
-                              </code>
-                              <Badge variant="outline">
-                                {CLIENT_TYPE_LABELS[selectedAgent.client_type]}
-                              </Badge>
-                              {!selectedAgent.enabled && (
-                                <Badge variant="failed">Disabled</Badge>
-                              )}
-                            </div>
+                {view.machineView === "machine_settings" && (
+                  <MachineSettings
+                    machine={selectedMachine}
+                    onToggleKillSwitch={(machine) =>
+                      killSwitchMutation.mutate(machine)
+                    }
+                    onSaveCidrs={async (machineId, cidrs) => {
+                      await cidrMutation.mutateAsync({ machineId, cidrs });
+                    }}
+                    isSavingKillSwitch={killSwitchMutation.isPending}
+                    isSavingCidrs={cidrMutation.isPending}
+                  />
+                )}
 
-                            <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-                              <span className="inline-flex items-center gap-1">
-                                <Clock className="h-3.5 w-3.5" />
-                                Last seen:{" "}
-                                {formatRelativeTime(selectedAgent.last_seen_at)}
-                              </span>
-                              <span>
-                                {selectedAgent.effective_server_count} servers ·{" "}
-                                {selectedAgent.effective_tool_count} tools
-                              </span>
-                              <span>
-                                {selectedAgent.active_token_count} active{" "}
+                {view.machineView === "agents" && (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {machineAgents.length > 0 && (
+                        <div
+                          role="group"
+                          aria-label="Agents on machine"
+                          className="flex min-w-0 flex-wrap items-center gap-1.5"
+                        >
+                          {machineAgents.map((agent) => {
+                            const active = agent.id === selectedAgent?.id;
+                            return (
+                              <button
+                                key={agent.id}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => view.setAgentId(agent.id)}
+                                className={cn(
+                                  "inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                  active
+                                    ? "border-primary bg-accent font-medium text-accent-foreground"
+                                    : "border-border bg-card text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+                                )}
+                              >
+                                {!agent.enabled && (
+                                  <>
+                                    <span
+                                      className="h-2 w-2 shrink-0 rounded-full bg-status-failed"
+                                      aria-hidden="true"
+                                    />
+                                    <span className="sr-only">Off. </span>
+                                  </>
+                                )}
+                                <span className="break-words text-left">
+                                  {agent.display_name}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setEditingAgent(null);
+                          setAgentModalOpen(true);
+                        }}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        New agent
+                      </Button>
+                    </div>
+
+                    {machineAgents.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border p-8 text-center">
+                        <Bot className="h-8 w-8 text-muted-foreground" />
+                        <p className="text-sm font-medium">
+                          No agents on {selectedMachine.display_name}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Create an agent, such as Cursor, Claude Code or Codex,
+                          to issue tokens and choose which tools it may use.
+                        </p>
+                      </div>
+                    ) : null}
+
+                    {selectedAgent && (
+                      <div className="space-y-4 pt-1">
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="break-words text-base font-semibold tracking-tight">
+                                  {selectedAgent.display_name}
+                                </h3>
+                                {!selectedAgent.enabled && (
+                                  <Badge variant="failed">Disabled</Badge>
+                                )}
+                              </div>
+                              <p className="text-xs text-muted-foreground">
+                                {CLIENT_TYPE_LABELS[selectedAgent.client_type]}{" "}
+                                ·{" "}
+                                {selectedAgent.last_seen_at
+                                  ? `Last seen ${formatRelativeTime(selectedAgent.last_seen_at)}`
+                                  : "Never connected"}{" "}
+                                · {selectedAgent.effective_server_count}{" "}
+                                {selectedAgent.effective_server_count === 1
+                                  ? "server"
+                                  : "servers"}
+                                , {selectedAgent.effective_tool_count}{" "}
+                                {selectedAgent.effective_tool_count === 1
+                                  ? "tool"
+                                  : "tools"}{" "}
+                                · {selectedAgent.active_token_count} active{" "}
                                 {selectedAgent.active_token_count === 1
                                   ? "token"
-                                  : "tokens"}
-                              </span>
+                                  : "tokens"}{" "}
+                                {selectedAgent.pinned_tools.length > 0 && (
+                                  <>
+                                    · Pinned tools:{" "}
+                                    {selectedAgent.pinned_tools.map(
+                                      (name, index) => (
+                                        <span key={name}>
+                                          {index > 0 ? ", " : ""}
+                                          <code className="break-all font-mono">
+                                            {name}
+                                          </code>
+                                        </span>
+                                      )
+                                    )}
+                                  </>
+                                )}
+                              </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setEditingAgent(selectedAgent);
+                                  setAgentModalOpen(true);
+                                }}
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                                Edit agent
+                              </Button>
+
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setAgentPromptOpen(true)}
+                              >
+                                <Bot className="h-3.5 w-3.5" />
+                                Copy prompt for AI
+                              </Button>
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="text-xs font-medium text-muted-foreground">
+                              Discovery mode
+                            </span>
                             <SegmentedControl
                               label="Discovery mode"
                               value={selectedAgent.discovery_mode}
                               disabled={discoveryModeMutation.isPending}
                               onValueChange={(nextMode) => {
-                                if (selectedAgent.discovery_mode !== nextMode) {
+                                if (
+                                  selectedAgent.discovery_mode !== nextMode
+                                ) {
                                   discoveryModeMutation.mutate({
                                     agentId: selectedAgent.id,
                                     discoveryMode: nextMode,
@@ -566,73 +715,21 @@ export default function ClientsPage() {
                                 },
                               ]}
                             />
-
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                setEditingAgent(selectedAgent);
-                                setAgentModalOpen(true);
-                              }}
-                            >
-                              <Edit3 className="h-3.5 w-3.5" />
-                              Edit agent
-                            </Button>
-
-                            <AgentPromptButton
-                              label="Copy prompt for AI"
-                              modalTitle={`Configure permissions for ${selectedAgent.display_name}`}
-                              modalDescription="Generate a prompt for this machine and agent to choose which tools, resources, and prompts are allowed."
-                              buildPrompt={({ gatewayUrl, adminPat }) =>
-                                buildPermissionsPrompt({
-                                  gatewayUrl,
-                                  adminPat,
-                                  scopeType: "agent",
-                                  machine: {
-                                    id: selectedMachine.id,
-                                    slug: selectedMachine.slug,
-                                    display_name: selectedMachine.display_name,
-                                  },
-                                  agent: {
-                                    id: selectedAgent.id,
-                                    slug: selectedAgent.slug,
-                                    display_name: selectedAgent.display_name,
-                                    client_type: selectedAgent.client_type,
-                                  },
-                                })
-                              }
-                            />
+                            <span className="text-xs text-muted-foreground">
+                              {selectedAgent.discovery_mode === "direct"
+                                ? "All allowed tools are sent to the model up front."
+                                : "Search on demand sends fewer tool descriptions to the model."}
+                            </span>
                           </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                          <span className="inline-flex items-center gap-1 text-muted-foreground">
-                            <Pin className="h-3 w-3" />
-                            Pinned tools:
-                          </span>
-                          {selectedAgent.pinned_tools.length === 0 ? (
-                            <span className="text-muted-foreground">None</span>
-                          ) : (
-                            selectedAgent.pinned_tools.map((toolName) => (
-                              <Badge
-                                key={toolName}
-                                variant="secondary"
-                                className="font-mono text-xs"
-                              >
-                                {toolName}
-                              </Badge>
-                            ))
-                          )}
                         </div>
 
                         <Tabs
                           label="Agent configuration tabs"
-                          value={activeTab}
-                          onValueChange={setActiveTab}
+                          value={view.agentTab}
+                          onValueChange={view.setAgentTab}
                           items={[
                             {
-                              value: "matrix",
+                              value: "permissions",
                               label: "Permissions",
                               icon: Shield,
                             },
@@ -643,26 +740,26 @@ export default function ClientsPage() {
                             },
                           ]}
                         />
-                      </CardHeader>
 
-                      <CardContent className="pt-4">
-                        {activeTab === "matrix" ? (
-                          <PermissionMatrix
-                            scopeType="agent"
-                            scopeId={selectedAgent.id}
-                          />
-                        ) : (
-                          <TokensTab
-                            agentId={selectedAgent.id}
-                            agentDisplayName={selectedAgent.display_name}
-                          />
-                        )}
-                      </CardContent>
-                    </Card>
-                  )}
-                </>
-              )}
-            </>
+                        <div className="min-w-0">
+                          {view.agentTab === "permissions" ? (
+                            <PermissionMatrix
+                              scopeType="agent"
+                              scopeId={selectedAgent.id}
+                            />
+                          ) : (
+                            <TokensTab
+                              agentId={selectedAgent.id}
+                              agentDisplayName={selectedAgent.display_name}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
           )}
         </section>
       </div>
@@ -680,6 +777,46 @@ export default function ClientsPage() {
           await saveAgentMutation.mutateAsync(payload);
         }}
       />
+
+      {selectedMachine && selectedAgent && (
+        <AgentPromptModal
+          open={agentPromptOpen}
+          onClose={() => setAgentPromptOpen(false)}
+          title={`Configure permissions for ${selectedAgent.display_name}`}
+          description="Generate a prompt for this machine and agent to choose which tools, resources, and prompts are allowed."
+          buildPrompt={({ gatewayUrl, adminPat }) =>
+            buildPermissionsPrompt({
+              gatewayUrl,
+              adminPat,
+              scopeType: "agent",
+              machine: {
+                id: selectedMachine.id,
+                slug: selectedMachine.slug,
+                display_name: selectedMachine.display_name,
+              },
+              agent: {
+                id: selectedAgent.id,
+                slug: selectedAgent.slug,
+                display_name: selectedAgent.display_name,
+                client_type: selectedAgent.client_type,
+              },
+            })
+          }
+        />
+      )}
     </div>
   );
+}
+
+function ClientsPageWithoutRouter() {
+  const view = useLocalClientsView();
+  return <ClientsPageContent view={view} />;
+}
+
+export default function ClientsPage() {
+  const inRouter = useInRouterContext();
+  if (!inRouter) {
+    return <ClientsPageWithoutRouter />;
+  }
+  return <ClientsPageWithRouter />;
 }

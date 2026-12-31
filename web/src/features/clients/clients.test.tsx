@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ClientsPage from "./index";
 import { deriveServerMode, parseCidrInput } from "./utils";
@@ -275,7 +276,8 @@ describe("ClientsPage (Screen 6)", () => {
     renderWithQuery(<ClientsPage />);
 
     const ghRow = await screen.findByTestId("matrix-server-github");
-    expect(within(ghRow).getByRole("button", { name: "Custom 1/2" })).toHaveAttribute(
+    expect(within(ghRow).getByText("1 of 2 tools")).toBeInTheDocument();
+    expect(within(ghRow).getByRole("button", { name: "Custom" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -328,6 +330,9 @@ describe("ClientsPage (Screen 6)", () => {
 
     renderWithQuery(<ClientsPage />);
 
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "Machine settings" })
+    );
     const killSwitch = await screen.findByRole("switch", {
       name: "Allow this machine to connect: MacBook Pro",
     });
@@ -518,13 +523,15 @@ describe("ClientsPage (Screen 6)", () => {
       });
     });
 
-    // After 409, matrix rolls back to Custom 1/2 and refetches policy v8
-    expect(await screen.findByText("policy v8")).toBeInTheDocument();
+    // After 409, matrix rolls back to Custom and refetches the latest version
+    await waitFor(() => expect(matrixCalls).toBeGreaterThan(1));
+    expect(await screen.findByText("1 of 2 tools")).toBeInTheDocument();
     expect(
       within(screen.getByTestId("matrix-server-github")).getByRole("button", {
-        name: "Custom 1/2",
+        name: "Custom",
       })
     ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText(/policy v/)).not.toBeInTheDocument();
   });
 
   it("expands a server row, toggles individual tool checkboxes, and switches 3-state mode with optimistic PUT", async () => {
@@ -630,7 +637,7 @@ describe("ClientsPage (Screen 6)", () => {
     expect(
       within(ghRow).getByRole("button", { name: "All tools" })
     ).toHaveAttribute("aria-pressed", "true");
-    expect(await screen.findByText("policy v8")).toBeInTheDocument();
+    expect(within(ghRow).getByText("2 of 2 tools")).toBeInTheDocument();
 
     // Now switch server mode to Denied
     fireEvent.click(within(ghRow).getByRole("button", { name: "Denied" }));
@@ -647,6 +654,148 @@ describe("ClientsPage (Screen 6)", () => {
       "aria-pressed",
       "true"
     );
-    expect(await screen.findByText("policy v9")).toBeInTheDocument();
+    expect(within(ghRow).getByText("0 of 2 tools")).toBeInTheDocument();
+  });
+
+  it("moves the machine switch and allowed IP addresses into Machine settings", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/v1/machines") {
+        return jsonResponse({ items: [makeMachine()], total: 1 });
+      }
+      if (url === "/api/v1/agents") {
+        return jsonResponse({ items: [makeAgent()], total: 1 });
+      }
+      return jsonResponse(makeMatrix());
+    });
+    renderWithQuery(<ClientsPage />);
+
+    const tab = await screen.findByRole("tab", { name: "Machine settings" });
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    fireEvent.click(tab);
+
+    expect(
+      screen.getByRole("switch", { name: /Allow this machine to connect/ })
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Allowed IP addresses")).toHaveValue(
+      "192.168.1.0/24"
+    );
+  });
+
+  it("selects a machine right after it was added", async () => {
+    const machines = [makeMachine()];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/v1/machines" && init?.method === "POST") {
+        const added = {
+          ...makeMachine(),
+          id: "m-2",
+          slug: "studio",
+          display_name: "Studio",
+        };
+        machines.push(added);
+        return jsonResponse(added);
+      }
+      if (url === "/api/v1/machines") {
+        return jsonResponse({ items: [...machines], total: machines.length });
+      }
+      if (url === "/api/v1/agents") {
+        return jsonResponse({ items: [makeAgent()], total: 1 });
+      }
+      return jsonResponse(makeMatrix());
+    });
+    renderWithQuery(<ClientsPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add machine" }));
+    fireEvent.change(screen.getByLabelText("Display name"), {
+      target: { value: "Studio" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create machine" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Studio", level: 2 })
+    ).toBeInTheDocument();
+  });
+
+  it("shows what the selected agent can reach and its pinned tools", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/v1/machines") {
+        return jsonResponse({ items: [makeMachine()], total: 1 });
+      }
+      if (url === "/api/v1/agents") {
+        return jsonResponse({ items: [makeAgent()], total: 1 });
+      }
+      return jsonResponse(makeMatrix());
+    });
+    renderWithQuery(<ClientsPage />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Cursor IDE", level: 3 })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/2 servers, 3 tools/)).toBeInTheDocument();
+    expect(screen.getByText(/github__get_issue/)).toBeInTheDocument();
+  });
+
+  it("keeps the selected machine view and agent tabs in the address", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/v1/machines")) {
+        return jsonResponse({ items: [makeMachine()], total: 1 });
+      }
+      if (url.startsWith("/api/v1/agents")) {
+        return jsonResponse({ items: [makeAgent()], total: 1 });
+      }
+      if (url.startsWith("/api/v1/rules/matrix")) {
+        return jsonResponse(makeMatrix());
+      }
+      return jsonResponse({});
+    });
+
+    function LocationProbe() {
+      const location = useLocation();
+      return <div data-testid="location-search">{location.search}</div>;
+    }
+
+    renderWithQuery(
+      <MemoryRouter
+        initialEntries={["/clients?machine=m-1&agent=a-1&view=settings"]}
+      >
+        <Routes>
+          <Route
+            path="/clients"
+            element={
+              <>
+                <ClientsPage />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByRole("tab", { name: "Machine settings" })
+    ).toHaveAttribute("aria-selected", "true");
+    expect(
+      await screen.findByRole("switch", {
+        name: "Allow this machine to connect: MacBook Pro",
+      })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Agents/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId("location-search")).not.toHaveTextContent(
+        "view="
+      );
+    });
+
+    fireEvent.click(await screen.findByRole("tab", { name: /Tokens/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId("location-search")).toHaveTextContent(
+        "tab=tokens"
+      );
+    });
   });
 });

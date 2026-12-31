@@ -117,8 +117,9 @@ test("full E2E flow: setup -> import with secret extraction -> 4-stage test -> p
   await expect(echoCheckbox).toBeVisible();
   await echoCheckbox.click();
 
+  await expect(matrixRow.getByText("1 of 3 tools")).toBeVisible();
   await expect(
-    matrixRow.getByRole("button", { name: "Custom 1/3" })
+    matrixRow.getByRole("button", { name: "Custom" })
   ).toHaveAttribute("aria-pressed", "true");
 
   // Issue a client token via Tokens tab and capture from one-time modal
