@@ -17,9 +17,8 @@ import argparse
 import asyncio
 import os
 import socket
-import sqlite3
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, TextIO
@@ -30,10 +29,12 @@ from mcp_for_mcp.cli.client_servers import (
     PlannedServer,
     discover_client_servers,
     find_existing_server,
+    record_moved_entries,
     remote_gateway_url,
     unique_slug,
 )
 from mcp_for_mcp.cli.connect import EXIT_CONFIG_ERROR, EXIT_ERROR, EXIT_OK
+from mcp_for_mcp.cli.console import Prompt, confirm, join_names, plural, write_line
 from mcp_for_mcp.cli.onboard import (
     DEFAULT_SERVER_NAME,
     OnboardApiError,
@@ -51,14 +52,17 @@ from mcp_for_mcp.cli.onboard_clients import (
     ConfigMergeError,
     DetectedClient,
     detect_clients,
+    read_server_entries,
     remove_server_entries,
 )
 from mcp_for_mcp.cli.service import (
     CommandRunner,
+    LocalGateway,
     ServiceError,
     fetch_gateway_version,
     install_service,
     logs_hint,
+    resolve_local_gateway,
     service_definition_path,
     wait_until_healthy,
 )
@@ -66,31 +70,11 @@ from mcp_for_mcp.config import EnvConfig, ensure_data_dir
 from mcp_for_mcp.db.connection import open_connection
 from mcp_for_mcp.db.migrator import run_migrations
 from mcp_for_mcp.db.repositories import AppSettingsRepository
-from mcp_for_mcp.http.security import is_loopback_host
 from mcp_for_mcp.importers.secret_detector import detect_and_rewrite_secrets
-
-_DEFAULT_PORT = 8765
-_ANY_HOST = frozenset({"0.0.0.0", "::", ""})
-
-Prompt = Callable[[str], str]
 
 
 class SetupError(RuntimeError):
     """Setup cannot continue; the message says what to do next."""
-
-
-@dataclass(frozen=True, slots=True)
-class LocalGateway:
-    """Where the gateway on this machine listens."""
-
-    host: str
-    port: int
-    tls: bool
-
-    @property
-    def base_url(self) -> str:
-        host = f"[{self.host}]" if ":" in self.host else self.host
-        return f"http://{host}:{self.port}"
 
 
 @dataclass(slots=True)
@@ -104,37 +88,6 @@ class ImportOutcome:
     # Slugs whose original client entries are safe to remove once the tools are visible.
     replaceable: list[PlannedServer] = field(default_factory=list)
     secrets_stored: int = 0
-
-
-def _plural(count: int, noun: str, plural: str | None = None) -> str:
-    return f"{count} {noun}" if count == 1 else f"{count} {plural or noun + 's'}"
-
-
-def _join(names: Sequence[str]) -> str:
-    items = list(names)
-    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
-
-
-def resolve_local_gateway(cfg: EnvConfig, port: int | None) -> LocalGateway:
-    """Resolve the local gateway address: flag, then environment, then saved settings."""
-    saved_host, saved_port, tls = "127.0.0.1", _DEFAULT_PORT, False
-    if cfg.db_path.is_file():
-        try:
-            conn = sqlite3.connect(f"{cfg.db_path.absolute().as_uri()}?mode=ro", uri=True)
-            try:
-                row = conn.execute(
-                    "SELECT bind_host, bind_port, tls_enabled FROM app_settings WHERE id = 1"
-                ).fetchone()
-            finally:
-                conn.close()
-        except sqlite3.Error:
-            row = None
-        if row is not None:
-            saved_host, saved_port, tls = str(row[0]), int(row[1]), bool(row[2])
-    host = cfg.host or saved_host
-    if host in _ANY_HOST or is_loopback_host(host):
-        host = "127.0.0.1"
-    return LocalGateway(host=host, port=port or cfg.port or saved_port, tls=tls)
 
 
 def _port_in_use(gateway: LocalGateway) -> bool:
@@ -181,25 +134,10 @@ class _Setup:
         self.secrets: list[str] = [admin_pat] if admin_pat else []
 
     def say(self, text: str = "") -> None:
-        line = scrub_secrets(text, self.secrets)
-        encoding = getattr(self.out, "encoding", None) or "utf-8"
-        try:
-            line.encode(encoding)
-        except (UnicodeEncodeError, LookupError):
-            for symbol, plain in (("✓", "OK:"), ("✗", "FAILED:"), ("…", "...")):
-                line = line.replace(symbol, plain)
-            line = line.encode("ascii", "replace").decode("ascii")
-        self.out.write(line + "\n")
-        self.out.flush()
+        write_line(self.out, text, self.secrets)
 
     def confirm(self, question: str) -> bool:
-        if self.prompt is None:
-            return True
-        try:
-            answer = self.prompt(f"{question} [Y/n] ").strip().lower()
-        except EOFError:
-            return False
-        return answer in ("", "y", "yes")
+        return confirm(self.prompt, question)
 
     # -- background service -------------------------------------------------
 
@@ -293,7 +231,7 @@ class _Setup:
             if not items:
                 return outcome
 
-            self.say(f"  Testing {_plural(len(items), 'server')}…")
+            self.say(f"  Testing {plural(len(items), 'server')}…")
             response = await api.request_json(
                 "POST",
                 "/api/v1/importers/commit",
@@ -355,10 +293,10 @@ class _Setup:
         if running_version is not None:
             self.say(f"The gateway is already running at {self.gateway.base_url}.")
         if found.planned:
-            self.say(f"Found {_plural(len(found.planned), 'MCP server')} on this machine:")
+            self.say(f"Found {plural(len(found.planned), 'MCP server')} on this machine:")
             width = max(len(server.slug) for server in found.planned)
             for server in found.planned:
-                self.say(f"  {server.slug:<{width}}  from {_join(server.client_names)}")
+                self.say(f"  {server.slug:<{width}}  from {join_names(server.client_names)}")
         else:
             self.say("No MCP servers to move were found on this machine.")
         if found.left_alone:
@@ -367,7 +305,7 @@ class _Setup:
                 self.say(f"  {item.key} ({item.client.spec.display_name}): {item.reason}")
         if found.project_only_count:
             self.say(
-                f"Claude Code also has {_plural(found.project_only_count, 'server')} set up for "
+                f"Claude Code also has {plural(found.project_only_count, 'server')} set up for "
                 "single projects. Those are not moved."
             )
         for client, url in skipped_clients:
@@ -382,7 +320,7 @@ class _Setup:
         if found.planned:
             steps.append("test these servers and move them into the gateway")
         if targets:
-            names = _join([client.spec.display_name for client in targets])
+            names = join_names([client.spec.display_name for client in targets])
             steps.append(f"connect {names}")
         if not steps:
             return
@@ -398,13 +336,19 @@ class _Setup:
 
     def report_import(self, outcome: ImportOutcome) -> None:
         if outcome.imported:
-            slugs = _join([server.slug for server in outcome.imported])
+            slugs = join_names([server.slug for server in outcome.imported])
             self.say(f"✓ Moved into the gateway: {slugs}")
         if outcome.secrets_stored:
-            self.say(f"✓ Encrypted {_plural(outcome.secrets_stored, 'key')} in the gateway's vault")
+            self.say(f"✓ Encrypted {plural(outcome.secrets_stored, 'key')} in the gateway's vault")
         if outcome.existing:
-            slugs = _join([server.slug for server in outcome.existing])
+            slugs = join_names([server.slug for server in outcome.existing])
             self.say(f"✓ Already in the gateway: {slugs}")
+        unsure = [server for server in outcome.existing if server not in outcome.replaceable]
+        for server in unsure:
+            self.say(
+                f"  {server.slug} also stays in {join_names(server.client_names)}, because its key "
+                "may differ from the one in the gateway. Remove it there if you don't need both."
+            )
         for server, error in outcome.failed:
             first_line = error.strip().splitlines()[0] if error.strip() else "test failed"
             self.say(f"✗ {server.slug} did not pass its test and stays where it is: {first_line}")
@@ -417,7 +361,7 @@ class _Setup:
     def report_clients(self, report: OnboardReport) -> None:
         for result in report.clients:
             if result.verification_status == "ok":
-                count = _plural(result.verification_tool_count or 0, "tool")
+                count = plural(result.verification_tool_count or 0, "tool")
                 self.say(f"✓ Connected {result.display_name}: {count} available")
             else:
                 reason = (
@@ -464,6 +408,16 @@ class _Setup:
             if merged.changed:
                 backup = existing_backup or merged.backup_path
                 self.say(f"✓ Removed the original entries from {name}. Backup: {backup}")
+                try:
+                    left = read_server_entries(client)
+                    record_moved_entries(
+                        self.cfg.data_dir,
+                        client,
+                        backup_path=Path(str(backup)),
+                        keys=[entry.key for entry in entries if entry.key not in left],
+                    )
+                except (ConfigMergeError, OSError) as exc:
+                    self.say(f"  `uninstall` will not be able to put them back by itself: {exc}")
 
 
 def run_setup(
@@ -644,11 +598,11 @@ def _run_full_setup(
 
         removable = setup.removable_entries(outcome, report)
         if removable and not args.keep_originals:
-            names = _join([e[0].client.spec.display_name for e in removable.values()])
+            names = join_names([e[0].client.spec.display_name for e in removable.values()])
             total = sum(len(entries) for entries in removable.values())
             setup.say()
             if setup.confirm(
-                f"Remove the {_plural(total, 'original entry', 'original entries')} "
+                f"Remove the {plural(total, 'original entry', 'original entries')} "
                 f"from {names}, so tools are not listed twice? Backups are kept."
             ):
                 setup.remove_originals(removable, report)
@@ -669,4 +623,4 @@ def _run_full_setup(
     return exit_code
 
 
-__all__ = ["LocalGateway", "SetupError", "resolve_local_gateway", "run_setup"]
+__all__ = ["SetupError", "run_setup"]

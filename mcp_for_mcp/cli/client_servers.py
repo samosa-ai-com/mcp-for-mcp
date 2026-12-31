@@ -10,16 +10,18 @@ import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
-from pathlib import PurePath
+from pathlib import Path, PurePath
 from typing import Any
 from urllib.parse import urlsplit
 
 from mcp_for_mcp.cli.onboard_clients import (
+    CLIENT_SPECS_BY_ID,
     ConfigMergeError,
     DetectedClient,
     gateway_entry_key,
     read_server_entries,
 )
+from mcp_for_mcp.config import enforce_private_file_mode, ensure_data_dir
 from mcp_for_mcp.importers.parsers import ServerSpecDraft, _build_draft
 from mcp_for_mcp.importers.secret_detector import detect_and_rewrite_secrets
 
@@ -131,6 +133,31 @@ def remote_gateway_url(
             if host and host != own_host and host not in LOOPBACK_HOSTS:
                 return text
     return None
+
+
+def local_gateway_entries(
+    client: DetectedClient,
+    server_name: str,
+    *,
+    own_host: str,
+    port: int,
+) -> dict[str, Any]:
+    """Return the client's entries that connect it to the gateway on this machine."""
+    default_key = gateway_entry_key(client, server_name)
+    found: dict[str, Any] = {}
+    for key, raw in read_server_entries(client).items():
+        has_token = any(_CLIENT_TOKEN_RE.search(text) for text in _strings(raw))
+        for text in _strings(raw):
+            if not text.startswith(("http://", "https://")):
+                continue
+            try:
+                parts = urlsplit(text)
+                is_local = parts.hostname in LOOPBACK_HOSTS or parts.hostname == own_host
+                if is_local and (key == default_key or (has_token and parts.port == port)):
+                    found[key] = raw
+            except ValueError:
+                continue
+    return found
 
 
 def _normalize_entry(raw: Mapping[str, Any]) -> dict[str, Any]:
@@ -293,14 +320,89 @@ def find_existing_server(
     return None, False
 
 
+@dataclass(frozen=True, slots=True)
+class MovedEntries:
+    """Original entries that `setup` removed from one config file, and the backup that has them."""
+
+    client: DetectedClient
+    backup_path: Path
+    keys: tuple[str, ...]
+
+
+def moved_entries_path(data_dir: Path) -> Path:
+    return data_dir / "moved-entries.json"
+
+
+def load_moved_entries(data_dir: Path) -> list[MovedEntries]:
+    """Read what earlier `setup` runs moved. Raises ``ValueError`` when the record is damaged."""
+    path = moved_entries_path(data_dir)
+    if not path.is_file():
+        return []
+    try:
+        return [
+            MovedEntries(
+                client=DetectedClient(
+                    spec=CLIENT_SPECS_BY_ID[item["client"]],
+                    detected=True,
+                    config_path=Path(item["config_path"]),
+                    detection_reasons=(),
+                ),
+                backup_path=Path(item["backup_path"]),
+                keys=tuple(str(key) for key in item["keys"]),
+            )
+            for item in json.loads(path.read_text(encoding="utf-8"))
+        ]
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"{path} is damaged") from exc
+
+
+def record_moved_entries(
+    data_dir: Path,
+    client: DetectedClient,
+    *,
+    backup_path: Path,
+    keys: list[str],
+) -> None:
+    """Remember where removed entries can be found, so `uninstall` can put them back.
+
+    Only names and the backup's location are stored. The entries may hold keys, so they are not
+    copied anywhere else.
+    """
+    if not keys:
+        return
+    try:
+        moved = load_moved_entries(data_dir)
+    except ValueError as exc:
+        raise OSError(str(exc)) from exc
+    moved.append(MovedEntries(client, backup_path, tuple(keys)))
+    payload = [
+        {
+            "client": item.client.spec.id,
+            "config_path": str(item.client.config_path),
+            "backup_path": str(item.backup_path),
+            "keys": list(item.keys),
+        }
+        for item in moved
+    ]
+    ensure_data_dir(data_dir)
+    path = moved_entries_path(data_dir)
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    enforce_private_file_mode(path)
+
+
 __all__ = [
     "LOOPBACK_HOSTS",
     "ClientEntry",
     "DiscoveredServers",
     "LeftAlone",
+    "MovedEntries",
     "PlannedServer",
     "discover_client_servers",
     "find_existing_server",
+    "load_moved_entries",
+    "local_gateway_entries",
+    "moved_entries_path",
+    "record_moved_entries",
     "remote_gateway_url",
     "unique_slug",
 ]

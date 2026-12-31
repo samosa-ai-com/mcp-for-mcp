@@ -32,6 +32,8 @@ from mcp_for_mcp.cli.connect import (
 from mcp_for_mcp.cli.doctor import run_doctor
 from mcp_for_mcp.cli.onboard import DEFAULT_SERVER_NAME, run_onboard
 from mcp_for_mcp.cli.setup import run_setup
+from mcp_for_mcp.cli.status import run_status
+from mcp_for_mcp.cli.uninstall import run_uninstall
 from mcp_for_mcp.cli.update_check import check_for_update
 from mcp_for_mcp.cli.upgrade import run_rollback, run_upgrade
 from mcp_for_mcp.config import EnvConfig, ensure_data_dir
@@ -178,6 +180,44 @@ def _build_parser() -> argparse.ArgumentParser:
         "--no-start",
         action="store_true",
         help="With --service-only: install the service without starting it.",
+    )
+
+    status_parser = subparsers.add_parser(
+        "status",
+        help="Show whether the gateway, its servers and your apps are working.",
+        description="Check the gateway, its background service, its servers and connected apps.",
+        epilog="Exit codes: 0 = all good, 1 = something needs attention, 2 = config error.",
+    )
+    status_parser.add_argument(
+        "--port", type=_valid_port, default=None, help="Gateway port (default: saved setting)."
+    )
+    status_parser.add_argument(
+        "--json", dest="json_output", action="store_true", help="Machine-readable output."
+    )
+
+    uninstall_parser = subparsers.add_parser(
+        "uninstall",
+        help="Undo setup: restore your apps' own servers and remove the background service.",
+        description=(
+            "Put the original server entries back into your apps, disconnect them from this "
+            "gateway, and remove the background service. Shows what it will do and asks first. "
+            "The gateway's data is kept unless --purge is given."
+        ),
+        epilog="Exit codes: 0 = ok, 1 = something could not be undone, 2 = usage error.",
+    )
+    uninstall_parser.add_argument(
+        "-y", "--yes", action="store_true", help="Accept without asking."
+    )
+    uninstall_parser.add_argument(
+        "--dry-run", action="store_true", help="Show what would happen without changing anything."
+    )
+    uninstall_parser.add_argument(
+        "--purge",
+        action="store_true",
+        help="Also delete the gateway's servers, permissions, keys and history. Permanent.",
+    )
+    uninstall_parser.add_argument(
+        "--port", type=_valid_port, default=None, help="Gateway port (default: saved setting)."
     )
 
     serve_parser = subparsers.add_parser(
@@ -865,6 +905,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "setup":
         return run_setup(args)
+    if args.command == "status":
+        return run_status(args)
+    if args.command == "uninstall":
+        return run_uninstall(args)
     if args.command == "serve":
         return _run_serve(args)
     if args.command == "connect":

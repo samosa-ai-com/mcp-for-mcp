@@ -26,6 +26,7 @@ from typing import Literal
 import httpx
 
 from mcp_for_mcp.config import EnvConfig, enforce_private_dir_mode, ensure_data_dir
+from mcp_for_mcp.http.security import is_loopback_host
 
 SYSTEMD_UNIT_NAME = "mcp-for-mcp.service"
 LAUNCHD_LABEL = "dev.mcp-for-mcp"
@@ -40,6 +41,9 @@ _PASSTHROUGH_ENV = (
     "MFM_DISABLE_UPDATE_CHECK",
 )
 _FALLBACK_PATH_DIRS = ("/usr/local/bin", "/usr/bin", "/bin")
+
+_DEFAULT_PORT = 8765
+_ANY_HOST = frozenset({"0.0.0.0", "::", ""})
 
 CommandRunner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 ServiceManager = Literal["systemd", "launchd"]
@@ -57,6 +61,51 @@ class ServiceInstallResult:
     path: Path
     backup_path: Path | None = None
     notes: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class ServiceStatus:
+    """Whether the background service is installed and running."""
+
+    path: Path
+    installed: bool
+    running: bool
+
+
+@dataclass(frozen=True, slots=True)
+class LocalGateway:
+    """Where the gateway on this machine listens."""
+
+    host: str
+    port: int
+    tls: bool
+
+    @property
+    def base_url(self) -> str:
+        host = f"[{self.host}]" if ":" in self.host else self.host
+        return f"{'https' if self.tls else 'http'}://{host}:{self.port}"
+
+
+def resolve_local_gateway(cfg: EnvConfig, port: int | None) -> LocalGateway:
+    """Resolve the local gateway address: flag, then environment, then saved settings."""
+    saved_host, saved_port, tls = "127.0.0.1", _DEFAULT_PORT, False
+    if cfg.db_path.is_file():
+        try:
+            conn = sqlite3.connect(f"{cfg.db_path.absolute().as_uri()}?mode=ro", uri=True)
+            try:
+                row = conn.execute(
+                    "SELECT bind_host, bind_port, tls_enabled FROM app_settings WHERE id = 1"
+                ).fetchone()
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            row = None
+        if row is not None:
+            saved_host, saved_port, tls = str(row[0]), int(row[1]), bool(row[2])
+    host = cfg.host or saved_host
+    if host in _ANY_HOST or is_loopback_host(host):
+        host = "127.0.0.1"
+    return LocalGateway(host=host, port=port or cfg.port or saved_port, tls=tls)
 
 
 def _run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str]:
@@ -87,7 +136,8 @@ def is_temporary_install(command: str) -> bool:
 def fetch_gateway_version(base_url: str, *, timeout_s: float = 2.0) -> str | None:
     """Return the version of the gateway answering at ``base_url``, or ``None``."""
     try:
-        resp = httpx.get(f"{base_url}/healthz", timeout=timeout_s, trust_env=False)
+        # No secret is sent, and a local certificate rarely matches the loopback address.
+        resp = httpx.get(f"{base_url}/healthz", timeout=timeout_s, trust_env=False, verify=False)
         data = resp.json() if resp.status_code == 200 else None
     except (httpx.HTTPError, ValueError):
         return None
@@ -322,10 +372,63 @@ def install_service(
     return ServiceInstallResult("systemd", path, backup, notes)
 
 
+def get_service_status(
+    *,
+    env: Mapping[str, str],
+    home: Path,
+    platform: str,
+    runner: CommandRunner | None = None,
+) -> ServiceStatus:
+    """Report whether the background service written by ``install_service`` exists and runs."""
+    run = _run if runner is None else runner
+    path = service_definition_path(platform, home, env)
+    if not path.is_file():
+        return ServiceStatus(path, installed=False, running=False)
+    if platform == "darwin":
+        try:
+            proc = run(("launchctl", "print", f"{_launchd_domain()}/{LAUNCHD_LABEL}"))
+            running = proc.returncode == 0 and "state = running" in proc.stdout
+        except (OSError, subprocess.SubprocessError):
+            running = False
+    else:
+        running = _succeeds(run, ("systemctl", "--user", "is-active", "--quiet", SYSTEMD_UNIT_NAME))
+    return ServiceStatus(path, installed=True, running=running)
+
+
+def uninstall_service(
+    *,
+    env: Mapping[str, str],
+    home: Path,
+    platform: str,
+    runner: CommandRunner | None = None,
+) -> bool:
+    """Stop and remove the background service. Returns False when it was not installed."""
+    run = _run if runner is None else runner
+    path = service_definition_path(platform, home, env)
+    if not path.is_file():
+        return False
+    if platform == "darwin":
+        # Fails when the agent is not loaded, which is fine as long as it does not stay loaded.
+        target = f"{_launchd_domain()}/{LAUNCHD_LABEL}"
+        if not _succeeds(run, ("launchctl", "bootout", target)) and _succeeds(
+            run, ("launchctl", "print", target)
+        ):
+            raise ServiceError(f"`launchctl bootout {target}` failed")
+        path.unlink()
+        return True
+    _checked(run, ("systemctl", "--user", "disable", "--now", SYSTEMD_UNIT_NAME))
+    path.unlink()
+    _checked(run, ("systemctl", "--user", "daemon-reload"))
+    return True
+
+
+def _launchd_domain() -> str:
+    # os.getuid is missing on Windows; launchd code only runs on macOS.
+    return f"gui/{os.getuid() if sys.platform != 'win32' else 0}"
+
+
 def _start_launchd(run: CommandRunner, path: Path) -> None:
-    # os.getuid is missing on Windows; this function only runs on macOS.
-    uid = os.getuid() if sys.platform != "win32" else 0
-    domain = f"gui/{uid}"
+    domain = _launchd_domain()
     with suppress(OSError, subprocess.SubprocessError):
         run(("launchctl", "bootout", f"{domain}/{LAUNCHD_LABEL}"))
     # bootout finishes asynchronously, so an immediate bootstrap can be refused.
@@ -343,18 +446,23 @@ __all__ = [
     "LAUNCHD_LABEL",
     "SYSTEMD_UNIT_NAME",
     "CommandRunner",
+    "LocalGateway",
     "ServiceError",
     "ServiceInstallResult",
+    "ServiceStatus",
     "build_service_env",
     "build_service_path",
     "fetch_gateway_version",
+    "get_service_status",
     "install_service",
     "is_temporary_install",
     "logs_hint",
     "render_launchd_plist",
     "render_systemd_unit",
     "resolve_cli_command",
+    "resolve_local_gateway",
     "service_definition_path",
     "stored_secret_backends",
+    "uninstall_service",
     "wait_until_healthy",
 ]

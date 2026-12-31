@@ -11,7 +11,7 @@ import shutil
 import sys
 import tempfile
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -819,32 +819,51 @@ def _update_toml_multiline_state(line: str, state: str | None) -> str | None:
     return state
 
 
-def _strip_codex_server_sections(
+def _split_codex_server_sections(
     raw_text: str,
     toml_key: str,
     *,
     all_subtables: bool = False,
-) -> str:
-    """Remove `[mcp_servers.<toml_key>]` and its `http_headers` (or every) subtable."""
+) -> tuple[str, str]:
+    """Split off `[mcp_servers.<toml_key>]` and its `http_headers` (or every) subtable.
+
+    Returns ``(remaining_text, section_text)``. Comments directly above the section that follows
+    belong to that section and stay in the remaining text.
+    """
     target_root = ("mcp_servers", toml_key)
     target_headers = ("mcp_servers", toml_key, "http_headers")
 
-    kept_lines: list[str] = []
+    kept: list[str] = []
+    removed: list[str] = []
+    section: list[str] = []
     dropping = False
     multiline_state: str | None = None
+
+    def close_section() -> None:
+        end = len(section)
+        while end and (not section[end - 1].strip() or section[end - 1].lstrip().startswith("#")):
+            end -= 1
+        tail = section[end:]
+        first_comment = next((i for i, line in enumerate(tail) if line.strip()), len(tail))
+        removed.extend(section[: end + first_comment])
+        kept.extend(tail[first_comment:])
+        section.clear()
 
     for line in raw_text.splitlines(keepends=True):
         if multiline_state is None:
             header_path = _parse_toml_header_path(line)
             if header_path is not None:
+                if dropping:
+                    close_section()
                 dropping = header_path in (target_root, target_headers) or (
                     all_subtables and header_path[:2] == target_root
                 )
-        if not dropping:
-            kept_lines.append(line)
+        (section if dropping else kept).append(line)
         multiline_state = _update_toml_multiline_state(line, multiline_state)
+    if dropping:
+        close_section()
 
-    return "".join(kept_lines)
+    return "".join(kept), "".join(removed)
 
 
 def _strip_server_entry_copy(data: dict[str, Any], toml_key: str) -> dict[str, Any]:
@@ -905,7 +924,7 @@ def _merge_codex_toml_content(
         f"Authorization = {_toml_escape_string(f'Bearer {token}')}\n"
     )
 
-    kept = _strip_codex_server_sections(clean_existing, toml_key) if clean_existing else ""
+    kept = _split_codex_server_sections(clean_existing, toml_key)[0] if clean_existing else ""
     kept_trimmed = kept.rstrip()
     candidate = f"{kept_trimmed}\n\n{block}" if kept_trimmed else block
 
@@ -1119,14 +1138,19 @@ def gateway_entry_key(client: DetectedClient, server_name: str) -> str:
     return server_name
 
 
-def read_server_entries(client: DetectedClient) -> dict[str, Any]:
-    """Return the raw MCP server entries in the client's config, keyed by name."""
-    text = read_existing_config(client.config_path)
-    if text is None:
-        return {}
-    container_key = _CONTAINER_KEYS.get(client.spec.id, "mcpServers")
-    container = _parse_config(client, text).get(container_key)
+def _entries_in(client: DetectedClient, text: str) -> dict[str, Any]:
+    container = _parse_config(client, text).get(_container_key(client))
     return dict(container) if isinstance(container, dict) else {}
+
+
+def _container_key(client: DetectedClient) -> str:
+    return _CONTAINER_KEYS.get(client.spec.id, "mcpServers")
+
+
+def read_server_entries(client: DetectedClient, path: Path | None = None) -> dict[str, Any]:
+    """Return the raw MCP server entries in the client's config (or a backup of it) by name."""
+    text = read_existing_config(client.config_path if path is None else path)
+    return {} if text is None else _entries_in(client, text)
 
 
 def remove_server_entries(
@@ -1136,37 +1160,72 @@ def remove_server_entries(
     make_backup: bool = True,
 ) -> MergeResult:
     """Remove named entries that still equal the given values; leave everything else alone."""
+    return edit_server_entries(client, remove=entries, make_backup=make_backup)
+
+
+def edit_server_entries(
+    client: DetectedClient,
+    *,
+    remove: Mapping[str, Any],
+    restore: Mapping[Path, Sequence[str]] | None = None,
+    make_backup: bool = True,
+) -> MergeResult:
+    """Remove entries that still equal the given values and put back entries from backup files.
+
+    Everything happens in one write, so the config never exists half-changed. An entry whose name
+    is in use is not overwritten.
+    """
     path = client.config_path
     text = read_existing_config(path)
-    current = read_server_entries(client)
-    keys = [key for key, raw in entries.items() if key in current and current[key] == raw]
-    if text is None or not keys:
-        return MergeResult(config_path=path, changed=False, backup_path=None, content=text or "")
-
+    if text is None:
+        text = ""
     data = _parse_config(client, text)
-    container_key = _CONTAINER_KEYS.get(client.spec.id, "mcpServers")
-    for key in keys:
-        del data[container_key][key]
+    container = _entries_in(client, text)
+    is_toml = client.spec.config_format == "toml"
+    updated = text.removeprefix("\ufeff")
 
-    if client.spec.config_format == "toml":
-        updated = text
+    removed = [key for key, raw in remove.items() if key in container and container[key] == raw]
+    for key in removed:
+        del container[key]
+        if is_toml:
+            updated = _split_codex_server_sections(updated, key, all_subtables=True)[0]
+
+    restored: list[str] = []
+    for backup, keys in (restore or {}).items():
+        backup_text = read_existing_config(backup)
+        if backup_text is None:
+            raise ConfigMergeError(f"Backup is missing: {backup}")
+        originals = _entries_in(client, backup_text)
         for key in keys:
-            updated = _strip_codex_server_sections(updated, key, all_subtables=True)
+            if key in container or key not in originals:
+                continue
+            container[key] = originals[key]
+            restored.append(key)
+            if is_toml:
+                section = _split_codex_server_sections(backup_text, key, all_subtables=True)[1]
+                updated = f"{updated.rstrip()}\n\n{section.strip()}\n".lstrip()
+
+    if not removed and not restored:
+        return MergeResult(config_path=path, changed=False, backup_path=None, content=text)
+
+    container_key = _container_key(client)
+    if is_toml:
+        expected = {**data, container_key: container}
         parsed = _parse_config(client, updated)
         # An empty parent table disappears along with its last section.
-        if not data[container_key]:
-            data.pop(container_key)
-            if not parsed.get(container_key):
-                parsed.pop(container_key, None)
-        if parsed != data:
+        if not container and not parsed.get(container_key):
+            expected.pop(container_key)
+            parsed.pop(container_key, None)
+        if parsed != expected:
             raise ConfigMergeError(
-                "The TOML layout does not allow removing these servers without affecting others"
+                "The TOML layout does not allow changing these servers without affecting others"
             )
     else:
+        data[container_key] = container
         updated = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
     backup_path: Path | None = None
-    if make_backup:
+    if make_backup and _safe_exists(path):
         backup_path = _make_backup_path(path)
         shutil.copy2(path, backup_path)
         _set_private_mode(backup_path)
@@ -1187,6 +1246,7 @@ __all__ = [
     "MergeResult",
     "detect_client",
     "detect_clients",
+    "edit_server_entries",
     "gateway_entry_key",
     "read_existing_config",
     "read_server_entries",

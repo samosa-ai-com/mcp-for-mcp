@@ -113,6 +113,8 @@ The prompts above collapse to these commands. Run them in order if you are doing
 |---|---|---|
 | Install | `MFM_WHEEL=/path/to/mcp_for_mcp-1.0.0-py3-none-any.whl ./install/install.sh` | Linux/macOS; `install.ps1 -WheelPath …` on Windows |
 | Set up | `mcp-for-mcp setup --yes` | starts the background service, moves servers from local apps into the gateway, connects the apps; preview with `--dry-run` |
+| Check | `mcp-for-mcp status` | gateway, servers and connected apps; `--json` for scripts |
+| Undo | `mcp-for-mcp uninstall --yes` | restores the apps' own servers and removes the service; data is kept unless `--purge` |
 | Start | `mcp-for-mcp serve` | foreground; binds `127.0.0.1:8765` |
 | Admin PAT | UI → Settings → **Admin API Tokens (PATs)** → Create | shown once; `mfm_adm_…` |
 | Onboard | `export MFM_ADMIN_PAT="<ADMIN_PAT>"` then `mcp-for-mcp onboard --url … --grant-all` | detects, provisions, merges, verifies (use `MFM_TOKEN` without `--grant-all` for connect-only) |

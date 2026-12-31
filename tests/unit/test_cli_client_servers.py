@@ -12,6 +12,8 @@ import pytest
 from mcp_for_mcp.cli.client_servers import (
     discover_client_servers,
     find_existing_server,
+    load_moved_entries,
+    record_moved_entries,
     remote_gateway_url,
 )
 from mcp_for_mcp.cli.onboard_clients import (
@@ -20,6 +22,7 @@ from mcp_for_mcp.cli.onboard_clients import (
     ConfigMergeError,
     DetectedClient,
     detect_client,
+    edit_server_entries,
     read_server_entries,
     remove_server_entries,
 )
@@ -176,3 +179,55 @@ def test_remove_refuses_inline_toml_it_cannot_edit_safely(tmp_path: Path) -> Non
     with pytest.raises(ConfigMergeError):
         remove_server_entries(client, {"a": {"command": "a"}})
     assert client.config_path.read_text("utf-8") == text
+
+
+def test_removing_a_toml_server_keeps_the_comment_of_the_next_one(tmp_path: Path) -> None:
+    text = (
+        '[mcp_servers.a]\ncommand = "a"\n\n# about b\n[mcp_servers.b]\ncommand = "b"\n'
+        '\n# closing note\n'
+    )
+    client = _client(tmp_path, "codex", text)
+    remove_server_entries(client, {"a": {"command": "a"}})
+    after = client.config_path.read_text("utf-8")
+    assert after == '# about b\n[mcp_servers.b]\ncommand = "b"\n\n# closing note\n'
+
+
+@pytest.mark.parametrize("client_id", ["codex", "cursor", "zed", "opencode"])
+def test_moved_entries_can_be_put_back_without_undoing_later_edits(
+    tmp_path: Path, client_id: str
+) -> None:
+    server = {"command": "a", "env": {"API_KEY": "secret-value-1"}}
+    if client_id == "codex":
+        text = '[mcp_servers.a]\ncommand = "a"\n[mcp_servers.a.env]\nAPI_KEY = "secret-value-1"\n'
+        client = _client(tmp_path, client_id, text)
+    else:
+        key = {"zed": "context_servers", "opencode": "mcp"}.get(client_id, "mcpServers")
+        client = _client(tmp_path, client_id, {key: {"a": server}})
+    backup = remove_server_entries(client, {"a": server}).backup_path
+    assert backup is not None and read_server_entries(client) == {}
+
+    # The user adds something of their own afterwards.
+    if client_id == "codex":
+        client.config_path.write_text('model = "new"\n', encoding="utf-8")
+    result = edit_server_entries(client, remove={}, restore={backup: ["a", "unknown"]})
+    assert result.changed
+    assert read_server_entries(client) == {"a": server}
+    if client_id == "codex":
+        assert tomllib.loads(client.config_path.read_text("utf-8"))["model"] == "new"
+    # A name that is in use again is never overwritten.
+    assert not edit_server_entries(client, remove={}, restore={backup: ["a"]}).changed
+
+
+def test_record_of_moved_entries_holds_no_secret(tmp_path: Path) -> None:
+    config = {"mcpServers": {"a": {"command": "a", "env": {"API_KEY": "secret-value-1"}}}}
+    client = _client(tmp_path, "cursor", config)
+    data = tmp_path / "data"
+    record_moved_entries(data, client, backup_path=tmp_path / "b1", keys=["a"])
+    record_moved_entries(data, client, backup_path=tmp_path / "b2", keys=[])
+    [item] = load_moved_entries(data)
+    assert (item.client.config_path, item.keys) == (client.config_path, ("a",))
+    stored = (data / "moved-entries.json").read_text("utf-8")
+    assert "secret-value-1" not in stored
+    (data / "moved-entries.json").write_text("{broken", encoding="utf-8")
+    with pytest.raises(ValueError, match="damaged"):
+        load_moved_entries(data)

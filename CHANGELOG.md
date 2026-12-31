@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the background, tests the MCP servers already configured in your apps and moves the working ones
   into the gateway, connects the apps, checks that tools show up, and offers to remove the original
   entries (with a backup). It asks first, supports `--dry-run`, and is safe to run again.
+- **`mcp-for-mcp status`** shows whether the gateway, its servers and your connected apps are
+  working, with `--json` for scripts.
+- **`mcp-for-mcp uninstall`** undoes setup: it puts the original servers back into your apps,
+  disconnects them, and removes the background service. The gateway's data is kept unless you add
+  `--purge`.
 
 ### Fixed
 
@@ -22,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it; otherwise setup prints the command that enables it.
 - **`doctor` no longer fails because the gateway is running.** A port held by the gateway itself
   now counts as healthy.
+- **Rewriting a Codex config no longer drops a comment that belongs to the next section.**
 - **`onboard` connects Claude Desktop through the stdio bridge** (`mcp-for-mcp connect`) instead of
   writing a remote URL, since its config file is meant for local commands.
 - **Tool lists no longer come back empty when a client sends several list requests at once.** A

@@ -16,8 +16,10 @@ from mcp_for_mcp.cli.service import (
     ServiceError,
     build_service_env,
     build_service_path,
+    get_service_status,
     install_service,
     render_systemd_unit,
+    uninstall_service,
 )
 from mcp_for_mcp.config import EnvConfig
 
@@ -159,3 +161,25 @@ def test_install_on_macos_writes_a_valid_plist(
     assert "/usr/bin" in plist["EnvironmentVariables"]["PATH"].split(":")
     assert "MFM_VAULT_BACKEND" not in plist["EnvironmentVariables"]
     assert [call.split()[1] for call in runner.calls] == ["bootout", "bootstrap"]
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_service_status_and_removal(tmp_path: Path, platform: str) -> None:
+    where = {"env": {}, "home": tmp_path / "home", "platform": platform}
+    assert not get_service_status(**where, runner=FakeRunner()).installed
+    assert uninstall_service(**where, runner=FakeRunner()) is False
+
+    path = _install(tmp_path, FakeRunner(), platform=platform).path
+    stopped = get_service_status(**where, runner=FakeRunner(failing=("is-active", "print")))
+    assert stopped.installed and not stopped.running
+
+    refuses = FakeRunner(failing=("disable", "bootout"))
+    with pytest.raises(ServiceError):
+        uninstall_service(**where, runner=refuses)
+    assert path.is_file()
+
+    runner = FakeRunner()
+    assert uninstall_service(**where, runner=runner) is True
+    assert not path.exists()
+    expected = "disable --now" if platform == "linux" else "bootout"
+    assert any(expected in call for call in runner.calls)

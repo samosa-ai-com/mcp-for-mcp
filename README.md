@@ -73,6 +73,16 @@ Servers that cannot be moved faithfully (app-specific variables, tool limits, OA
 project-only entries) stay where they are, and setup says why. Preview with `--dry-run`; running
 it again is safe. On Windows, start the gateway first with `install.ps1 -Service`.
 
+Check on it, or undo it, at any time:
+
+```bash
+mcp-for-mcp status       # gateway, servers and connected apps
+mcp-for-mcp uninstall    # put your apps' own servers back and remove the background service
+```
+
+`uninstall` restores exactly the entries setup moved and leaves later edits to your app configs
+alone. The gateway's data is kept unless you add `--purge`.
+
 ### Or start it by hand and use the web wizard
 
 ```bash
@@ -315,6 +325,8 @@ runtime/check failure, `2` usage or configuration error.
 | Command | Purpose | Key options |
 |---|---|---|
 | `mcp-for-mcp setup` | Start here: run the gateway in the background, move servers from your apps into it, connect the apps, verify | `--yes`, `--dry-run`, `--keep-originals`, `--client <id>`, `--port`, `--no-service`, `--refresh-service` (rewrite and restart the service, e.g. after Node moved), `--service-only` |
+| `mcp-for-mcp status` | Show whether the gateway, its service, its servers and connected apps work (exit `1` when something needs attention) | `--json`, `--port` |
+| `mcp-for-mcp uninstall` | Undo setup: put the original servers back into your apps, disconnect them, remove the background service | `--yes`, `--dry-run`, `--purge` (also delete the gateway's data, permanently), `--port` |
 | `mcp-for-mcp serve` | Run the gateway (HTTP + MCP + SPA) | `--host`, `--port`, `--lan`, `--log-level {DEBUG,INFO,WARNING,ERROR}` |
 | `mcp-for-mcp connect` | Bridge local stdio JSON-RPC → gateway Streamable HTTP (Bearer auth) | `--url` (default `http://127.0.0.1:8765/mcp`), `--token` or `MFM_TOKEN`, `--timeout` |
 | `mcp-for-mcp onboard` | Detect + configure every installed coding-agent CLI: provision machine/agents/tokens/rules via the Admin API, merge configs with backups + `0600`, verify via MCP | `--url`, `--token`/`MFM_TOKEN`, `--admin-pat`/`MFM_ADMIN_PAT`, `--machine-slug`, `--client <id>` (repeatable), `--grant-all`, `--server-name`, `--dry-run`, `--list-clients`, `--json` |
@@ -376,6 +388,7 @@ Data directory contents (POSIX permissions `0700` dir / `0600` files):
                             # %LOCALAPPDATA%\mcp-for-mcp, or /data in the container
 ├── state.db                # SQLite (WAL): servers, clients, rules, tokens, audit, settings
 ├── backups/                # state.db.pre-*.bak; `upgrade`/`rollback` add matching .sha256 sidecars
+├── moved-entries.json      # which app entries `setup` moved and where their backups are (no keys)
 ├── secrets.enc             # AES-256-GCM vault (only when MFM_VAULT_BACKEND != keychain)
 ├── master.key              # vault master key, 0600 (never committed, never exported)
 └── .env                    # scoped env refs for ${env:VAR}
