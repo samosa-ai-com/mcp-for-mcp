@@ -328,7 +328,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                     className={cn(
                       "min-h-10 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
                       derived.mode === "denied"
-                        ? "bg-destructive/15 text-status-failed shadow-xs"
+                        ? "bg-destructive/10 text-status-failed shadow-xs"
                         : "text-muted-foreground hover:text-foreground"
                     )}
                   >
@@ -342,7 +342,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                     className={cn(
                       "min-h-10 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
                       derived.mode === "all_tools"
-                        ? "bg-status-healthy/15 text-status-healthy shadow-xs"
+                        ? "bg-status-healthy/10 text-status-healthy shadow-xs"
                         : "text-muted-foreground hover:text-foreground"
                     )}
                   >
@@ -358,7 +358,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                     className={cn(
                       "min-h-10 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0",
                       derived.mode === "custom"
-                        ? "bg-primary/15 text-primary shadow-xs"
+                        ? "bg-primary/15 text-accent-foreground shadow-xs"
                         : "text-muted-foreground hover:text-foreground"
                     )}
                   >

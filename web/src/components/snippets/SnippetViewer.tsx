@@ -753,7 +753,7 @@ export function SnippetViewer({
                       className={cn(
                         "inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
                         isSelected
-                          ? "border-primary bg-primary/10 font-medium text-primary"
+                          ? "border-primary bg-primary/10 font-medium text-accent-foreground"
                           : "border-border bg-background text-foreground hover:bg-accent"
                       )}
                     >

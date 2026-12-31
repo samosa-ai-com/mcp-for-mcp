@@ -514,7 +514,7 @@ export default function ClientsPage() {
                             )}
                           />
                           <span>{agent.display_name}</span>
-                          <code className="font-mono text-[11px] opacity-75">
+                          <code className="font-mono text-[11px] text-muted-foreground">
                             {agent.slug}
                           </code>
                         </button>

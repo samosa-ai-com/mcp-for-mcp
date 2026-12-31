@@ -201,7 +201,7 @@ export function CatalogList({
                           {tool.description}
                         </p>
                       ) : (
-                        <p className="text-xs italic text-muted-foreground/70">
+                        <p className="text-xs italic text-muted-foreground">
                           No description
                         </p>
                       )}
