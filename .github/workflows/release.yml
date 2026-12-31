@@ -115,12 +115,14 @@ jobs:
           sha256sum *.whl *.tar.gz > SHA256SUMS
           sha256sum -c SHA256SUMS
 
+      # Rehearsals do not use the stored files, so full artifact storage must not fail them.
       - name: Upload dist artifacts
         uses: actions/upload-artifact@v4
+        continue-on-error: ${{ github.event_name != 'push' }}
         with:
           name: release-dist
-          # Long enough for a release that waits for approval in the `pypi` environment.
-          retention-days: 14
+          # A real release may wait a while for approval in the `pypi` environment.
+          retention-days: ${{ github.event_name == 'push' && 14 || 1 }}
           path: |
             dist/*.whl
             dist/*.tar.gz
