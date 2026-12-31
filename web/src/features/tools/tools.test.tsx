@@ -709,4 +709,75 @@ describe("ToolsPage (Screen 5)", () => {
       screen.getByRole("button", { name: "Deny github__create_issue" })
     ).toBeInTheDocument();
   });
+
+  describe("bringing the details to the reader", () => {
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    const originalMatchMedia = window.matchMedia;
+
+    afterEach(() => {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+      window.matchMedia = originalMatchMedia;
+    });
+
+    async function renderAtWidth(width: "desktop" | "phone") {
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      window.matchMedia = vi.fn((query: string) => ({
+        matches: query.includes("min-width") && width === "desktop",
+        media: query,
+      })) as unknown as typeof window.matchMedia;
+      vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.startsWith("/api/v1/tools")) {
+          return Promise.resolve(
+            jsonResponse({
+              items: [makeTool()],
+              total: 1,
+              limit: 200,
+              offset: 0,
+              has_more: false,
+              preview_summary: null,
+            })
+          );
+        }
+        return Promise.resolve(jsonResponse({ items: [], total: 0 }));
+      });
+      renderWithQuery(<ToolsPage />);
+      const row = await screen.findByText("github__create_issue");
+      return { row, scrollIntoView };
+    }
+
+    it("scrolls to the details on a narrow screen and offers a way back", async () => {
+      const { row, scrollIntoView } = await renderAtWidth("phone");
+      const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole("button", { name: "Back to list" })
+      ).not.toBeInTheDocument();
+
+      Object.defineProperty(window, "scrollY", { value: 840, configurable: true });
+      fireEvent.click(row);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView.mock.contexts[0]).toBe(
+        screen.getByTestId("catalog-details")
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Back to list" }));
+      expect(scrollTo).toHaveBeenCalledWith(
+        expect.objectContaining({ top: 840 })
+      );
+      Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+    });
+
+    it("keeps the page still on a wide screen, where the details stay in view", async () => {
+      const { row, scrollIntoView } = await renderAtWidth("desktop");
+      const details = screen.getByTestId("catalog-details");
+      expect(details).toHaveClass("lg:sticky");
+
+      details.scrollTop = 300;
+      fireEvent.click(row);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(details.scrollTop).toBe(0);
+    });
+  });
 });

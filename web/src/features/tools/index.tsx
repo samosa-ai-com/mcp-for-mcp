@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Eye, Search, Sparkles, X } from "lucide-react";
+import { AlertCircle, ArrowUp, Eye, Search, Sparkles, X } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,14 @@ import type {
 } from "./types";
 import { buildUpdatedServerRules, formatTokens } from "./utils";
 
+function mediaMatches(query: string): boolean {
+  return window.matchMedia?.(query).matches ?? false;
+}
+
+function scrollBehavior(): ScrollBehavior {
+  return mediaMatches("(prefers-reduced-motion: reduce)") ? "auto" : "smooth";
+}
+
 export default function ToolsPage() {
   const queryClient = useQueryClient();
 
@@ -36,7 +44,20 @@ export default function ToolsPage() {
   const [visibilityFilter, setVisibilityFilter] =
     useState<VisibilityFilter>("all");
   const [selected, setSelected] = useState<SelectedCatalogItem | null>(null);
+  const detailsRef = useRef<HTMLDivElement>(null);
+  const listScrollY = useRef(0);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
+
+  // Show the start of the details for every pick. Side by side they are already in view (sticky);
+  // stacked, they sit below the whole list, so the page has to move to them.
+  useEffect(() => {
+    const details = detailsRef.current;
+    if (!selected || !details) return;
+    details.scrollTop = 0;
+    if (mediaMatches("(min-width: 1024px)")) return;
+    listScrollY.current = window.scrollY;
+    details.scrollIntoView?.({ behavior: scrollBehavior(), block: "start" });
+  }, [selected]);
 
   const serversQuery = useQuery({
     queryKey: ["servers"],
@@ -597,7 +618,28 @@ export default function ToolsPage() {
           )}
         </div>
 
-        <div className="lg:col-span-6">
+        <div
+          ref={detailsRef}
+          data-testid="catalog-details"
+          className="space-y-2 lg:sticky lg:top-[4.5rem] lg:col-span-6 lg:max-h-[calc(100dvh-5.5rem)] lg:self-start lg:overflow-y-auto"
+        >
+          {selected && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="lg:hidden"
+              onClick={() =>
+                window.scrollTo({
+                  top: listScrollY.current,
+                  behavior: scrollBehavior(),
+                })
+              }
+            >
+              <ArrowUp className="h-4 w-4" />
+              Back to list
+            </Button>
+          )}
           <ToolDetailPanel
             selected={resolvedSelected}
             previewAgentId={previewAgentId}
