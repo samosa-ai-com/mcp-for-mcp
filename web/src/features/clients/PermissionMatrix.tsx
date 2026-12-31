@@ -290,7 +290,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                           variant="outline"
                           className="text-xs"
                         >
-                          Disabled
+                          Off
                         </Badge>
                       )}
                       {isCeilingBlocked && (

@@ -19,6 +19,9 @@ export type UpstreamServerStderrResponse = ApiSchemas["UpstreamServerStderrRespo
 
 export { splitCommandLine, tokenizeCommandLine } from "@/lib/commandArgs";
 
+export const DEFAULT_HOST_LOCALITY_NOTICE =
+  "Servers that read files use the files on the computer running the gateway, not on each connected machine. Remote servers are unaffected.";
+
 export function suggestSlug(displayName: string): string {
   return displayName
     .toLowerCase()
@@ -71,7 +74,7 @@ const HEALTH_META: Record<UpstreamHealthState, HealthVisualMeta> = {
     pulse: false,
   },
   disabled: {
-    label: "Disabled",
+    label: "Off",
     dotClass: "bg-status-disabled",
     textClass: "text-muted-foreground",
     pulse: false,

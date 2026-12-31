@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowRightLeft,
+  HardDrive,
   Loader2,
   Plus,
   Sparkles,
@@ -22,6 +23,7 @@ import { pushToast } from "@/components/ui/toast";
 import { LiveTesterPanel } from "./LiveTesterPanel";
 import { SecretVaultPicker } from "./SecretVaultPicker";
 import {
+  DEFAULT_HOST_LOCALITY_NOTICE,
   extractApiValidationErrors,
   splitCommandLine,
   suggestSlug,
@@ -461,6 +463,27 @@ export function ServerFormDrawer({
                 ]}
               />
             </div>
+
+            {isStdio && (
+              <div
+                role="note"
+                aria-label="Local files notice"
+                className="flex items-start gap-3 rounded-md border border-primary/30 bg-primary/5 px-3.5 py-2.5 text-sm"
+              >
+                <HardDrive
+                  className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <div className="space-y-0.5">
+                  <div className="font-medium text-foreground">
+                    Local servers use the gateway computer's files
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {DEFAULT_HOST_LOCALITY_NOTICE}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* Legacy SSE notice + Try Streamable HTTP */}
             {isSse && (

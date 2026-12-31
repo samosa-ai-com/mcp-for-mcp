@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useInRouterContext, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -35,7 +36,13 @@ import {
 
 type UpstreamServerListResponse = ApiSchemas["UpstreamServerListResponse"];
 
-export default function ServersPage() {
+function ServersPageContent({
+  addRequested = false,
+  onAddHandled,
+}: {
+  addRequested?: boolean;
+  onAddHandled?: () => void;
+} = {}) {
   const queryClient = useQueryClient();
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -47,6 +54,13 @@ export default function ServersPage() {
   const [editingServer, setEditingServer] = useState<UpstreamServerDTO | null>(
     null
   );
+  useEffect(() => {
+    if (!addRequested) return;
+    setEditingServer(null);
+    setDrawerOpen(true);
+    onAddHandled?.();
+  }, [addRequested, onAddHandled]);
+
   const [stderrServer, setStderrServer] = useState<UpstreamServerDTO | null>(
     null
   );
@@ -588,4 +602,32 @@ function LiveTestModal({
       </div>
     </div>
   );
+}
+
+function ServersPageWithRouter() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const addRequested = searchParams.get("add") === "1";
+  const onAddHandled = useCallback(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("add");
+        return next;
+      },
+      { replace: true }
+    );
+  }, [setSearchParams]);
+
+  return (
+    <ServersPageContent
+      addRequested={addRequested}
+      onAddHandled={onAddHandled}
+    />
+  );
+}
+
+export default function ServersPage() {
+  const inRouter = useInRouterContext();
+  if (!inRouter) return <ServersPageContent />;
+  return <ServersPageWithRouter />;
 }

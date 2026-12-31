@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ServersPage from "./index";
+import { DEFAULT_HOST_LOCALITY_NOTICE } from "./utils";
 import { splitCommandLine } from "./utils";
 import type { ApiSchemas } from "@/lib/api";
 
@@ -187,6 +189,66 @@ describe("ServersPage (Screen 3)", () => {
       expect(
         screen.getByRole("switch", { name: "Enable GitHub MCP" })
       ).toHaveAttribute("aria-checked", "false");
+    });
+  });
+
+  it("shows the local files notice in the server form only for stdio", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ items: [], total: 0 }))
+    );
+
+    renderWithQuery(<ServersPage />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Add server/i })
+    );
+    const note = screen.getByRole("note", { name: "Local files notice" });
+    expect(note).toHaveTextContent(DEFAULT_HOST_LOCALITY_NOTICE);
+    expect(note).toHaveTextContent(
+      "Local servers use the gateway computer's files"
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Add server" });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Streamable HTTP" })
+    );
+    expect(
+      screen.queryByRole("note", { name: "Local files notice" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens the add server form from the add=1 query param and removes it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ items: [], total: 0 }))
+    );
+    function LocationProbe() {
+      const location = useLocation();
+      return <div data-testid="location-search">{location.search}</div>;
+    }
+
+    renderWithQuery(
+      <MemoryRouter initialEntries={["/servers?add=1"]}>
+        <Routes>
+          <Route
+            path="/servers"
+            element={
+              <>
+                <ServersPage />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByRole("dialog", { name: "Add server" })
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("location-search")).toHaveTextContent("");
     });
   });
 
