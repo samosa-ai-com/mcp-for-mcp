@@ -278,7 +278,7 @@ class UpstreamServerCreateRequest(ApiModel):
     startup_mode: StartupMode = StartupMode.EAGER
     request_timeout_s: int = Field(default=60, ge=1, le=3600)
     ping_interval_s: int = Field(default=30, ge=0, le=3600)
-    max_sessions: int = Field(default=8, ge=1, le=64)
+    max_sessions: int = Field(default=3, ge=1, le=64)
     restart_policy: RestartPolicy = RestartPolicy.ON_FAILURE
     tags: list[str] = Field(default_factory=list)
 

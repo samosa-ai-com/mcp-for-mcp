@@ -109,7 +109,14 @@ class HealthTrackerLike(Protocol):
 class PoolHealthAdapterLike(Protocol):
     """Duck-typed subset of ``PoolHealthAdapter`` consumed by ``UpstreamRegistry``."""
 
-    def register_server(self, spec: UpstreamSpec) -> tuple[Any, HealthTrackerLike]: ...
+    def register_server(
+        self,
+        spec: UpstreamSpec,
+        *,
+        startup_mode: str = "eager",
+        restart_policy: str = "on_failure",
+        per_server_cap: int | None = None,
+    ) -> tuple[Any, HealthTrackerLike]: ...
 
     def get_tracker(self, slug: str) -> HealthTrackerLike: ...
 
@@ -607,7 +614,12 @@ class UpstreamRegistry:
                 stale = True
             else:
                 if self._pool_health_adapter is not None and spec.transport == "stdio":
-                    _, tracker = self._pool_health_adapter.register_server(spec)
+                    _, tracker = self._pool_health_adapter.register_server(
+                        spec,
+                        startup_mode=spec.startup_mode,
+                        restart_policy=spec.restart_policy,
+                        per_server_cap=spec.max_sessions,
+                    )
                     self._health_trackers[spec.slug] = tracker
                     with suppress(Exception):
                         tracker.transition_to(
@@ -615,7 +627,9 @@ class UpstreamRegistry:
                             reason="registry_add",
                         )
                 elif self._process_pool is not None and spec.transport == "stdio":
-                    self._process_pool.register_server(spec)
+                    self._process_pool.register_server(
+                        spec, per_server_cap=spec.max_sessions
+                    )
 
                 self._specs[spec.slug] = spec
                 self._server_ids[spec.slug] = server_id or spec.slug

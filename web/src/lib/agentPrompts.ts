@@ -404,7 +404,7 @@ export function buildAddServerPrompt(options: AddServerPromptOptions): string {
     session_mode: srv?.session_mode ?? "shared_pool",
     startup_mode: srv?.startup_mode ?? "eager",
     restart_policy: srv?.restart_policy ?? "on_failure",
-    max_sessions: srv?.max_sessions ?? 8,
+    max_sessions: srv?.max_sessions ?? 3,
     ping_interval_s: srv?.ping_interval_s ?? 30,
     request_timeout_s: srv?.request_timeout_s ?? 60,
     tags: srv?.tags ?? [],

@@ -285,6 +285,8 @@ class _TrackedStdioTransport(StdioTransport):
         super().__init__(*args, **kwargs)
         self.pid: int | None = None
         self.win_job_handle: int | None = None
+        # Set before a deliberate teardown so exit watchers do not count it as a crash.
+        self.closed_by_pool = False
         self._on_spawn: Callable[[int, int | None], None] | None = None
 
     def set_on_spawn(self, callback: Callable[[int, int | None], None]) -> None:
@@ -374,7 +376,7 @@ class SharedPoolSlot:
 
     server_slug: str
     slot_id: str
-    transport: StdioTransport
+    transport: _TrackedStdioTransport
     client: ProxyClient[StdioTransport]
     stderr_capture: StderrPipeCapture
     created_at: float
@@ -385,6 +387,7 @@ class SharedPoolSlot:
 
     async def close(self) -> None:
         """Disconnect the proxy client/transport and close stderr capture under shield."""
+        self.transport.closed_by_pool = True
         with anyio.CancelScope(shield=True):
             with suppress(Exception):
                 await self.client._disconnect(force=True)
@@ -407,7 +410,7 @@ class PerSessionEntry:
 
     server_slug: str
     session_id: str
-    transport: StdioTransport
+    transport: _TrackedStdioTransport
     proxy_client: StatefulProxyClient[StdioTransport]
     stderr_capture: StderrPipeCapture
     created_at: float
@@ -417,6 +420,7 @@ class PerSessionEntry:
 
     async def close(self) -> None:
         """Force-disconnect the session client/transport and close stderr capture under shield."""
+        self.transport.closed_by_pool = True
         with anyio.CancelScope(shield=True):
             with suppress(Exception):
                 await self.proxy_client.clear()
@@ -476,6 +480,8 @@ class StdioProcessPool:
         self._stderr_max_lines = stderr_max_lines
 
         self._lock = anyio.Lock()
+        # Shares ``_lock``; notified whenever pool capacity may have been released.
+        self._capacity = anyio.Condition(self._lock)
         self._servers: dict[str, _RegisteredServer] = {}
         self._shared_slots: dict[str, list[SharedPoolSlot]] = {}
         self._sessions: dict[tuple[str, str], PerSessionEntry] = {}
@@ -594,10 +600,56 @@ class StdioProcessPool:
         )
         return transport, capture
 
+    def _idle_slot_unlocked(self, reg: _RegisteredServer) -> SharedPoolSlot | None:
+        """Return an idle slot, unless a lowered cap is already used up by busy slots."""
+        slots = self._shared_slots.get(reg.spec.slug, [])
+        if sum(slot.in_use for slot in slots) >= reg.per_server_cap:
+            return None
+        return next((slot for slot in slots if not slot.in_use), None)
+
+    def _pop_surplus_slots_unlocked(self, slug: str) -> list[SharedPoolSlot]:
+        """Detach idle slots beyond the server's cap (it may have been lowered by an edit)."""
+        reg = self._servers.get(slug)
+        slots = self._shared_slots.get(slug)
+        if reg is None or not slots:
+            return []
+        excess = len(slots) - reg.per_server_cap
+        surplus = [slot for slot in slots if not slot.in_use][: max(0, excess)]
+        for slot in surplus:
+            slots.remove(slot)
+        return surplus
+
+    async def _wait_for_shared_slot_unlocked(self, slug: str) -> None:
+        """Wait (caller holds ``_lock``) while ``slug`` has only busy slots and no headroom.
+
+        Returns immediately when the server has no slots of its own, since nothing it
+        owns would be released; the cap check then reports the error as before.
+        """
+        reg = self._servers.get(slug)
+        if reg is None:
+            return
+        with anyio.move_on_after(reg.spec.request_timeout_s):
+            while True:
+                reg = self._servers.get(slug)
+                slots = self._shared_slots.get(slug)
+                if reg is None or not slots or self._idle_slot_unlocked(reg) is not None:
+                    return
+                try:
+                    self._check_caps_unlocked(reg)
+                except ProcessCapExceededError:
+                    await self._capacity.wait()
+                else:
+                    return
+
     @contextlib.asynccontextmanager
     async def acquire_shared(self, slug: str) -> AsyncIterator[ProxyClient[StdioTransport]]:
-        """Acquire a reusable ``shared_pool`` ``ProxyClient`` for ``slug``."""
+        """Acquire a reusable ``shared_pool`` ``ProxyClient`` for ``slug``.
+
+        If all slots are busy and no process may be added, waits for a slot to be released
+        and raises ``ProcessCapExceededError`` only once the server's timeout elapses.
+        """
         async with self._lock:
+            await self._wait_for_shared_slot_unlocked(slug)
             reg = self._servers.get(slug)
             if reg is None:
                 raise ServerNotRegisteredError(f"Unknown upstream server: {slug!r}")
@@ -607,12 +659,7 @@ class StdioProcessPool:
                 )
 
             slots = self._shared_slots.setdefault(slug, [])
-            selected: SharedPoolSlot | None = None
-            for slot in slots:
-                if not slot.in_use:
-                    selected = slot
-                    break
-
+            selected = self._idle_slot_unlocked(reg)
             now = self._clock()
             if selected is not None:
                 selected.in_use = True
@@ -653,6 +700,10 @@ class StdioProcessPool:
                 async with self._lock:
                     selected.in_use = False
                     selected.last_used_at = self._clock()
+                    surplus = self._pop_surplus_slots_unlocked(slug)
+                    self._capacity.notify_all()
+                for slot in surplus:
+                    await slot.close()
 
     async def get_session_client(
         self, slug: str, session_id: str
@@ -749,6 +800,7 @@ class StdioProcessPool:
                 slots = self._shared_slots.pop(slug, [])
                 session_keys = [k for k in self._sessions if k[0] == slug]
                 entries = [self._sessions.pop(k) for k in session_keys]
+                self._capacity.notify_all()
             for slot in slots:
                 await slot.close()
             for entry in entries:
@@ -764,6 +816,7 @@ class StdioProcessPool:
                 self._shared_slots.clear()
                 all_entries = list(self._sessions.values())
                 self._sessions.clear()
+                self._capacity.notify_all()
             for slot in all_slots:
                 await slot.close()
             for entry in all_entries:

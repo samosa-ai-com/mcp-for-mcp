@@ -46,7 +46,9 @@ from mcp_for_mcp.db.repositories import (
 )
 from mcp_for_mcp.engine.registry import UpstreamRegistry
 from mcp_for_mcp.engine.transports import (
+    RestartPolicyKind,
     SessionModeKind,
+    StartupModeKind,
     UpstreamSpec,
     UpstreamTransportKind,
     _validate_http_url,
@@ -1271,6 +1273,9 @@ def _resolve_server_spec(server: UpstreamServer, vault_resolver: VaultResolver) 
         accept_encoding_identity=server.accept_encoding_identity,
         session_mode=cast(SessionModeKind, server.session_mode.value),
         request_timeout_s=server.request_timeout_s,
+        max_sessions=server.max_sessions,
+        startup_mode=cast(StartupModeKind, server.startup_mode.value),
+        restart_policy=cast(RestartPolicyKind, server.restart_policy.value),
     )
 
 

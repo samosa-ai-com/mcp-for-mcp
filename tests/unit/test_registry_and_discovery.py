@@ -897,3 +897,38 @@ async def test_sync_server_catalog_aborts_when_generation_changes_before_persist
         assert persisted == []
     finally:
         await registry.close()
+
+
+@pytest.mark.parametrize("cap", [1, 5])
+@pytest.mark.parametrize("backend", ["health_adapter", "process_pool"])
+async def test_registry_boot_applies_stored_max_sessions(backend: str, cap: int) -> None:
+    from mcp_for_mcp.supervisor.pool import ProcessCapExceededError
+
+    now = utc_now_iso()
+    server = UpstreamServer(
+        id="srv-1",
+        slug="echo",
+        display_name="Echo",
+        transport=UpstreamTransport.STDIO,
+        command=sys.executable,
+        args_json=json.dumps([str(ECHO_STDIO_SCRIPT)]),
+        session_mode=SessionMode.PER_SESSION,
+        max_sessions=cap,
+        created_at=now,
+        updated_at=now,
+    )
+    pool = StdioProcessPool()
+    registry = (
+        UpstreamRegistry(pool_health_adapter=PoolHealthAdapter(pool))
+        if backend == "health_adapter"
+        else UpstreamRegistry(process_pool=pool)
+    )
+    try:
+        await registry.boot([UpstreamSpec.from_server(server)], sync_catalog=False)
+        for i in range(cap):
+            await pool.get_session_client("echo", f"s{i}")
+        with pytest.raises(ProcessCapExceededError):
+            await pool.get_session_client("echo", "one-too-many")
+    finally:
+        await registry.close()
+        await pool.close_all()

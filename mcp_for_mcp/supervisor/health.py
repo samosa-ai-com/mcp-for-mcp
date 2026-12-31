@@ -558,7 +558,10 @@ async def watch_stdio_transport_exit(
     *,
     on_exit: Callable[[str], Awaitable[None] | None] | None = None,
 ) -> None:
-    """Watch FastMCP ``StdioTransport._connect_task`` for immediate exit detection."""
+    """Watch FastMCP ``StdioTransport._connect_task`` for immediate exit detection.
+
+    A transport the pool closed itself (session end, idle eviction, lowered cap) is not a crash.
+    """
     connect_task = getattr(transport, "_connect_task", None)
     if connect_task is None:
         return
@@ -567,9 +570,13 @@ async def watch_stdio_transport_exit(
     except asyncio.CancelledError:
         return
     except Exception as exc:
+        if getattr(transport, "closed_by_pool", False):
+            return
         if tracker.enabled and tracker.state != UpstreamHealthState.DISABLED:
             tracker.record_crash(f"stdio_transport_exited:{exc}")
     else:
+        if getattr(transport, "closed_by_pool", False):
+            return
         if tracker.enabled and tracker.state != UpstreamHealthState.DISABLED:
             tracker.record_crash("stdio_transport_exited")
     if on_exit is not None:
@@ -638,6 +645,10 @@ class PoolHealthAdapter:
                 on_change=self._on_change,
             )
             self._trackers[spec.slug] = tracker
+        else:
+            # Edited server: keep health history, apply the new settings.
+            tracker.startup_mode = startup_mode
+            tracker.restart_policy = restart_policy
         return stderr_buffer, tracker
 
     def get_tracker(self, slug: str) -> HealthTracker:
@@ -673,6 +684,7 @@ class PoolHealthAdapter:
 
         if tracker.state in {
             UpstreamHealthState.UNKNOWN,
+            UpstreamHealthState.STARTING,
             UpstreamHealthState.RESTARTING,
         }:
             tracker.mark_starting("acquire_shared")
@@ -698,6 +710,7 @@ class PoolHealthAdapter:
 
         if tracker.state in {
             UpstreamHealthState.UNKNOWN,
+            UpstreamHealthState.STARTING,
             UpstreamHealthState.RESTARTING,
         }:
             tracker.mark_starting("get_session_client")

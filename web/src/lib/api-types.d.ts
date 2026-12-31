@@ -3091,7 +3091,7 @@ export interface components {
             };
             /**
              * Max Sessions
-             * @default 8
+             * @default 3
              */
             max_sessions: number;
             /** Oauth Config */
