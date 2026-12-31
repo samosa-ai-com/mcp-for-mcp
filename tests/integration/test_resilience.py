@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import sys
 from contextlib import suppress
@@ -384,3 +385,65 @@ async def test_startup_isolation_crash_on_boot_does_not_block_echo_upstream(
 
     assert pool.stats().total_processes == 0
     assert wait_for_zero_fixture_children(os.getpid()) == []
+
+
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_each_app_keeps_its_own_server_state_with_and_without_sessions(
+    tmp_path: Path, mode: str
+) -> None:
+    """Protocol 2026-07-28 has no sessions, but a server must still remember one app's calls."""
+    cfg = make_test_config(tmp_path)
+    rules = (SeededRuleSpec("stateful", CapabilityType.ALL, "*", RuleEffect.ALLOW),)
+    _, tokens = await seed_gateway_entities(
+        cfg,
+        servers=[
+            SeededServerSpec(
+                slug="stateful",
+                display_name="Stateful Stdio",
+                transport=UpstreamTransport.STDIO,
+                command=sys.executable,
+                args=(str(STATEFUL_STDIO_SCRIPT),),
+                session_mode=SessionMode.PER_SESSION,
+            )
+        ],
+        machine_rules=rules,
+        agents=[
+            SeededAgentSpec(slug="client-a", display_name="Client A", rules=rules),
+            SeededAgentSpec(slug="client-b", display_name="Client B", rules=rules),
+        ],
+    )
+    pool = StdioProcessPool()
+    registry = UpstreamRegistry(pool_health_adapter=PoolHealthAdapter(pool))
+
+    async def _on_startup(_app: Any) -> None:
+        await registry.boot(
+            [
+                UpstreamSpec(
+                    slug="stateful",
+                    transport="stdio",
+                    command=sys.executable,
+                    args=(str(STATEFUL_STDIO_SCRIPT),),
+                    session_mode="per_session",
+                )
+            ]
+        )
+
+    app = create_gateway_app(
+        config=cfg, registry=registry, policy_engine=PolicyEngine(), on_startup=_on_startup
+    )
+
+    def _client(gw_url: str, agent: str) -> Client[Any]:
+        transport = StreamableHttpTransport(f"{gw_url}/mcp", auth=tokens[agent].raw_token)
+        return Client(transport, mode=mode)  # type: ignore[arg-type]
+
+    async def _count(client: Client[Any]) -> int:
+        return int((await client.call_tool("stateful__counter", {})).data)
+
+    with run_uvicorn_app(app) as gw_url:
+        async with _client(gw_url, "client-a") as a, _client(gw_url, "client-b") as b:
+            await a.list_tools()
+            assert await _count(a) == 1
+            assert await _count(b) == 1
+            assert sorted(await asyncio.gather(*(_count(a) for _ in range(5)))) == [2, 3, 4, 5, 6]
+            assert await _count(b) == 2
+            assert pool.stats().per_server_counts["stateful"] == 2

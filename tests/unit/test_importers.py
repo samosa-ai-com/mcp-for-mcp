@@ -221,6 +221,26 @@ def test_parse_claude_cursor_and_vscode_formats() -> None:
     assert vs.candidates[1].transport == UpstreamTransport.STREAMABLE_HTTP
 
 
+def test_parse_opencode_2_layout() -> None:
+    config = {
+        "mcp": {
+            "timeout": {"startup": 5000},
+            "servers": {
+                "web": {"type": "remote", "url": "https://w.dev/mcp"},
+                "off": {"type": "local", "command": ["off", "-v"], "disabled": True},
+            },
+            "old": {"type": "local", "command": ["old"]},
+        }
+    }
+    parsed = parse_config_content(json.dumps(config), format_hint="auto")
+    assert parsed.warnings == []
+    assert {c.source_key: c.enabled for c in parsed.candidates} == {
+        "old": True,
+        "web": True,
+        "off": False,
+    }
+
+
 def test_parse_opencode_and_codex_toml_formats() -> None:
     oc = parse_config_content(OPENCODE_FIXTURE, format_hint="auto")
     assert oc.detected_format == "opencode_json"

@@ -88,6 +88,13 @@ hot-reloading upstream supervision, and an embedded React 19 admin UI.
 
 ### Fixed
 
+- **Apps no longer share one process of a server that remembers things**, such as a browser. Local
+  servers moved by `setup` or the Import page now run in **Per-session** mode with a limit of 16
+  processes. Before, one app could end up acting on a page another app had opened.
+- **Per-session servers keep their state for clients on MCP 2026-07-28.** That version has no
+  sessions, so every call started a new process. Those clients now keep one process per app.
+- **OpenCode 2 configs are supported.** Servers under `mcp.servers` are found and moved, and the
+  gateway entry is written there when the config uses that layout.
 - **The background service now finds `npx` and `uvx`.** It started with a minimal `PATH`, so
   servers using Node from nvm failed. The `PATH` of the terminal that installs it is now saved.
 - **On Linux the service keeps running after logout and starts at boot** where the system allows

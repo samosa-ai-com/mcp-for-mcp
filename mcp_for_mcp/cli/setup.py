@@ -226,6 +226,7 @@ class _Setup:
                         "env_refs": draft.env_refs,
                         "url": draft.url,
                         "headers_refs": draft.headers_refs,
+                        "session_mode": draft.session_mode.value,
                     }
                 )
             if not items:
@@ -292,6 +293,11 @@ class _Setup:
     ) -> None:
         if running_version is not None:
             self.say(f"The gateway is already running at {self.gateway.base_url}.")
+            if not _service_file(self).is_file():
+                self.say(
+                    "It was started by hand, so it stops with its terminal. To have it run in the "
+                    "background instead, stop it before you run setup."
+                )
         if found.planned:
             self.say(f"Found {plural(len(found.planned), 'MCP server')} on this machine:")
             width = max(len(server.slug) for server in found.planned)

@@ -8,6 +8,7 @@ hot-reload registry live in `mcp_for_mcp.supervisor` and
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from collections.abc import Mapping
@@ -17,11 +18,13 @@ from typing import Any, Literal
 import anyio
 from fastmcp.client import Client
 from fastmcp.client.transports import SSETransport, StdioTransport, StreamableHttpTransport
-from fastmcp.server.dependencies import get_context
+from fastmcp.server.dependencies import get_access_token, get_context, get_http_headers
 from fastmcp.server.providers.base import Provider
 from fastmcp.server.providers.proxy import ProxyClient, ProxyProvider
+from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from mcp_for_mcp.engine.auth_middleware import extract_client_token_from_headers
 from mcp_for_mcp.engine.namespace import (
     GatewayNamespaceTransform,
     ToolNameAliasTable,
@@ -288,8 +291,23 @@ class _PooledOneShotSessionHandle:
         return getattr(self._client, name)
 
 
+def _caller_id() -> str | None:
+    """Identify the app behind the current request by its verified token."""
+    token = get_access_token()
+    principal = token.claims.get("principal") if token is not None else None
+    if principal is not None:
+        return f"{principal.machine_id}:{principal.agent_id}"
+    raw_token = extract_client_token_from_headers(get_http_headers(include_all=True))
+    return hashlib.sha256(raw_token.encode()).hexdigest() if raw_token else None
+
+
 class _PooledPerSessionClientFactory:
-    """Pool-backed ``per_session`` client factory for stdio upstreams."""
+    """Pool-backed ``per_session`` client factory for stdio upstreams.
+
+    Since protocol 2026-07-28 there are no sessions: every request is its own connection. Tying
+    the process to it would lose the server's state after each call, so those clients keep one
+    process per app instead. It is closed when idle, like any other session.
+    """
 
     def __init__(
         self,
@@ -301,6 +319,7 @@ class _PooledPerSessionClientFactory:
         self._pool_backend = pool_backend
         self._session_closer = session_closer
         self._session_ids: dict[Any, str] = {}
+        self._caller_session_ids: set[str] = set()
 
     async def __call__(self) -> Any:
         try:
@@ -308,6 +327,16 @@ class _PooledPerSessionClientFactory:
             connection = getattr(session, "_connection", None)
         except RuntimeError:
             connection = None
+
+        if getattr(connection, "protocol_version", None) in MODERN_PROTOCOL_VERSIONS:
+            connection = None
+            caller = _caller_id()
+            if caller is not None:
+                caller_session_id = f"caller-{caller}"
+                self._caller_session_ids.add(caller_session_id)
+                return await self._pool_backend.get_session_client(
+                    self._spec.slug, caller_session_id
+                )
 
         if connection is None:
             return _PooledOneShotSessionHandle(
@@ -334,11 +363,12 @@ class _PooledPerSessionClientFactory:
 
     async def close(self) -> None:
         """Close all tracked pool sessions for this provider."""
-        entries = list(self._session_ids.items())
+        session_ids = [*self._session_ids.values(), *self._caller_session_ids]
         self._session_ids.clear()
+        self._caller_session_ids.clear()
         if self._session_closer is not None:
             with anyio.CancelScope(shield=True):
-                for _, sid in entries:
+                for sid in session_ids:
                     with suppress(Exception):
                         await self._session_closer.close_session(self._spec.slug, sid)
 

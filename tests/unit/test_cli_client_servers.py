@@ -25,6 +25,7 @@ from mcp_for_mcp.cli.onboard_clients import (
     edit_server_entries,
     read_server_entries,
     remove_server_entries,
+    write_client_config,
 )
 
 TOKEN = "mfm_" + "a" * 8 + "_" + "b" * 43
@@ -231,3 +232,75 @@ def test_record_of_moved_entries_holds_no_secret(tmp_path: Path) -> None:
     (data / "moved-entries.json").write_text("{broken", encoding="utf-8")
     with pytest.raises(ValueError, match="damaged"):
         load_moved_entries(data)
+
+
+OPENCODE_2 = {
+    "mcp": {
+        "timeout": {"startup": 5000},
+        "servers": {
+            "web": {"type": "remote", "url": "https://w.dev/mcp"},
+            "off": {"type": "local", "command": ["off"], "disabled": True},
+        },
+        "old": {"type": "local", "command": ["old", "-v"], "enabled": True},
+        "mcp-for-mcp": {"type": "remote", "url": "http://127.0.0.1:8765/mcp", "enabled": True},
+    }
+}
+
+
+def test_opencode_2_servers_are_found_in_both_places(tmp_path: Path) -> None:
+    found = _discover(_client(tmp_path, "opencode", OPENCODE_2))
+    assert {server.slug for server in found.planned} == {"web", "old"}
+    assert [(item.key, item.reason) for item in found.left_alone] == [("off", "it is turned off")]
+
+
+def test_gateway_entry_follows_the_opencode_layout_in_use(tmp_path: Path) -> None:
+    client = _client(tmp_path, "opencode", OPENCODE_2)
+    url = "http://127.0.0.1:8765/p/laptop/opencode/mcp"
+    result = write_client_config(client, server_name="mcp-for-mcp", endpoint_url=url, token="t")
+    mcp = json.loads(client.config_path.read_text("utf-8"))["mcp"]
+    # OpenCode 2 rejects "enabled", and a second copy would list every tool twice.
+    assert mcp["servers"]["mcp-for-mcp"] == {
+        "type": "remote",
+        "url": url,
+        "headers": {"Authorization": "Bearer t"},
+    }
+    assert "mcp-for-mcp" not in mcp
+    assert mcp["old"] == OPENCODE_2["mcp"]["old"]
+    assert result.changed
+    again = write_client_config(client, server_name="mcp-for-mcp", endpoint_url=url, token="t")
+    assert not again.changed
+
+    # A server that happens to be called "servers" is still the OpenCode 1 layout.
+    old = _client(
+        tmp_path, "opencode", {"mcp": {"servers": {"type": "local", "command": ["s"]}}}
+    )
+    write_client_config(old, server_name="mcp-for-mcp", endpoint_url=url, token="t")
+    mcp = json.loads(old.config_path.read_text("utf-8"))["mcp"]
+    assert set(mcp) == {"servers", "mcp-for-mcp"} and mcp["mcp-for-mcp"]["enabled"] is True
+
+
+def test_opencode_2_entries_go_back_to_where_they_were(tmp_path: Path) -> None:
+    client = _client(tmp_path, "opencode", OPENCODE_2)
+    entries = read_server_entries(client)
+    moved = {key: entries[key] for key in ("web", "old")}
+    backup = remove_server_entries(client, moved).backup_path
+    assert backup is not None and not set(moved) & set(read_server_entries(client))
+    edit_server_entries(client, remove={}, restore={backup: ["web", "old"]})
+    assert json.loads(client.config_path.read_text("utf-8")) == OPENCODE_2
+
+
+def test_opencode_1_entry_is_restored_to_a_config_that_moved_to_opencode_2(tmp_path: Path) -> None:
+    old = {"type": "local", "command": ["a"], "enabled": True}
+    client = _client(tmp_path, "opencode", {"mcp": {"a": old}})
+    backup = remove_server_entries(client, {"a": old}).backup_path
+    assert backup is not None
+    client.config_path.write_text(json.dumps({"mcp": {"servers": {}}}), encoding="utf-8")
+    edit_server_entries(client, remove={}, restore={backup: ["a"]})
+    assert json.loads(client.config_path.read_text("utf-8")) == {"mcp": {"servers": {}, "a": old}}
+
+
+def test_moved_local_servers_get_a_process_per_app(tmp_path: Path) -> None:
+    config = {"mcpServers": {"b": {"command": "browser"}, "w": {"url": "https://w.dev/mcp"}}}
+    drafts = {s.slug: s.draft for s in _discover(_client(tmp_path, "cursor", config)).planned}
+    assert drafts["b"].session_mode == "per_session"
+    assert drafts["w"].session_mode == "shared_pool"

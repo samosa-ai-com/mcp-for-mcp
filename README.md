@@ -82,6 +82,8 @@ It shows what it found, asks before changing anything, and then:
 4. offers to remove the original entries, keeping a backup, so tools are not listed twice.
 
 Every app connected this way can use all of the moved servers; limit that later under **Clients**.
+Each app gets its own process of a moved local server, so two apps never share, say, one browser
+page. Idle processes close after 15 minutes.
 Servers that cannot be moved faithfully (app-specific variables, tool limits, OAuth logins,
 project-only entries) stay where they are, and setup says why. Preview with `--dry-run`; running
 it again is safe. On Windows, start the gateway first with `install.ps1 -Service`.

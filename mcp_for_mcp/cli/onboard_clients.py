@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from mcp_for_mcp.cli.service import resolve_cli_command
+from mcp_for_mcp.importers.parsers import opencode_1_entries, uses_opencode_2_layout
 
 ConfigFormat = Literal["json", "jsonc", "toml"]
 ConfigWriteStatus = Literal["configured", "error", "dry_run"]
@@ -620,6 +621,17 @@ def _merge_json_content(
             "expected an object"
         )
 
+    if client_id == "opencode" and uses_opencode_2_layout(container):
+        servers = container.get("servers", {})
+        if not isinstance(servers, dict):
+            raise ConfigMergeError("Existing key 'mcp.servers' is not an object")
+        entry.pop("enabled")  # OpenCode 2 rejects it; servers are on unless "disabled" is set
+        outdated = container.pop(server_name, None)
+        if outdated is None and servers.get(server_name) == entry and existing_text is not None:
+            return existing_text
+        container["servers"] = {**servers, server_name: entry}
+        return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
     # Return original bytes unchanged if the exact entry is already present.
     if (
         existing_text is not None
@@ -1138,13 +1150,33 @@ def gateway_entry_key(client: DetectedClient, server_name: str) -> str:
     return server_name
 
 
-def _entries_in(client: DetectedClient, text: str) -> dict[str, Any]:
-    container = _parse_config(client, text).get(_container_key(client))
-    return dict(container) if isinstance(container, dict) else {}
+def _entry_groups(client: DetectedClient, data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return every object in the config that lists servers. Changing them changes ``data``."""
+    key = _container_key(client)
+    container = data.get(key)
+    if container is None:
+        container = data[key] = {}
+    if not isinstance(container, dict):
+        return []
+    if client.spec.id == "opencode" and uses_opencode_2_layout(container):
+        servers = container.setdefault("servers", {})
+        return [servers, container] if isinstance(servers, dict) else [container]
+    return [container]
+
+
+def _servers_in_group(client: DetectedClient, group: dict[str, Any]) -> dict[str, Any]:
+    return opencode_1_entries(group) if client.spec.id == "opencode" else dict(group)
 
 
 def _container_key(client: DetectedClient) -> str:
     return _CONTAINER_KEYS.get(client.spec.id, "mcpServers")
+
+
+def _entries_in(client: DetectedClient, text: str) -> dict[str, Any]:
+    entries: dict[str, Any] = {}
+    for group in reversed(_entry_groups(client, _parse_config(client, text))):
+        entries.update(_servers_in_group(client, group))
+    return entries
 
 
 def read_server_entries(client: DetectedClient, path: Path | None = None) -> dict[str, Any]:
@@ -1180,26 +1212,36 @@ def edit_server_entries(
     if text is None:
         text = ""
     data = _parse_config(client, text)
-    container = _entries_in(client, text)
+    groups = _entry_groups(client, data)
     is_toml = client.spec.config_format == "toml"
     updated = text.removeprefix("\ufeff")
 
-    removed = [key for key, raw in remove.items() if key in container and container[key] == raw]
-    for key in removed:
-        del container[key]
-        if is_toml:
-            updated = _split_codex_server_sections(updated, key, all_subtables=True)[0]
+    removed: list[str] = []
+    for key, raw in remove.items():
+        for group in groups:
+            if _servers_in_group(client, group).get(key) != raw:
+                continue
+            del group[key]
+            removed.append(key)
+            if is_toml:
+                updated = _split_codex_server_sections(updated, key, all_subtables=True)[0]
 
     restored: list[str] = []
     for backup, keys in (restore or {}).items():
         backup_text = read_existing_config(backup)
         if backup_text is None:
             raise ConfigMergeError(f"Backup is missing: {backup}")
-        originals = _entries_in(client, backup_text)
+        backup_groups = _entry_groups(client, _parse_config(client, backup_text))
         for key in keys:
-            if key in container or key not in originals:
+            source = next((g for g in backup_groups if key in _servers_in_group(client, g)), None)
+            if source is None or any(key in _servers_in_group(client, g) for g in groups):
                 continue
-            container[key] = originals[key]
+            if not groups:
+                raise ConfigMergeError(f"Existing key {_container_key(client)!r} is not an object")
+            # OpenCode 2 reads two places; an entry goes back to the one it came from.
+            is_opencode_2_entry = len(backup_groups) > 1 and source is backup_groups[0]
+            target = groups[0] if is_opencode_2_entry else groups[-1]
+            target[key] = source[key]
             restored.append(key)
             if is_toml:
                 section = _split_codex_server_sections(backup_text, key, all_subtables=True)[1]
@@ -1210,18 +1252,17 @@ def edit_server_entries(
 
     container_key = _container_key(client)
     if is_toml:
-        expected = {**data, container_key: container}
+        expected = data
         parsed = _parse_config(client, updated)
         # An empty parent table disappears along with its last section.
-        if not container and not parsed.get(container_key):
-            expected.pop(container_key)
+        if not expected.get(container_key) and not parsed.get(container_key):
+            expected.pop(container_key, None)
             parsed.pop(container_key, None)
         if parsed != expected:
             raise ConfigMergeError(
                 "The TOML layout does not allow changing these servers without affecting others"
             )
     else:
-        data[container_key] = container
         updated = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
     backup_path: Path | None = None

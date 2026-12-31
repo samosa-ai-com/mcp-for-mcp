@@ -127,6 +127,10 @@ def test_setup_moves_servers_connects_apps_and_is_repeatable(tmp_path: Path) -> 
         servers = {s["slug"]: s for s in machine.api("/servers")["items"]}
         assert set(servers) == {"echo", "stateful"}
         assert servers["echo"]["env_refs"] == {"DEMO_API_KEY": "${secret:echo_demo_api_key}"}
+        # Every app keeps a process of its own, as before the move.
+        assert {(s["session_mode"], s["max_sessions"]) for s in servers.values()} == {
+            ("per_session", 16)
+        }
         assert machine.api("/settings")["setup_completed"] is True
 
         # Moved entries are gone, the failed one is still there, and a full backup exists.
@@ -168,6 +172,7 @@ def test_setup_asks_first_and_respects_each_answer(tmp_path: Path) -> None:
 
         rc, output = asyncio.run(machine.setup("--dry-run"))
         assert rc == EXIT_OK and "nothing was changed" in output
+        assert "started by hand, so it stops with its terminal" in output
         rc, output = asyncio.run(machine.setup(answers=["n"]))
         assert rc == EXIT_OK and "Nothing was changed." in output
         assert machine.cursor.read_text("utf-8") == original
