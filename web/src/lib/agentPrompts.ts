@@ -232,7 +232,7 @@ function buildSafetyConstraints(): string {
 
 function buildAuthHeaderNote(gatewayUrl: string, patValue: string, isPlaceholder: boolean): string {
   const placeholderHint = isPlaceholder
-    ? ` (replace \`${ADMIN_PAT_PLACEHOLDER}\` with an admin PAT created in Settings → Admin API Tokens (PATs))`
+    ? ` (replace \`${ADMIN_PAT_PLACEHOLDER}\` with an admin PAT created in Settings → API tokens)`
     : "";
   return [
     `- Gateway URL: \`${gatewayUrl}\``,

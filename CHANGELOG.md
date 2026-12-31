@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The desktop app frame now uses one sidebar with grouped navigation, a gateway health link and no
+  top bar, and its content has a maximum width; the mobile top bar keeps navigation, search and theme.
+- Settings is split into linked sections (`/settings/secrets`, network, password, API tokens and
+  backup) with flatter surfaces and an unsaved network draft that survives section changes.
+- Import and the Setup Wizard are no longer in the main navigation: Import is on Servers, the wizard
+  is linked from Settings, and both remain reachable in the command palette.
 - The Servers page has a cleaner table with a shared row actions menu, a delete confirmation,
   a stacked phone layout and a header health summary, and its status labels and dot colours match
   the Overview.
@@ -32,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Navigation stays in view: the desktop sidebar and top bar are sticky, the sidebar scrolls on
   short screens, and focused or linked elements are no longer hidden behind the top bar.
+- Imported servers show up right away on the Servers page and the Overview; a list opened shortly
+  before the import could stay out of date.
+- Settings names the secret storage that is really in use (encrypted file or system keychain).
 - Browser-native date icons, scrollbars, checkboxes and select lists follow the active theme.
 - The Overview's active session count now matches the Servers page; it used to miss the sessions
   that agents share.

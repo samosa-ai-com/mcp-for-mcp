@@ -392,7 +392,7 @@ export function AgentPromptModal({
                     <p>
                       This token grants admin API access and is never stored in
                       browser storage. Revoke it anytime under{" "}
-                      <strong>Settings → Admin API Tokens (PATs)</strong>.
+                      <strong>Settings → API tokens</strong>.
                     </p>
                   </>
                 ) : (

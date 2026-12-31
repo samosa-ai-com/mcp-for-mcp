@@ -175,7 +175,7 @@ describe("AgentPromptButton & AgentPromptModal", () => {
       expect(
         screen.getByText(/PAT created \(mfm_adm_99887766\)\. Shown once only/i)
       ).toBeInTheDocument();
-      expect(screen.getByText(/Admin API Tokens \(PATs\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/Settings → API tokens/i)).toBeInTheDocument();
 
       // Toggle show/hide
       fireEvent.click(screen.getByRole("button", { name: "Show admin PAT" }));

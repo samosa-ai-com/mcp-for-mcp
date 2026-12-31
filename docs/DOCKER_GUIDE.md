@@ -144,7 +144,7 @@ ports:
   Only do that when (a) an admin password is seeded, and (b) you accept unencrypted bearer
   tokens on the wire. Docker's port publishing also bypasses host firewalls in some setups —
   verify with `nmap`/`ss` from another machine.
-- Add the hostname you use in front to **Settings → Gateway → Allowed Hosts**, or the Host guard
+- Add the hostname you use in front to **Settings → Network → Allowed hosts**, or the Host guard
   answers `403 HOST_NOT_ALLOWED`.
 
 ## 5. What is in `/data`
@@ -300,7 +300,7 @@ port bind from the container's point of view.
 |---|---|
 | Container exits immediately with `ERROR: No admin password is configured…` | Seed `MFM_ADMIN_PASSWORD` on first boot, or set `MFM_ALLOW_LOOPBACK_ONLY=1` for a loopback-only deployment (§3) |
 | `docker compose ps` shows `unhealthy` | `docker compose logs gateway`; healthcheck probes `/healthz` inside the container. A slow migration on a huge database can exceed the 15 s start period — raise `start_period` |
-| `403 HOST_NOT_ALLOWED` from a browser | The hostname you use is not in **Settings → Gateway → Allowed Hosts** (or the `Host` header is missing/malformed/duplicate); if the proxy rewrites `Host` to `127.0.0.1`, browser requests can instead hit `403 ORIGIN_NOT_ALLOWED` (§4, LAN guide §0.3) |
+| `403 HOST_NOT_ALLOWED` from a browser | The hostname you use is not in **Settings → Network → Allowed hosts** (or the `Host` header is missing/malformed/duplicate); if the proxy rewrites `Host` to `127.0.0.1`, browser requests can instead hit `403 ORIGIN_NOT_ALLOWED` (§4, LAN guide §0.3) |
 | Permission denied on `/data` after restoring a volume | `docker run --rm -v mfm-data:/data alpine chown -R 10001:10001 /data` |
 | A filesystem server reports an empty directory | It sees the container: add the host mount and point the server at the container path (§6) |
 | Python/Node stdio server cannot start | Both runtimes are bundled (`uv`, `node`, `npx`) — check the command resolves inside the container: `docker compose exec gateway sh -c 'command -v uvx node npx'` |
