@@ -70,6 +70,7 @@ from tests.integration.conftest import (
     seed_gateway_entities,
     terminate_process,
     wait_for_healthz,
+    wait_for_servers,
     wait_for_zero_fixture_children,
 )
 
@@ -318,6 +319,7 @@ async def test_gateway_soak_load_concurrency_crashes_and_leaks(tmp_path: Path) -
 
         try:
             wait_for_healthz(gw_url, proc, timeout_s=20.0)
+            wait_for_servers(gw_url)
 
             # Warmup shared_pool upstreams so baseline RSS reflects steady-state processes.
             async with Client(StreamableHttpTransport(f"{gw_url}/mcp", auth=token)) as warm_client:

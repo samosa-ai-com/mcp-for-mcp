@@ -470,6 +470,8 @@ async def verify_mcp_endpoint(
                 if tool_names is not None:
                     tool_names.extend(tool.name for tool in tools)
                 return True, len(tools), None
+    except TimeoutError:
+        return False, None, f"no answer within {timeout_s:.0f} seconds"
     except Exception as exc:
         detail = scrub_secrets(f"{type(exc).__name__}: {exc}", scrub_list)
         return False, None, detail

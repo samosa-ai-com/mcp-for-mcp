@@ -23,7 +23,7 @@ import httpx
 
 from mcp_for_mcp.cli.client_servers import local_gateway_entries, remote_gateway_url
 from mcp_for_mcp.cli.connect import EXIT_CONFIG_ERROR, EXIT_ERROR, EXIT_OK
-from mcp_for_mcp.cli.console import plural, write_line
+from mcp_for_mcp.cli.console import join_names, plural, write_line
 from mcp_for_mcp.cli.onboard import (
     _MFM_TOKEN_PATTERN_RE,
     DEFAULT_SERVER_NAME,
@@ -154,12 +154,19 @@ def _print_human(report: dict[str, Any], out: TextIO, *, platform: str) -> None:
 
     if servers is not None:
         total, problems = servers["enabled"], servers["problems"]
+        starting = [
+            item["slug"] for item in servers["details"] or [] if item["state"] == "starting"
+        ]
         if not total:
             write_line(out, "- Servers: none yet")
         elif not problems:
-            write_line(out, f"✓ Servers: {total} of {total} working")
+            mark = "-" if starting else "✓"
+            write_line(out, f"{mark} Servers: {total - len(starting)} of {total} working")
         else:
-            write_line(out, f"✗ Servers: {total - problems} of {total} working")
+            working = total - problems - len(starting)
+            write_line(out, f"✗ Servers: {working} of {total} working")
+        if starting:
+            write_line(out, f"    still starting: {join_names(starting)}")
         for item in servers["details"] or []:
             if item["state"] in _PROBLEM_STATES:
                 error = str(item["error"] or item["state"]).strip().splitlines()[0]

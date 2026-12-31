@@ -168,6 +168,17 @@ def wait_for_healthz(
     raise TimeoutError(f"Gateway at {base_url} did not become healthy within {timeout_s}s")
 
 
+def wait_for_servers(base_url: str, timeout_s: float = 30.0) -> None:
+    """Wait until no server is starting; the gateway itself does not wait for them."""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        items = httpx.get(f"{base_url}/api/v1/servers", timeout=5.0).json()["items"]
+        if not any(item["runtime"]["health_state"] == "starting" for item in items):
+            return
+        time.sleep(0.1)
+    raise TimeoutError(f"Servers at {base_url} were still starting after {timeout_s}s")
+
+
 def terminate_process(proc: subprocess.Popen[str]) -> tuple[int, str, str]:
     """Send SIGTERM and wait for clean exit, raising AssertionError if forced kill needed."""
     if proc.poll() is None:

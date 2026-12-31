@@ -38,6 +38,7 @@ from mcp_for_mcp.db.repositories import (
     UpstreamServerRepository,
     UpstreamTransport,
 )
+from tests.integration.conftest import wait_for_servers
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ECHO_STDIO_SCRIPT = REPO_ROOT / "tests" / "fixtures" / "servers" / "echo_stdio.py"
@@ -185,7 +186,11 @@ def _find_live_echo_stdio_pids(pids: list[int]) -> list[int]:
 
 
 async def _seed_gateway_db(
-    data_dir: Path, *, script: Path = ECHO_STDIO_SCRIPT, allowed_tool: str = "echo"
+    data_dir: Path,
+    *,
+    script: Path = ECHO_STDIO_SCRIPT,
+    allowed_tool: str = "echo",
+    session_mode: SessionMode = SessionMode.SHARED_POOL,
 ) -> str:
     """Create and seed a gateway SQLite DB with one stdio upstream, principal, token, and ACLs."""
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -206,7 +211,7 @@ async def _seed_gateway_db(
             transport=UpstreamTransport.STDIO,
             command=sys.executable,
             args_json=json.dumps([str(script)]),
-            session_mode=SessionMode.SHARED_POOL,
+            session_mode=session_mode,
             startup_mode=StartupMode.EAGER,
         )
         machine = await machine_repo.create(
@@ -361,6 +366,7 @@ async def test_serve_boot_http_tools_list_and_sigterm_zero_orphans(tmp_path: Pat
     )
     try:
         _wait_for_healthz(base_url, proc)
+        wait_for_servers(base_url)
 
         hz = httpx.get(f"{base_url}/healthz", timeout=2.0)
         assert hz.status_code == 200
@@ -459,6 +465,60 @@ async def test_serve_stops_while_apps_are_connected(tmp_path: Path) -> None:
     assert servers.isdisjoint(pid for pid, _ppid, _name in _iter_processes())
 
 
+async def test_serve_starts_while_a_server_is_still_loading(tmp_path: Path) -> None:
+    """A server that is slow to start joins later instead of keeping the gateway offline."""
+    release = tmp_path / "release"
+    slow_script = tmp_path / "slow_stdio.py"
+    slow_script.write_text(
+        "import pathlib, runpy, time\n"
+        f"while not pathlib.Path({str(release)!r}).exists():\n"
+        "    time.sleep(0.1)\n"
+        f"runpy.run_path({str(ECHO_STDIO_SCRIPT)!r}, run_name='__main__')\n",
+        encoding="utf-8",
+    )
+    data_dir = tmp_path / "data"
+    raw_token = await _seed_gateway_db(
+        data_dir, script=slow_script, session_mode=SessionMode.PER_SESSION
+    )
+    base_url = f"http://127.0.0.1:{_free_port()}"
+    proc = subprocess.Popen(
+        [str(CLI_EXE), "serve", "--port", base_url.rsplit(":", 1)[1]],
+        env=os.environ | {"MFM_DATA_DIR": str(data_dir)},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    transport = StreamableHttpTransport(
+        f"{base_url}/mcp", headers={"Authorization": f"Bearer {raw_token}"}
+    )
+    try:
+        _wait_for_healthz(base_url, proc)
+        assert httpx.get(f"{base_url}/readyz", timeout=5).json()["upstreams"]["healthy"] == 0
+        async with Client(transport) as client:
+            assert await asyncio.wait_for(client.list_tools(), timeout=10) == []
+            release.touch()
+            async with asyncio.timeout(30):
+                while "echo__echo" not in {tool.name for tool in await client.list_tools()}:
+                    await asyncio.sleep(0.2)
+            result = await client.call_tool("echo__echo", {"text": "joined"})
+            assert "joined" in str(result.content)
+        wait_for_servers(base_url)
+        assert httpx.get(f"{base_url}/readyz", timeout=5).json()["status"] == "ok"
+
+        # An app whose own process is still starting gets the known tools in the meantime.
+        release.unlink()
+        async with Client(transport) as client:
+            tools = await asyncio.wait_for(client.list_tools(), timeout=10)
+            assert "echo__echo" in {tool.name for tool in tools}
+        # Fails after 10 seconds if stopping waits for that process.
+        _terminate_process(proc)
+    finally:
+        release.touch()
+        if proc.poll() is None:
+            proc.kill()
+            proc.communicate(timeout=5)
+
+
 async def test_connect_stdio_bridge_e2e_and_token_redaction(tmp_path: Path) -> None:
     data_dir = tmp_path / "data"
     raw_token = await _seed_gateway_db(data_dir)
@@ -490,6 +550,7 @@ async def test_connect_stdio_bridge_e2e_and_token_redaction(tmp_path: Path) -> N
     )
     try:
         _wait_for_healthz(base_url, gw_proc)
+        wait_for_servers(base_url)
 
         # Feed initialize, notifications/initialized, tools/list, and tools/call (ok + denied).
         rpc_lines = [

@@ -30,6 +30,10 @@ hot-reloading upstream supervision, and an embedded React 19 admin UI.
   such, instead of only "test failed".
 - **The gateway stops within seconds while apps are connected.** Running requests get 5 seconds to
   finish, so a restart or an upgrade no longer waits for an open stream or a slow tool call.
+- **A slow server no longer holds up the others.** The gateway starts right away and servers join as
+  they become ready. An app that lists tools waits at most 5 seconds for a server, then gets the
+  tools that server had before and is told when a new one is ready. `status` shows which servers are
+  still starting, and no longer reports every app as failing after a quiet period.
 - **`docker compose up -d` uses the published image** and only builds from source when that image is
   not available. `--build` always builds.
 - **Architecture & FastMCP Embedding**:

@@ -670,6 +670,7 @@ def _run_serve(args: argparse.Namespace) -> int:
             supervisor = UpstreamSupervisor()
             ping_task: asyncio.Task[None] | None = None
             evict_task: asyncio.Task[None] | None = None
+            load_task: asyncio.Task[None] | None = None
 
             def _make_stdio_ping_fn(slug: str) -> Any:
                 async def _ping() -> bool:
@@ -678,8 +679,36 @@ def _run_serve(args: argparse.Namespace) -> int:
 
                 return _ping
 
+            async def _load_catalog(slug: str) -> None:
+                result = await registry.sync_server_catalog(slug)
+                if result.stale or not supervisor.has_upstream(slug):
+                    return
+                tracker = supervisor.get_tracker(slug)
+                if tracker.state not in (
+                    UpstreamHealthState.UNKNOWN,
+                    UpstreamHealthState.STARTING,
+                ):
+                    return
+                if result.ok:
+                    tracker.record_success("catalog_sync_ok")
+                else:
+                    tracker.record_transient_error(redactor.scrub_str("; ".join(result.errors)))
+
+            async def _load_catalogs(slugs: list[str]) -> None:
+                results = await asyncio.gather(
+                    *(_load_catalog(slug) for slug in slugs), return_exceptions=True
+                )
+                for slug, result in zip(slugs, results, strict=True):
+                    if isinstance(result, Exception):
+                        logger.error(
+                            "upstream.load_failed",
+                            server_slug=slug,
+                            error=redactor.scrub_str(str(result)),
+                        )
+                logger.info("gateway.servers_loaded", upstreams_count=len(slugs))
+
             async def _on_startup(fastapi_app: Any) -> None:
-                nonlocal ping_task, evict_task
+                nonlocal ping_task, evict_task, load_task
                 active_conn = fastapi_app.state.db_conn
                 all_servers = await UpstreamServerRepository(active_conn).list_all()
                 servers = [srv for srv in all_servers if srv.enabled]
@@ -788,23 +817,13 @@ def _run_serve(args: argparse.Namespace) -> int:
                             ping_interval_s=float(srv.ping_interval_s),
                         )
                         registry.set_health_tracker(spec.slug, tracker)
+                        tracker.mark_starting("startup")
 
-                if loaded:
-                    sync_results = await registry.sync_all_catalogs()
-                    for sync_res in sync_results:
-                        if not supervisor.has_upstream(sync_res.slug):
-                            continue
-                        tracker = supervisor.get_tracker(sync_res.slug)
-                        if tracker.state not in (
-                            UpstreamHealthState.UNKNOWN,
-                            UpstreamHealthState.STARTING,
-                        ):
-                            continue
-                        if sync_res.ok:
-                            tracker.record_success("catalog_sync_ok")
-                        else:
-                            err_summary = redactor.scrub_str("; ".join(sync_res.errors))
-                            tracker.record_transient_error(err_summary)
+                # Not awaited: a server that is slow to start must not keep the others offline.
+                load_task = asyncio.create_task(
+                    _load_catalogs([spec.slug for _srv, spec in loaded]),
+                    name="mfm-load-catalogs",
+                )
 
                 ping_task = asyncio.create_task(
                     supervisor.run_ping_loop(),
@@ -828,11 +847,12 @@ def _run_serve(args: argparse.Namespace) -> int:
 
             async def _on_shutdown(_fastapi_app: Any) -> None:
                 logger.info("gateway.stopping", host=bind_host, port=bind_port)
-                for task in (ping_task, evict_task):
+                for task in (load_task, ping_task, evict_task):
                     if task is not None:
                         task.cancel()
                         with suppress(asyncio.CancelledError, Exception):
                             await task
+                registry.cancel_late_loads()
                 await supervisor.close()
                 await health_adapter.close_all()
 
