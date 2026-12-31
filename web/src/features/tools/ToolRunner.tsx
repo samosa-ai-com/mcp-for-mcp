@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { AlertCircle, Clock, Code2, Play } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
+import { formatDurationMs } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -104,7 +105,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
         );
         setMode("form");
       } catch {
-        setValidationError("Fix invalid JSON before switching to Form mode.");
+        setValidationError("Fix invalid JSON before switching to form mode.");
       }
     }
   }
@@ -143,15 +144,19 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
     });
   }
 
+  const simulatedAsAgent = Boolean(previewAgentId && simulateAsAgent);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h3 className="text-sm font-semibold text-foreground">
-            Try It Runner
+            Try it
           </h3>
-          <Badge variant="outline" className="font-mono text-xs">
-            admin-playground
+          <Badge variant="outline" className="text-xs">
+            {simulatedAsAgent
+              ? "Runs as the previewed agent"
+              : "Runs as you, not as an agent"}
           </Badge>
         </div>
 
@@ -297,7 +302,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
               checked={simulateAsAgent}
               onChange={(e) => setSimulateAsAgent(e.target.checked)}
             />
-            <span>Simulate policy check as previewed agent</span>
+            <span>Check access as the previewed agent</span>
           </Label>
         )}
 
@@ -318,7 +323,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           className="w-full sm:w-auto"
         >
           <Play className="h-3.5 w-3.5" />
-          {invokeMutation.isPending ? "Running…" : "Run Tool"}
+          {invokeMutation.isPending ? "Running…" : "Run tool"}
         </Button>
       </form>
 
@@ -361,7 +366,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
               </Badge>
               <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
                 <Clock className="h-3 w-3" />
-                {invokeResult.duration_ms} ms
+                {formatDurationMs(invokeResult.duration_ms)}
               </span>
             </div>
             <span className="font-mono text-xs text-muted-foreground">
@@ -379,7 +384,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           {invokeResult.structured_content && (
             <div className="space-y-1">
               <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Structured Content
+                Structured content
               </span>
               <pre className="max-h-60 overflow-auto rounded-sm border border-border bg-background p-2.5 font-mono text-xs text-foreground">
                 {JSON.stringify(invokeResult.structured_content, null, 2)}
@@ -390,7 +395,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           {invokeResult.content && invokeResult.content.length > 0 && (
             <div className="space-y-1">
               <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Output Content
+                Output
               </span>
               <div className="space-y-1.5">
                 {invokeResult.content.map((block, idx) => {

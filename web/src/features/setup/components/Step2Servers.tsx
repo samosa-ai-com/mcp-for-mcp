@@ -125,7 +125,7 @@ export function Step2Servers({
       return;
     }
     if (draft.transport !== "stdio" && !draft.url.trim()) {
-      setErrorMsg("URL is required for HTTP/SSE servers.");
+      setErrorMsg("A URL is required for HTTP or SSE servers.");
       return;
     }
 
@@ -297,7 +297,7 @@ export function Step2Servers({
           commit_on_test_failure: true,
         }
       );
-      pushToast(`Imported ${res.imported_count} server(s)`);
+      pushToast(`Imported ${res.imported_count} ${res.imported_count === 1 ? "server" : "servers"}`);
       setParsedResult(null);
       await onServersChanged();
     } catch (err) {
@@ -313,7 +313,7 @@ export function Step2Servers({
   return (
     <Card>
       <CardHeader className="border-b border-border/60">
-        <CardTitle>Step 2 — Add Upstream MCP Servers</CardTitle>
+        <CardTitle>Step 2: Add servers</CardTitle>
         <CardDescription>
           Start from a quick template or import an existing Claude Desktop, Cursor, VS Code, OpenCode, or Codex config.
         </CardDescription>
@@ -328,8 +328,8 @@ export function Step2Servers({
             setErrorMsg(null);
           }}
           items={[
-            { value: "templates", label: "Quick Templates", icon: Sparkles },
-            { value: "import", label: "Import Existing Config", icon: FileJson },
+            { value: "templates", label: "Quick templates", icon: Sparkles },
+            { value: "import", label: "Import config", icon: FileJson },
           ]}
         />
 
@@ -374,7 +374,7 @@ export function Step2Servers({
               className="space-y-4 rounded-lg border border-border bg-muted/20 p-4 lg:col-span-7"
             >
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold">Server Draft</h3>
+                <h3 className="text-sm font-semibold">Server draft</h3>
                 <Badge variant="secondary" className="font-mono text-xs">
                   {draft.templateId}
                 </Badge>
@@ -431,8 +431,8 @@ export function Step2Servers({
                   }
                 >
                   <option value="stdio">stdio</option>
-                  <option value="streamable_http">streamable_http</option>
-                  <option value="sse">sse</option>
+                  <option value="streamable_http">Streamable HTTP</option>
+                  <option value="sse">SSE</option>
                 </Select>
               </div>
 
@@ -482,7 +482,7 @@ export function Step2Servers({
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium leading-none text-foreground">
                     <KeyRound className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                    Environment placeholders (Vault refs, never raw secrets)
+                    Environment variables (secret references, never raw secrets)
                   </span>
                   <Button
                     type="button"
@@ -496,7 +496,7 @@ export function Step2Servers({
                     }
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Add env ref
+                    Add env var
                   </Button>
                 </div>
 
@@ -523,7 +523,7 @@ export function Step2Servers({
                           placeholder="ENV_VAR_NAME"
                         />
                         <Input
-                          aria-label={`Vault placeholder ${idx + 1}`}
+                          aria-label={`Secret placeholder ${idx + 1}`}
                           mono
                           value={row.ref}
                           onChange={(e) =>
@@ -559,7 +559,7 @@ export function Step2Servers({
               <div className="flex justify-end">
                 <Button type="submit" disabled={addingServer}>
                   <Plus className="h-4 w-4" />
-                  {addingServer ? "Adding…" : "Add Server"}
+                  {addingServer ? "Adding…" : "Add server"}
                 </Button>
               </div>
             </form>
@@ -580,14 +580,14 @@ export function Step2Servers({
                 disabled={scanning}
               >
                 <FolderSearch className="h-4 w-4" />
-                {scanning ? "Scanning…" : "Scan Local Configs"}
+                {scanning ? "Scanning…" : "Scan local configs"}
               </Button>
             </div>
 
             {scanSources && (
               <div className="space-y-2">
                 <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Found Local Configs
+                  Configs found
                 </div>
                 {scanSources.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
@@ -629,7 +629,7 @@ export function Step2Servers({
 
             <div className="space-y-2">
               <Label htmlFor="import-paste-textarea">
-                Or paste MCP config JSON / TOML
+                Or paste a config in JSON or TOML
               </Label>
               <Textarea
                 id="import-paste-textarea"
@@ -645,7 +645,7 @@ export function Step2Servers({
                   onClick={handleParsePaste}
                   disabled={parsing}
                 >
-                  {parsing ? "Parsing…" : "Parse Config"}
+                  {parsing ? "Parsing…" : "Parse config"}
                 </Button>
               </div>
             </div>
@@ -654,7 +654,7 @@ export function Step2Servers({
               <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
                 <div className="flex items-center justify-between">
                   <div className="text-sm font-semibold">
-                    Parsed Preview ({parsedResult.candidates?.length ?? 0} server
+                    Parsed preview ({parsedResult.candidates?.length ?? 0} server
                     {(parsedResult.candidates?.length ?? 0) === 1 ? "" : "s"})
                   </div>
                   <Badge variant="outline" className="font-mono text-xs">
@@ -722,7 +722,7 @@ export function Step2Servers({
                     onClick={handleCommitImport}
                     disabled={committing || (parsedResult.candidates?.length ?? 0) === 0}
                   >
-                    {committing ? "Importing…" : "Import Selected Servers"}
+                    {committing ? "Importing…" : "Import selected servers"}
                   </Button>
                 </div>
               </div>
@@ -742,7 +742,7 @@ export function Step2Servers({
         <div className="space-y-2 border-t border-border/60 pt-4">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold uppercase tracking-wider text-muted-foreground">
-              Configured Servers ({servers.length})
+              Configured servers ({servers.length})
             </span>
           </div>
           {servers.length === 0 ? (
@@ -772,7 +772,7 @@ export function Step2Servers({
             Back
           </Button>
           <Button type="button" onClick={onNext}>
-            Continue to Client Setup
+            Continue to client setup
           </Button>
         </div>
       </CardContent>

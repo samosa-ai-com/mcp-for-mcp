@@ -146,13 +146,13 @@ export default function ClientsPage() {
       void queryClient.invalidateQueries({ queryKey: ["machines"] });
       pushToast(
         updated.enabled
-          ? `${updated.display_name} enabled`
-          : `${updated.display_name} kill-switched`
+          ? `${updated.display_name} is allowed to connect`
+          : `${updated.display_name} can no longer connect`
       );
     },
     onError: (err) => {
       pushToast(
-        err instanceof Error ? err.message : "Failed to toggle kill switch",
+        err instanceof Error ? err.message : "Could not change whether this machine can connect",
         "destructive"
       );
     },
@@ -171,7 +171,7 @@ export default function ClientsPage() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["machines"] });
-      pushToast("CIDR pin updated");
+      pushToast("Allowed IP addresses updated");
     },
   });
 
@@ -225,7 +225,7 @@ export default function ClientsPage() {
       void queryClient.invalidateQueries({ queryKey: ["machines"] });
       pushToast(
         `Discovery mode set to ${
-          updated.discovery_mode === "lazy_bm25" ? "Lazy BM25" : "Direct"
+          updated.discovery_mode === "lazy_bm25" ? "Search on demand" : "All tools up front"
         }`
       );
     },
@@ -241,7 +241,7 @@ export default function ClientsPage() {
     return (
       <div className="space-y-4">
         <h1 className="text-2xl font-semibold tracking-tight">
-          Machines, Agents &amp; Permissions
+          Machines, agents, and permissions
         </h1>
         <div className="flex flex-col gap-4 lg:flex-row">
           <Skeleton className="h-96 w-full lg:w-80" />
@@ -255,7 +255,7 @@ export default function ClientsPage() {
     return (
       <div className="space-y-4">
         <h1 className="text-2xl font-semibold tracking-tight">
-          Machines, Agents &amp; Permissions
+          Machines, agents, and permissions
         </h1>
         <Card className="border-destructive/40">
           <CardContent className="flex items-center justify-between gap-4 p-4">
@@ -287,18 +287,18 @@ export default function ClientsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Machines, Agents &amp; Permissions
+            Machines, agents, and permissions
           </h1>
           <p className="text-sm text-muted-foreground">
-            Manage client machines, CIDR pins, bearer tokens, and per-tool
-            access rules.
+            Manage machines, allowed IP addresses, tokens, and which tools
+            each agent can use.
           </p>
         </div>
 
         <AgentPromptButton
-          label="Connect client with AI"
-          modalTitle="Connect a client machine or agent with AI"
-          modalDescription="Provision a machine, agent, and client token via mcp-for-mcp onboard or the Admin API."
+          label="Connect a client with AI"
+          modalTitle="Connect a machine or agent with AI"
+          modalDescription="Create a machine, agent, and token with mcp-for-mcp onboard or the Admin API."
           buildPrompt={({ gatewayUrl, adminPat }) =>
             buildClientConnectPrompt({
               gatewayUrl,
@@ -372,7 +372,7 @@ export default function ClientsPage() {
                     variant={selectedMachine.enabled ? "healthy" : "failed"}
                     className="text-xs"
                   >
-                    {selectedMachine.enabled ? "Active" : "Killed"}
+                    {selectedMachine.enabled ? "On" : "Off"}
                   </Badge>
                 </div>
 
@@ -386,7 +386,7 @@ export default function ClientsPage() {
                         value: "agents",
                         label: `Agents (${machineAgents.length})`,
                       },
-                      { value: "machine_ceiling", label: "Machine Ceiling" },
+                      { value: "machine_ceiling", label: "Machine limits" },
                     ]}
                   />
 
@@ -399,7 +399,7 @@ export default function ClientsPage() {
                     }}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    New Agent
+                    New agent
                   </Button>
                 </div>
               </div>
@@ -408,12 +408,12 @@ export default function ClientsPage() {
                 <Card>
                   <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
                     <CardTitle className="text-base">
-                      Machine Ceiling Rules — {selectedMachine.display_name}
+                      Machine limits for {selectedMachine.display_name}
                     </CardTitle>
                     <AgentPromptButton
                       label="Copy prompt for AI"
-                      modalTitle={`Configure machine ceiling for ${selectedMachine.display_name}`}
-                      modalDescription="Generate an Admin API prompt to update machine-level access rules."
+                      modalTitle={`Configure machine limits for ${selectedMachine.display_name}`}
+                      modalDescription="Generate a prompt to update this machine's access rules."
                       buildPrompt={({ gatewayUrl, adminPat }) =>
                         buildPermissionsPrompt({
                           gatewayUrl,
@@ -457,7 +457,7 @@ export default function ClientsPage() {
                       }}
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      Create First Agent
+                      Create first agent
                     </Button>
                   </CardContent>
                 </Card>
@@ -555,10 +555,13 @@ export default function ClientsPage() {
                                 }
                               }}
                               options={[
-                                { value: "direct", label: "Direct" },
+                                {
+                                  value: "direct",
+                                  label: "All tools up front",
+                                },
                                 {
                                   value: "lazy_bm25",
-                                  label: "Lazy BM25",
+                                  label: "Search on demand",
                                   icon: Sparkles,
                                 },
                               ]}
@@ -574,13 +577,13 @@ export default function ClientsPage() {
                               }}
                             >
                               <Edit3 className="h-3.5 w-3.5" />
-                              Edit Agent
+                              Edit agent
                             </Button>
 
                             <AgentPromptButton
                               label="Copy prompt for AI"
                               modalTitle={`Configure permissions for ${selectedAgent.display_name}`}
-                              modalDescription="Generate an Admin API prompt scoped to this machine and agent to grant or deny tools/resources/prompts."
+                              modalDescription="Generate a prompt for this machine and agent to choose which tools, resources, and prompts are allowed."
                               buildPrompt={({ gatewayUrl, adminPat }) =>
                                 buildPermissionsPrompt({
                                   gatewayUrl,
@@ -630,7 +633,7 @@ export default function ClientsPage() {
                           items={[
                             {
                               value: "matrix",
-                              label: "Permissions Matrix",
+                              label: "Permissions",
                               icon: Shield,
                             },
                             {

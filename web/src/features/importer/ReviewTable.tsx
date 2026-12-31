@@ -20,6 +20,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Checkbox, Input, Label } from "@/components/ui/field";
+import { formatDurationMs } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type {
   CandidateRowState,
@@ -74,15 +75,15 @@ export function ReviewTable({
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <CardTitle>Import Review</CardTitle>
+            <CardTitle>Review import</CardTitle>
             <Badge variant="secondary">{formatLabel(detectedFormat)}</Badge>
             <Badge variant="outline">
               {rows.length} {rows.length === 1 ? "server" : "servers"}
             </Badge>
           </div>
           <CardDescription>
-            Review discovered servers, resolve slug collisions, and choose which
-            detected secrets to promote to the Vault before importing.
+            Review the servers found, fix slug conflicts, and choose which
+            secrets to save before importing.
           </CardDescription>
         </div>
 
@@ -94,7 +95,7 @@ export function ReviewTable({
             disabled={isCommitting || activeRows.length === 0}
             onClick={() => onCommit(false)}
           >
-            Import Without Testing
+            Import without testing
           </Button>
           <Button
             type="button"
@@ -104,12 +105,12 @@ export function ReviewTable({
             {isCommitting ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Testing & Importing…
+                Testing and importing…
               </>
             ) : (
               <>
                 <Play className="h-4 w-4" />
-                Test All &amp; Import ({activeRows.length})
+                Test all and import ({activeRows.length})
               </>
             )}
           </Button>
@@ -121,7 +122,7 @@ export function ReviewTable({
           <div className="space-y-1 rounded-md border border-status-degraded/40 bg-status-degraded/10 px-3 py-2.5 text-xs text-foreground">
             <div className="flex items-center gap-1.5 font-medium text-status-degraded">
               <AlertTriangle className="h-3.5 w-3.5" />
-              Parser Warnings
+              Parser warnings
             </div>
             <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
               {warnings.map((w, idx) => (
@@ -199,7 +200,7 @@ export function ReviewTable({
                             className="text-primary"
                           >
                             <Loader2 className="h-3 w-3 animate-spin" />
-                            Testing &amp; importing…
+                            Testing and importing…
                           </Badge>
                         )}
 
@@ -264,7 +265,7 @@ export function ReviewTable({
                         }
                         options={[
                           { value: "create", label: "New" },
-                          { value: "rename", label: "Rename Slug" },
+                          { value: "rename", label: "Rename slug" },
                           { value: "skip", label: "Skip" },
                         ]}
                       />
@@ -306,7 +307,7 @@ export function ReviewTable({
                       <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-foreground">
                         <KeyRound className="h-3.5 w-3.5 text-status-degraded" />
                         <span>
-                          Secrets Detected ({secrets.length}) — Never stored in
+                          Secrets found ({secrets.length}), never stored in
                           plaintext
                         </span>
                       </div>
@@ -329,7 +330,7 @@ export function ReviewTable({
                                   {sec.maskedPreview}
                                 </Badge>
                                 {sec.alreadyInVault && (
-                                  <Badge variant="healthy">In Vault</Badge>
+                                  <Badge variant="healthy">In Secrets</Badge>
                                 )}
                               </div>
                               <p className="text-xs text-muted-foreground">
@@ -340,11 +341,11 @@ export function ReviewTable({
                             <div className="flex flex-wrap items-center gap-2">
                               <Label className="flex items-center gap-1.5">
                                 <span className="text-muted-foreground">
-                                  Vault name:
+                                  Secret name:
                                 </span>
                                 <Input
                                   type="text"
-                                  aria-label={`Vault secret name for ${sec.key}`}
+                                  aria-label={`Secret name for ${sec.key}`}
                                   value={sec.secretName}
                                   disabled={isCommitting || !sec.promote}
                                   onChange={(e) =>
@@ -371,7 +372,7 @@ export function ReviewTable({
                                     )
                                   }
                                 />
-                                <span>Promote to Vault</span>
+                                <span>Save in Secrets</span>
                               </Label>
                             </div>
                           </div>
@@ -380,7 +381,7 @@ export function ReviewTable({
                     </div>
                   )}
 
-                  {/* Per-row commit error & 4-stage test result */}
+                  {/* Per-row commit error and connection test result */}
                   {commitResult && (commitResult.error || commitResult.test_result) && (
                     <div className="mt-3 space-y-2 border-t border-border pt-3">
                       {commitResult.error && (
@@ -393,8 +394,7 @@ export function ReviewTable({
                       {commitResult.test_result && (
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                           <span className="text-muted-foreground">
-                            Preflight ({commitResult.test_result.total_duration_ms}
-                            ms):
+                            Check ({formatDurationMs(commitResult.test_result.total_duration_ms)}):
                           </span>
                           {commitResult.test_result.stages.map((st) => (
                             <Badge
@@ -409,7 +409,7 @@ export function ReviewTable({
                               title={st.error ?? st.summary}
                               className="font-mono text-xs"
                             >
-                              {st.stage}: {st.status} ({st.duration_ms}ms)
+                              {st.stage}: {st.status} ({formatDurationMs(st.duration_ms)})
                             </Badge>
                           ))}
                         </div>
@@ -427,13 +427,12 @@ export function ReviewTable({
           <div className="flex items-center gap-1.5">
             <Zap className="h-3.5 w-3.5 text-status-healthy" />
             <span>
-              Imported servers hot-reload into the gateway immediately without
-              restart.
+              Imported servers start right away. No restart needed.
             </span>
           </div>
           <span>
             {activeRows.length} selected · {totalSecretsToPromote} secret
-            {totalSecretsToPromote === 1 ? "" : "s"} queued for Vault
+            {totalSecretsToPromote === 1 ? "" : "s"} to save
           </span>
         </div>
       </CardContent>

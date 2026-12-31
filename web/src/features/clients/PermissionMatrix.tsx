@@ -118,7 +118,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
       if (err instanceof ApiClientError && err.status === 409) {
         void queryClient.invalidateQueries({ queryKey });
         pushToast(
-          "Policy version conflict — refreshed latest permissions",
+          "Permissions changed elsewhere. Reloaded the latest rules.",
           "destructive"
         );
         return;
@@ -211,10 +211,9 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
     return (
       <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border p-8 text-center">
         <ShieldCheck className="h-6 w-6 text-muted-foreground" />
-        <p className="text-sm font-medium">No upstream servers configured</p>
+        <p className="text-sm font-medium">No servers configured</p>
         <p className="text-xs text-muted-foreground">
-          Add an upstream MCP server first to configure per-server and per-tool
-          permissions.
+          Add a server first to choose which tools, resources, and prompts each agent can use.
         </p>
       </div>
     );
@@ -225,8 +224,8 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>
           {scopeType === "machine"
-            ? "Machine ceiling rules cap all agents on this machine."
-            : "Deny-by-default. Machine ceiling locks cannot be overridden by an agent."}
+            ? "An agent can never use more than its machine allows."
+            : "Blocked unless you allow it. Machine limits cannot be overridden by an agent."}
         </span>
         <span className="font-mono">
           policy v{matrix.policy_version}
@@ -298,10 +297,10 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                         <Badge
                           variant="degraded"
                           className="text-xs"
-                          title="Denied by parent machine ceiling"
+                          title="Blocked by machine limits"
                         >
                           <Lock className="h-3 w-3" />
-                          Machine Ceiling
+                          Machine limits
                         </Badge>
                       )}
                     </div>
@@ -336,7 +335,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                     },
                     {
                       value: "all_tools",
-                      label: "All Tools",
+                      label: "All tools",
                       tone: "positive",
                       disabled: isCeilingBlocked,
                     },
@@ -492,8 +491,8 @@ function CapabilitySection({
                 {locked && (
                   <span
                     className="inline-flex items-center gap-1 text-xs font-medium text-status-degraded"
-                    title="Locked by machine ceiling"
-                    aria-label={`Locked by machine ceiling for ${key}`}
+                    title="Locked by machine limits"
+                    aria-label={`Locked by machine limits for ${key}`}
                   >
                     <Lock className="h-3 w-3" />
                     Locked

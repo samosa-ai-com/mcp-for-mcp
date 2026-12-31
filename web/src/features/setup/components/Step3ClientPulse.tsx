@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { ApiClientError, api } from "@/lib/api";
 import { buildClientConnectPrompt } from "@/lib/agentPrompts";
+import { formatDurationMs } from "@/lib/format";
 import { copyToClipboard } from "@/lib/clipboard";
 import { sseStore, type ClientConnectedEvent } from "@/lib/sse";
 import { cn } from "@/lib/utils";
@@ -57,7 +58,7 @@ const CLIENT_TYPE_OPTIONS: Array<{ value: ClientType; label: string }> = [
   { value: "codex", label: "Codex" },
   { value: "opencode", label: "OpenCode" },
   { value: "windsurf", label: "Windsurf" },
-  { value: "custom", label: "Custom Client" },
+  { value: "custom", label: "Custom client" },
 ];
 
 export function Step3ClientPulse({
@@ -214,7 +215,7 @@ export function Step3ClientPulse({
         [serverId]: {
           ok: res.ok,
           detail: res.ok
-            ? `Passed (${count} tools, ${res.total_duration_ms}ms)`
+            ? `Passed (${count} tools, ${formatDurationMs(res.total_duration_ms)})`
             : "Test failed",
         },
       }));
@@ -339,9 +340,9 @@ export function Step3ClientPulse({
       <CardHeader className="border-b border-border/60">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <CardTitle>Step 3 — First Machine, Agent &amp; Live Connection</CardTitle>
+            <CardTitle>Step 3: First machine, agent, and connection</CardTitle>
             <CardDescription className="mt-1">
-              Register your client, grant explicit server access, copy the snippet, and verify the live connection pulse.
+              Create your first machine and agent, allow servers, copy the config, and check that it connects.
             </CardDescription>
           </div>
           <div
@@ -377,7 +378,7 @@ export function Step3ClientPulse({
             <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <Laptop className="h-4 w-4 text-primary" />
-                First Machine
+                First machine
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="machine-display-name">Machine name</Label>
@@ -409,7 +410,7 @@ export function Step3ClientPulse({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="machine-cidrs">
-                  Allowed CIDRs (optional, comma-separated)
+                  Allowed IP addresses (optional, comma-separated)
                 </Label>
                 <Input
                   id="machine-cidrs"
@@ -425,7 +426,7 @@ export function Step3ClientPulse({
             <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <Radio className="h-4 w-4 text-primary" />
-                First Agent
+                First agent
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
@@ -484,14 +485,14 @@ export function Step3ClientPulse({
                   disabled={Boolean(createdAgent)}
                   onValueChange={setDiscoveryMode}
                   options={[
-                    { value: "direct", label: "direct" },
-                    { value: "lazy_bm25", label: "lazy_bm25" },
+                    { value: "direct", label: "All tools up front" },
+                    { value: "lazy_bm25", label: "Search on demand" },
                   ]}
                 />
                 <p className="text-xs text-muted-foreground">
                   {discoveryMode === "direct"
-                    ? "Expose allowed tools directly"
-                    : "Search & load on demand"}
+                    ? "All allowed tools are sent to the model up front."
+                    : "Search on demand sends fewer tool descriptions to the model."}
                 </p>
               </div>
             </div>
@@ -499,9 +500,14 @@ export function Step3ClientPulse({
 
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Allowed Upstream Servers (Deny-by-default)
-              </h3>
+              <div className="space-y-0.5">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Allowed servers
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Blocked unless you allow it.
+                </p>
+              </div>
               {savingRules && (
                 <span className="text-xs text-muted-foreground">Saving rules…</span>
               )}
@@ -509,7 +515,7 @@ export function Step3ClientPulse({
 
             {servers.length === 0 ? (
               <div className="rounded-md border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
-                No upstream servers configured yet. You can add servers later from the{" "}
+                No servers set up yet. You can add servers later on the{" "}
                 <Link to="/servers" className="underline">
                   Servers
                 </Link>{" "}
@@ -570,8 +576,8 @@ export function Step3ClientPulse({
             <div className="flex justify-end">
               <Button type="submit" disabled={creating}>
                 {creating
-                  ? "Creating Machine & Agent…"
-                  : "Create Machine, Agent & Generate Snippet"}
+                  ? "Creating machine and agent…"
+                  : "Create machine, agent, and snippet"}
               </Button>
             </div>
           )}
@@ -590,7 +596,7 @@ export function Step3ClientPulse({
           <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold">Client Config Snippet</h3>
+                <h3 className="text-sm font-semibold">Client config snippet</h3>
                 <p className="text-xs text-muted-foreground">
                   {oneTimeToken.trim() ? (
                     <>
@@ -657,8 +663,8 @@ export function Step3ClientPulse({
                     {issuingToken
                       ? "Issuing…"
                       : oneTimeToken
-                        ? "Issue Another Token"
-                        : "Issue One-Time Token"}
+                        ? "Issue another token"
+                        : "Issue one-time token"}
                   </Button>
                 )}
                 {activeSnippet && (
@@ -773,7 +779,7 @@ export function Step3ClientPulse({
             Back
           </Button>
           <Button type="button" onClick={onFinish} disabled={finishing}>
-            {finishing ? "Finishing…" : "Finish Setup"}
+            {finishing ? "Finishing…" : "Finish setup"}
           </Button>
         </div>
       </CardContent>

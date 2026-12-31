@@ -281,15 +281,15 @@ describe("ClientsPage (Screen 6)", () => {
     );
 
     const fsRow = screen.getByTestId("matrix-server-filesystem");
-    expect(within(fsRow).getByRole("button", { name: "All Tools" })).toHaveAttribute(
+    expect(within(fsRow).getByRole("button", { name: "All tools" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
 
     const shellRow = screen.getByTestId("matrix-server-shell");
-    expect(within(shellRow).getByText("Machine Ceiling")).toBeInTheDocument();
+    expect(within(shellRow).getByText("Machine limits")).toBeInTheDocument();
     expect(within(shellRow).getByRole("button", { name: "Denied" })).toBeDisabled();
-    expect(within(shellRow).getByRole("button", { name: "All Tools" })).toBeDisabled();
+    expect(within(shellRow).getByRole("button", { name: "All tools" })).toBeDisabled();
 
     // Expand shell server to verify locked tool checkbox & destructive badge
     fireEvent.click(within(shellRow).getByRole("button", { expanded: false }));
@@ -299,7 +299,7 @@ describe("ClientsPage (Screen 6)", () => {
     expect(execCheckbox).toBeDisabled();
     expect(within(shellRow).getByText("Destructive")).toBeInTheDocument();
     expect(
-      within(shellRow).getByLabelText("Locked by machine ceiling for exec_cmd")
+      within(shellRow).getByLabelText("Locked by machine limits for exec_cmd")
     ).toBeInTheDocument();
   });
 
@@ -329,7 +329,7 @@ describe("ClientsPage (Screen 6)", () => {
     renderWithQuery(<ClientsPage />);
 
     const killSwitch = await screen.findByRole("switch", {
-      name: "Machine kill switch for MacBook Pro",
+      name: "Allow this machine to connect: MacBook Pro",
     });
     expect(killSwitch).toHaveAttribute("aria-checked", "true");
 
@@ -347,12 +347,12 @@ describe("ClientsPage (Screen 6)", () => {
     });
 
     // Client-side CIDR validation rejects invalid CIDR before calling API
-    const cidrInput = screen.getByLabelText("Allowed CIDRs");
+    const cidrInput = screen.getByLabelText("Allowed IP addresses");
     fireEvent.change(cidrInput, { target: { value: "not-a-cidr" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save CIDR" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(
-      await screen.findByText(/Invalid CIDR notation: not-a-cidr/i)
+      await screen.findByText(/Invalid IP address range: not-a-cidr/i)
     ).toBeInTheDocument();
   });
 
@@ -419,10 +419,10 @@ describe("ClientsPage (Screen 6)", () => {
     expect(screen.queryByText(createdPlaintext)).not.toBeInTheDocument();
 
     // Create token -> one-time modal shows plaintext once
-    fireEvent.change(screen.getByLabelText("Token Label"), {
+    fireEvent.change(screen.getByLabelText("Token label"), {
       target: { value: "ci-runner" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Create Token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create token" }));
 
     const dialog = await screen.findByRole("dialog");
     expect(
@@ -434,7 +434,7 @@ describe("ClientsPage (Screen 6)", () => {
 
     // Close modal -> plaintext is gone from DOM
     fireEvent.click(
-      within(dialog).getByRole("button", { name: /Done — I saved this token/i })
+      within(dialog).getByRole("button", { name: /Done, I saved this token/i })
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByDisplayValue(createdPlaintext)).not.toBeInTheDocument();
@@ -444,7 +444,7 @@ describe("ClientsPage (Screen 6)", () => {
     fireEvent.change(screen.getByLabelText("Overlap minutes"), {
       target: { value: "15" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Confirm Rotate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm rotate" }));
 
     await waitFor(() => {
       const rotateCall = fetchMock.mock.calls.find(
@@ -503,7 +503,7 @@ describe("ClientsPage (Screen 6)", () => {
     renderWithQuery(<ClientsPage />);
 
     const ghRow = await screen.findByTestId("matrix-server-github");
-    const allToolsBtn = within(ghRow).getByRole("button", { name: "All Tools" });
+    const allToolsBtn = within(ghRow).getByRole("button", { name: "All tools" });
     fireEvent.click(allToolsBtn);
 
     await waitFor(() => {
@@ -628,7 +628,7 @@ describe("ClientsPage (Screen 6)", () => {
       ])
     );
     expect(
-      within(ghRow).getByRole("button", { name: "All Tools" })
+      within(ghRow).getByRole("button", { name: "All tools" })
     ).toHaveAttribute("aria-pressed", "true");
     expect(await screen.findByText("policy v8")).toBeInTheDocument();
 

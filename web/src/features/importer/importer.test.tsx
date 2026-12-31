@@ -150,7 +150,7 @@ describe("ImporterPage (Screen 4)", () => {
       /MCP Servers JSON/i
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Parse Config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Parse config" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("importer-row-github")).toBeInTheDocument();
@@ -161,7 +161,7 @@ describe("ImporterPage (Screen 4)", () => {
     expect(within(secretCallout).getByText("ghp_••••9999")).toBeInTheDocument();
     expect(
       within(secretCallout).getByLabelText(
-        "Vault secret name for GITHUB_PERSONAL_ACCESS_TOKEN"
+        "Secret name for GITHUB_PERSONAL_ACCESS_TOKEN"
       )
     ).toHaveValue("GITHUB_TOKEN");
     expect(document.body.textContent).not.toContain(RAW_GITHUB_SECRET);
@@ -170,7 +170,7 @@ describe("ImporterPage (Screen 4)", () => {
     const fsGroup = screen.getByRole("group", {
       name: "Import action for filesystem",
     });
-    fireEvent.click(within(fsGroup).getByRole("button", { name: "Rename Slug" }));
+    fireEvent.click(within(fsGroup).getByRole("button", { name: "Rename slug" }));
     const renameInput = screen.getByLabelText("Rename slug for filesystem");
     expect(renameInput).toHaveValue("filesystem-2");
     fireEvent.change(renameInput, { target: { value: "filesystem-custom" } });
@@ -183,7 +183,7 @@ describe("ImporterPage (Screen 4)", () => {
 
     // Commit with Test All & Import
     fireEvent.click(
-      screen.getByRole("button", { name: /Test All & Import \(2\)/i })
+      screen.getByRole("button", { name: /Test all and import \(2\)/i })
     );
 
     await waitFor(() => {
@@ -214,7 +214,7 @@ describe("ImporterPage (Screen 4)", () => {
 
     // Summary links to /servers
     const serversLink = screen.getByRole("link", {
-      name: /Go to Upstream Servers/i,
+      name: /Go to servers/i,
     });
     expect(serversLink).toHaveAttribute("href", "/servers");
   });
@@ -276,14 +276,14 @@ describe("ImporterPage (Screen 4)", () => {
     fireEvent.change(screen.getByLabelText("Config content"), {
       target: { value: '[mcp_servers.good]\ncommand = "node"' },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Parse Config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Parse config" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("importer-row-good")).toBeInTheDocument();
     });
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Test All & Import \(2\)/i })
+      screen.getByRole("button", { name: /Test all and import \(2\)/i })
     );
 
     // Per-row spinners visible while commit is pending
@@ -351,7 +351,7 @@ describe("ImporterPage (Screen 4)", () => {
     });
 
     expect(
-      screen.getByText("Import Completed with Partial Failures")
+      screen.getByText("Import completed with some failures")
     ).toBeInTheDocument();
     expect(
       screen.getByText("Connection refused on 127.0.0.1:9999")
@@ -401,7 +401,7 @@ describe("ImporterPage (Screen 4)", () => {
 
     renderImporter();
 
-    fireEvent.click(screen.getByRole("button", { name: "Local Scan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Scan local configs" }));
     await waitFor(() => {
       expect(screen.getByText("Claude Desktop")).toBeInTheDocument();
     });
@@ -410,7 +410,7 @@ describe("ImporterPage (Screen 4)", () => {
     fireEvent.change(screen.getByLabelText("Config content"), {
       target: { value: "{bad json" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Parse Config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Parse config" }));
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent(
@@ -486,17 +486,17 @@ describe("ImporterPage (Screen 4)", () => {
     fireEvent.change(screen.getByLabelText("Config content"), {
       target: { value: pastedJson },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Parse Config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Parse config" }));
 
     const row = await screen.findByTestId("importer-row-existing");
     expect(within(row).getByText("Collision")).toBeInTheDocument();
-    expect(screen.getByText("Parser Warnings")).toBeInTheDocument();
+    expect(screen.getByText("Parser warnings")).toBeInTheDocument();
     expect(screen.getByText("Deprecated field ignored")).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(rawKey);
 
     // Rename secret name before importing
     const secretNameInput = within(row).getByLabelText(
-      "Vault secret name for API_KEY"
+      "Secret name for API_KEY"
     );
     fireEvent.change(secretNameInput, { target: { value: "CUSTOM_API_KEY" } });
 
@@ -504,10 +504,10 @@ describe("ImporterPage (Screen 4)", () => {
     const actionGroup = within(row).getByRole("group", {
       name: "Import action for existing",
     });
-    fireEvent.click(within(actionGroup).getByRole("button", { name: "Rename Slug" }));
+    fireEvent.click(within(actionGroup).getByRole("button", { name: "Rename slug" }));
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Import Without Testing/i })
+      screen.getByRole("button", { name: /Import without testing/i })
     );
 
     await waitFor(() => {

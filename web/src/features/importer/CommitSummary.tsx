@@ -37,14 +37,14 @@ export function CommitSummary({ response }: CommitSummaryProps) {
           )}
           <CardTitle>
             {hasFailures
-              ? "Import Completed with Partial Failures"
-              : "Import Complete"}
+              ? "Import completed with some failures"
+              : "Import complete"}
           </CardTitle>
         </div>
 
         <Link to="/servers">
           <Button type="button" size="sm" variant="outline">
-            Go to Upstream Servers
+            Go to servers
             <ArrowRight className="h-3.5 w-3.5" />
           </Button>
         </Link>
@@ -62,7 +62,7 @@ export function CommitSummary({ response }: CommitSummaryProps) {
         {secretsCreated.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <KeyRound className="h-3.5 w-3.5 text-status-healthy" />
-            <span>Promoted to Vault:</span>
+            <span>Saved in Secrets:</span>
             {secretsCreated.map((name) => (
               <code
                 key={name}
@@ -78,13 +78,13 @@ export function CommitSummary({ response }: CommitSummaryProps) {
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Zap className="h-3.5 w-3.5 text-status-healthy" />
             <span>
-              Gateway configuration hot-reloaded — newly imported servers are
-              active on the{" "}
+              Gateway configuration updated. Newly imported servers are active
+              on the{" "}
               <Link
                 to="/servers"
                 className="font-medium text-primary underline underline-offset-2"
               >
-                Upstream Servers
+                Servers
               </Link>{" "}
               screen.
             </span>

@@ -77,7 +77,7 @@ export function ToolDetailPanel({
             <AgentPromptButton
               label="Copy prompt for AI"
               modalTitle={`Prompt for ${tool.exposed_name}`}
-              modalDescription="Inspect, grant or deny visibility, or test-invoke this tool via the Admin API."
+              modalDescription="Inspect this tool, choose who can use it, or try it through the gateway API."
               buildPrompt={({ gatewayUrl, adminPat }) =>
                 buildToolPrompt({
                   gatewayUrl,
@@ -106,7 +106,7 @@ export function ToolDetailPanel({
             {over64 && (
               <Badge variant="degraded">
                 <AlertTriangle className="h-3 w-3" />
-                &gt;64-char exposed name aliased
+                Name shortened
               </Badge>
             )}
             {annotationBadges.map((b) => (
@@ -140,7 +140,7 @@ export function ToolDetailPanel({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-foreground">
-                inputSchema Summary
+                Input fields
               </h3>
               <span className="text-xs text-muted-foreground">
                 {schemaFields.length}{" "}
@@ -180,7 +180,7 @@ export function ToolDetailPanel({
             </span>
           </div>
           <div className="flex flex-wrap gap-x-3 gap-y-1">
-            {res.is_template && <Badge variant="outline">URI Template</Badge>}
+            {res.is_template && <Badge variant="outline">URI template</Badge>}
             {res.mime_type && (
               <Badge variant="secondary">{res.mime_type}</Badge>
             )}

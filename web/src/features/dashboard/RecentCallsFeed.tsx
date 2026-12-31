@@ -4,6 +4,7 @@ import { ScrollText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ApiSchemas } from "@/lib/api";
+import { formatDurationMs } from "@/lib/format";
 import { useSseEvent } from "@/lib/sse";
 
 type AuditLogDTO = ApiSchemas["AuditLogDTO"];
@@ -96,9 +97,9 @@ export function RecentCallsFeed({ initialCalls }: RecentCallsFeedProps) {
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <CardTitle>Recent Tool Calls</CardTitle>
+            <CardTitle>Recent tool calls</CardTitle>
             <CardDescription>
-              Live redacted audit stream across all connected agents
+              Live audit stream from connected agents
             </CardDescription>
           </div>
           <Link
@@ -106,7 +107,7 @@ export function RecentCallsFeed({ initialCalls }: RecentCallsFeedProps) {
             className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-primary hover:underline sm:min-h-0"
           >
             <ScrollText className="h-3.5 w-3.5" />
-            <span>Full Audit</span>
+            <span>Full audit</span>
           </Link>
         </div>
       </CardHeader>
@@ -125,7 +126,7 @@ export function RecentCallsFeed({ initialCalls }: RecentCallsFeedProps) {
               const actorLabel =
                 call.agent_display_name ||
                 (call.actor_type === "admin_playground"
-                  ? "Admin Playground"
+                  ? "Admin playground"
                   : call.actor_type);
 
               return (
@@ -147,7 +148,7 @@ export function RecentCallsFeed({ initialCalls }: RecentCallsFeedProps) {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground">
-                    <span>{call.duration_ms}ms</span>
+                    <span>{formatDurationMs(call.duration_ms, { status: call.status })}</span>
                     <span>{formatTime(call.ts)}</span>
                   </div>
                 </div>

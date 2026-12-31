@@ -22,7 +22,7 @@ import { TopologyRibbon } from "./TopologyRibbon";
 type OverviewResponseDTO = ApiSchemas["OverviewResponseDTO"];
 
 const DEFAULT_HOST_LOCALITY_NOTICE =
-  "Filesystem-type MCP servers operate on the gateway host's local files — not each connected client's machine. Remote HTTP/API upstreams are unaffected.";
+  "Servers that read files use the files on the computer running the gateway, not on each connected machine. Remote servers are unaffected.";
 
 function formatMetric(value: number | undefined | null): string {
   return typeof value === "number" && Number.isFinite(value)
@@ -129,7 +129,7 @@ export function DashboardPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
           <p className="text-sm text-muted-foreground">
-            Live upstream health, agent topology, and recent gateway activity
+            Live server health, who can reach what, and recent gateway activity
           </p>
         </div>
         <Button
@@ -148,13 +148,13 @@ export function DashboardPage() {
       {/* Prominent Always-On-Host Filesystem Locality Notice */}
       <div
         role="note"
-        aria-label="Gateway host filesystem locality notice"
+        aria-label="Local files notice"
         className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm"
       >
         <HardDrive className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
         <div className="space-y-0.5">
           <div className="font-medium text-foreground">
-            Always-on gateway host locality
+            Local servers use the gateway computer's files
           </div>
           <p className="text-xs text-muted-foreground">
             {data.host_locality_notice?.trim() || DEFAULT_HOST_LOCALITY_NOTICE}
@@ -167,7 +167,7 @@ export function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Healthy Upstreams
+              Healthy servers
             </CardTitle>
             <Server className="h-4 w-4 text-status-healthy" />
           </CardHeader>
@@ -188,7 +188,7 @@ export function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Active Sessions
+              Active sessions
             </CardTitle>
             <Zap className="h-4 w-4 text-primary" />
           </CardHeader>
@@ -197,7 +197,7 @@ export function DashboardPage() {
               {formatMetric(kpis?.active_sessions)}
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Live upstream proxy sessions
+              Open connections to servers
             </p>
           </CardContent>
         </Card>
@@ -205,7 +205,7 @@ export function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Machines & Agents
+              Machines and agents
             </CardTitle>
             <ShieldCheck className="h-4 w-4 text-primary" />
           </CardHeader>
@@ -226,7 +226,7 @@ export function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              24h Calls & Errors
+              24h calls and errors
             </CardTitle>
             <Activity className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
@@ -236,7 +236,7 @@ export function DashboardPage() {
                 {formatMetric(kpis?.calls_24h)}
               </div>
               <div className="text-xs text-muted-foreground tabular-nums">
-                {formatMetric(kpis?.errors_24h)} err ({errorRatePct})
+                {formatMetric(kpis?.errors_24h)} errors ({errorRatePct})
               </div>
             </div>
             <Sparkline buckets={data.sparkline_24h ?? []} />
@@ -244,10 +244,10 @@ export function DashboardPage() {
         </Card>
       </section>
 
-      {/* Interactive Topology Ribbon */}
+      {/* Who can reach what */}
       <TopologyRibbon topology={data.topology ?? { machines: [], servers: [], edges: [] }} />
 
-      {/* Attention Queue + Live Recent Tool Calls */}
+      {/* Needs attention + recent tool calls */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <AttentionQueue
           items={data.attention_queue ?? []}

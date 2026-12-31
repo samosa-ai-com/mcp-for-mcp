@@ -141,7 +141,7 @@ describe("ServersPage (Screen 3)", () => {
     expect(screen.getByText("Legacy Docs")).toBeInTheDocument();
     expect(screen.getByText("remote_sse__")).toBeInTheDocument();
     expect(screen.getByText("Legacy SSE")).toBeInTheDocument();
-    expect(screen.getByText("Per-session")).toBeInTheDocument();
+    expect(screen.getByText("Per session")).toBeInTheDocument();
     expect(screen.getByText("—")).toBeInTheDocument();
   });
 
@@ -196,10 +196,10 @@ describe("ServersPage (Screen 3)", () => {
 
     renderWithQuery(<ServersPage />);
 
-    const addBtn = await screen.findByRole("button", { name: /Add First Server/i });
+    const addBtn = await screen.findByRole("button", { name: /Add server/i });
     fireEvent.click(addBtn);
 
-    const quickInput = screen.getByLabelText(/Smart Command Paste/i);
+    const quickInput = screen.getByLabelText(/Paste a full command/i);
     fireEvent.change(quickInput, {
       target: {
         value:
@@ -208,7 +208,7 @@ describe("ServersPage (Screen 3)", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Split" }));
 
-    const cmdInput = screen.getByLabelText(/Command \(Executable\)/i) as HTMLInputElement;
+    const cmdInput = screen.getByLabelText(/Command \(executable\)/i) as HTMLInputElement;
     expect(cmdInput.value).toBe("uvx");
 
     expect(screen.getByDisplayValue("mcp-server-git")).toBeInTheDocument();
@@ -360,10 +360,10 @@ describe("ServersPage (Screen 3)", () => {
 
     renderWithQuery(<ServersPage />);
 
-    fireEvent.click(await screen.findByRole("button", { name: /Add First Server/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Add Env/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Add server/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Add env/i }));
 
-    const pickerBtn = screen.getByRole("button", { name: "Pick secret from vault" });
+    const pickerBtn = screen.getByRole("button", { name: "Pick a secret" });
     fireEvent.click(pickerBtn);
 
     expect(await screen.findByText("GITHUB_TOKEN")).toBeInTheDocument();
@@ -376,15 +376,15 @@ describe("ServersPage (Screen 3)", () => {
 
     // Also verify inline Create Secret modal inserts ${secret:NEW_SECRET}
     fireEvent.click(pickerBtn);
-    fireEvent.click(screen.getByRole("button", { name: /Create Secret/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Add secret/i }));
 
-    fireEvent.change(screen.getByLabelText("Secret Name"), {
+    fireEvent.change(screen.getByLabelText("Secret name"), {
       target: { value: "NEW_SECRET" },
     });
-    fireEvent.change(screen.getByLabelText("Secret Value"), {
+    fireEvent.change(screen.getByLabelText("Secret value"), {
       target: { value: "super-secret-value" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Save & Insert Ref/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Save and insert reference/i }));
 
     await waitFor(() => {
       expect(envValueInput.value).toBe("${secret:NEW_SECRET}");

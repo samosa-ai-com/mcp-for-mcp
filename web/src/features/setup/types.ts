@@ -44,7 +44,7 @@ export const FALLBACK_TEMPLATES: ServerTemplateDTO[] = [
     id: "filesystem",
     display_name: "Filesystem",
     slug_suggestion: "filesystem",
-    description: "Read and write files on the gateway host.",
+    description: "Read and write files on the computer running the gateway.",
     transport: "stdio",
     command: "npx",
     args: ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/allowed/dir"],
@@ -55,7 +55,7 @@ export const FALLBACK_TEMPLATES: ServerTemplateDTO[] = [
     session_mode: "shared_pool",
     startup_mode: "eager",
     host_locality_notice:
-      "Filesystem MCP runs on the gateway host and accesses paths on this machine.",
+      "Filesystem runs on the computer running the gateway and uses its files.",
   },
   {
     id: "git",
@@ -72,7 +72,7 @@ export const FALLBACK_TEMPLATES: ServerTemplateDTO[] = [
     session_mode: "shared_pool",
     startup_mode: "eager",
     host_locality_notice:
-      "Git MCP reads repositories located on the gateway host.",
+      "Git reads repositories on the computer running the gateway.",
   },
   {
     id: "fetch",
@@ -123,7 +123,7 @@ export const FALLBACK_TEMPLATES: ServerTemplateDTO[] = [
       {
         name: "github_personal_access_token",
         env_key: "GITHUB_PERSONAL_ACCESS_TOKEN",
-        description: "GitHub Personal Access Token (stored in Vault)",
+        description: "GitHub personal access token (stored in Secrets)",
         placeholder: "${secret:github_personal_access_token}",
       },
     ],

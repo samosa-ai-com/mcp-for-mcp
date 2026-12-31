@@ -25,7 +25,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ThemeButton } from "@/components/ui/theme-button";
 import { pushToast } from "@/components/ui/toast";
 import { api, type ApiSchemas } from "@/lib/api";
-import { sseStore, useSseConnectionState } from "@/lib/sse";
+import { commandShortcutLabel } from "@/lib/format";
+import { getSseStateLabel, sseStore, useSseConnectionState } from "@/lib/sse";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { cn } from "@/lib/utils";
 import { CommandPalette } from "./CommandPalette";
@@ -60,9 +61,9 @@ function getGatewayHealthSummary(
   if (readyz) {
     switch (readyz.status) {
       case "ok":
-        return { status: "ok", label: "Gateway Healthy" };
+        return { status: "ok", label: "Gateway healthy" };
       case "degraded":
-        return { status: "degraded", label: "Gateway Degraded" };
+        return { status: "degraded", label: "Gateway degraded" };
       case "initializing":
         return { status: "initializing", label: "Initializing" };
       case "unavailable":
@@ -70,7 +71,7 @@ function getGatewayHealthSummary(
     }
   }
   if (healthz?.status === "ok") {
-    return { status: "ok", label: "Gateway Healthy" };
+    return { status: "ok", label: "Gateway healthy" };
   }
   if (isError) {
     return { status: "unavailable", label: "Unreachable" };
@@ -213,10 +214,10 @@ export function AppShell() {
           >
             <span className="flex items-center gap-2">
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Quick jump...</span>
+              <span>Quick jump…</span>
             </span>
             <kbd className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-xs">
-              ⌘K
+              {commandShortcutLabel()}
             </kbd>
           </button>
       </div>
@@ -256,7 +257,7 @@ export function AppShell() {
                     : "bg-status-disabled"
               )}
             />
-            <span>SSE: {sseState}</span>
+            <span>{getSseStateLabel(sseState)}</span>
           </span>
           <span className="font-mono text-xs uppercase">v1</span>
         </div>
@@ -330,12 +331,12 @@ export function AppShell() {
                 {authQuery.data.lan_mode_enabled ? (
                   <>
                     <Globe className="h-3 w-3 text-primary" />
-                    <span>LAN Bind</span>
+                    <span>LAN mode</span>
                   </>
                 ) : (
                   <>
                     <Laptop className="h-3 w-3 text-muted-foreground" />
-                    <span>Loopback</span>
+                    <span>This computer</span>
                   </>
                 )}
               </Badge>
@@ -353,7 +354,7 @@ export function AppShell() {
               <Search className="h-3.5 w-3.5" />
               <span>Command</span>
               <kbd className="rounded-sm border border-border bg-muted px-1 font-mono text-xs">
-                ⌘K
+                {commandShortcutLabel()}
               </kbd>
             </Button>
 

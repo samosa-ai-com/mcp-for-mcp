@@ -134,7 +134,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
         className="w-full max-w-xl overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <Command label="Global Command Palette" className="flex flex-col">
+        <Command label="Command palette" className="flex flex-col">
           <div className="flex items-center gap-2 border-b border-border px-3">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
             <Command.Input
@@ -143,7 +143,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               className="h-11 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
             />
             <kbd className="rounded-sm border border-border bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
-              ESC
+              Esc
             </kbd>
           </div>
 
@@ -163,7 +163,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               >
                 <span className="flex items-center gap-2">
                   <FileCode2 className="h-4 w-4 text-primary" />
-                  <span>Copy Client Snippet</span>
+                  <span>Copy client snippet</span>
                 </span>
                 <span className="text-xs text-muted-foreground">/snippets</span>
               </Command.Item>
@@ -174,7 +174,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               >
                 <span className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-primary" />
-                  <span>Open Setup Wizard</span>
+                  <span>Open setup wizard</span>
                 </span>
                 <span className="text-xs text-muted-foreground">/setup</span>
               </Command.Item>
@@ -185,7 +185,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               >
                 <span className="flex items-center gap-2">
                   <ScrollText className="h-4 w-4 text-muted-foreground" />
-                  <span>View Logs & Audit</span>
+                  <span>View logs and audit</span>
                 </span>
                 <span className="text-xs text-muted-foreground">/logs</span>
               </Command.Item>
@@ -193,7 +193,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
 
             {servers.length > 0 && (
               <Command.Group
-                heading="Upstream Servers"
+                heading="Servers"
                 className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
               >
                 {servers.map((server) => (
@@ -240,7 +240,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                       </span>
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      {restartingId === server.id ? "Restarting..." : "Action"}
+                      {restartingId === server.id ? "Restarting…" : "Action"}
                     </span>
                   </Command.Item>
                 ))}

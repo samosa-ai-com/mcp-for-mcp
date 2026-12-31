@@ -318,11 +318,13 @@ export default function ImporterPage() {
 
       if (res.failed_count > 0) {
         pushToast(
-          `Imported ${res.imported_count} server(s), ${res.failed_count} failed`,
+          `Imported ${res.imported_count} ${res.imported_count === 1 ? "server" : "servers"}, ${res.failed_count} failed`,
           "destructive"
         );
       } else {
-        pushToast(`Imported ${res.imported_count} server(s)`);
+        pushToast(
+          `Imported ${res.imported_count} ${res.imported_count === 1 ? "server" : "servers"}`
+        );
       }
     } catch (err) {
       setCommitError(toErrorPair(err, "Failed to commit imported servers."));
@@ -335,12 +337,11 @@ export default function ImporterPage() {
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Config Importer
+          Import servers
         </h1>
         <p className="text-sm text-muted-foreground">
-          Discover local MCP client configurations or paste/drop a config file
-          to extract secrets into the Vault, resolve slug collisions, and
-          hot-reload servers into the gateway.
+          Find local MCP client configs or paste a file to move secrets into
+          Secrets, fix slug collisions, and add servers to the gateway.
         </p>
       </div>
 

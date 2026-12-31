@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { api, ApiClientError, type ApiSchemas } from "@/lib/api";
 import { copyToClipboard } from "@/lib/clipboard";
+import { formatDurationMs } from "@/lib/format";
 import { useSseEvent, type ClientConnectedEvent } from "@/lib/sse";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -73,7 +74,7 @@ const CLIENT_TABS: { id: ClientTabId; label: string }[] = [
   { id: "zed", label: "Zed" },
   { id: "codex", label: "Codex TOML" },
   { id: "opencode", label: "OpenCode JSON" },
-  { id: "curl", label: "curl Verify" },
+  { id: "curl", label: "curl verify" },
 ];
 
 const CLAUDE_DESKTOP_VARIANTS: {
@@ -419,7 +420,7 @@ export function SnippetViewer({
           ) : (
             <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
               <Activity className="h-3.5 w-3.5" />
-              Waiting for client handshake…
+              Waiting for the client to connect…
             </span>
           )}
         </div>
@@ -442,7 +443,7 @@ export function SnippetViewer({
           desktopVariantsAvailable.length > 1 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
               <span className="text-xs font-medium text-muted-foreground">
-                Claude Desktop transport mode:
+                Claude Desktop transport:
               </span>
               <SegmentedControl
                 label="Claude Desktop transport variant"
@@ -548,7 +549,7 @@ export function SnippetViewer({
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <Terminal className="h-3.5 w-3.5" />
                       <span>
-                        Run a live 4-stage MCP handshake check against{" "}
+                        Run a connection test against{" "}
                         <code className="font-mono text-foreground">
                           {data.endpoint_url}
                         </code>
@@ -563,12 +564,12 @@ export function SnippetViewer({
                       {verifyMutation.isPending ? (
                         <>
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          Verifying…
+                          Testing…
                         </>
                       ) : (
                         <>
                           <Play className="h-3.5 w-3.5" />
-                          Verify Handshake
+                          Run test
                         </>
                       )}
                     </Button>
@@ -576,8 +577,8 @@ export function SnippetViewer({
 
                   {!localToken.trim() && (
                     <p className="text-xs text-muted-foreground">
-                      Tip: Paste a valid client token below if your gateway
-                      requires Bearer authentication for{" "}
+                      Tip: Paste a client token below if the gateway requires a
+                      bearer token for{" "}
                       <code className="font-mono">/mcp</code>.
                     </p>
                   )}
@@ -591,7 +592,7 @@ export function SnippetViewer({
                       <span>
                         {verifyMutation.error instanceof ApiClientError
                           ? verifyMutation.error.message
-                          : "Live handshake check failed."}
+                          : "Connection test failed."}
                       </span>
                     </div>
                   )}
@@ -601,13 +602,13 @@ export function SnippetViewer({
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           {verifyMutation.data.ok ? (
-                            <Badge variant="healthy">Handshake Passed</Badge>
+                            <Badge variant="healthy">Test passed</Badge>
                           ) : (
-                            <Badge variant="failed">Handshake Failed</Badge>
+                            <Badge variant="failed">Test failed</Badge>
                           )}
                           <span className="font-mono text-xs text-muted-foreground">
                             {verifyMutation.data.transport_tested} ·{" "}
-                            {Math.round(verifyMutation.data.total_duration_ms)} ms
+                            {formatDurationMs(verifyMutation.data.total_duration_ms)}
                           </span>
                         </div>
                       </div>
@@ -636,7 +637,7 @@ export function SnippetViewer({
                               </div>
                             </div>
                             <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                              {Math.round(stage.duration_ms)}ms
+                              {formatDurationMs(stage.duration_ms)}
                             </span>
                           </div>
                         ))}
@@ -650,15 +651,15 @@ export function SnippetViewer({
         )}
       </div>
 
-      {/* Gateway Address, Endpoint Variant & Local Token Controls */}
+      {/* Gateway address, Endpoint Variant & Local Token Controls */}
       <Card>
         <CardHeader className={cn("pb-3", compact && "p-4 pb-2")}>
           <CardTitle className="text-sm font-medium">
-            Connection &amp; Token Settings
+            Connection and token settings
           </CardTitle>
         </CardHeader>
         <CardContent className={cn("space-y-4", compact && "p-4 pt-0")}>
-          {/* Gateway Address Presets + Custom Input */}
+          {/* Gateway address Presets + Custom Input */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span
@@ -666,7 +667,7 @@ export function SnippetViewer({
                 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
               >
                 <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-                Gateway Address
+                Gateway address
               </span>
               <span className="min-w-0 break-all font-mono text-xs text-muted-foreground">
                 Endpoint:{" "}
@@ -738,7 +739,7 @@ export function SnippetViewer({
           {hasExplicitVariant && (
             <div className="space-y-1.5">
               <span className="block text-xs font-medium text-muted-foreground">
-                Endpoint Route Style
+                Endpoint route style
               </span>
               <SegmentedControl
                 label="Endpoint route style"
@@ -778,11 +779,11 @@ export function SnippetViewer({
                 className="flex items-center gap-1.5"
               >
                 <KeyRound className="h-3.5 w-3.5" />
-                Client Bearer Token (local browser memory only)
+                Client bearer token (kept in this tab only)
               </Label>
               <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-muted-foreground">
                 <ShieldCheck className="h-3 w-3 text-status-healthy" />
-                Never sent to /snippets
+                Not saved anywhere
               </span>
             </div>
             <div className="flex items-center gap-2">

@@ -18,8 +18,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { formatDurationMs } from "@/lib/format";
 import {
-  formatLatencyMs,
   formatSessionModeLabel,
   formatTransportLabel,
   getHealthVisualMeta,
@@ -59,7 +59,7 @@ export function ServersTable({
   const columns = useMemo(
     () => [
       columnHelper.accessor("display_name", {
-        header: "Server & Namespace",
+        header: "Server and namespace",
         cell: (info) => {
           const srv = info.row.original;
           const nsPrefix = srv.namespace_prefix || `${srv.slug}__`;
@@ -88,7 +88,7 @@ export function ServersTable({
                   {srv.slug}
                 </span>
                 <span
-                  title={`Tool namespace prefix: ${nsPrefix}`}
+                  title={`Tool name prefix: ${nsPrefix}`}
                   className="inline-flex max-w-full shrink-0 items-center gap-1 text-xs text-foreground/80"
                 >
                   {nsPrefix === `${srv.slug}__` && (
@@ -134,7 +134,7 @@ export function ServersTable({
         },
       }),
       columnHelper.accessor("transport", {
-        header: "Transport / Session",
+        header: "Transport / session",
         cell: (info) => {
           const srv = info.row.original;
           return (
@@ -182,10 +182,10 @@ export function ServersTable({
       }),
       columnHelper.accessor((row) => row.runtime?.p95_latency_ms ?? -1, {
         id: "latency",
-        header: "p95 Latency",
+        header: "p95 latency",
         cell: (info) => (
           <span className="font-mono text-xs text-muted-foreground">
-            {formatLatencyMs(info.row.original.runtime?.p95_latency_ms)}
+            {formatDurationMs(info.row.original.runtime?.p95_latency_ms)}
           </span>
         ),
       }),
@@ -234,7 +234,7 @@ export function ServersTable({
                 size="sm"
                 onClick={() => onOpenTest(srv)}
                 aria-label={`Test ${srv.display_name}`}
-                title="Run 4-Stage Live Test"
+                title="Run test"
                 className="h-7 gap-1 px-2 text-xs"
               >
                 <Activity className="h-3.5 w-3.5" />
@@ -246,12 +246,12 @@ export function ServersTable({
                 variant="ghost"
                 size="sm"
                 onClick={() => onOpenStderr(srv)}
-                aria-label={`Stderr ${srv.display_name}`}
-                title="View Stderr Tail"
+                aria-label={`View log for ${srv.display_name}`}
+                title="View log"
                 className="h-7 gap-1 px-2 text-xs"
               >
                 <Terminal className="h-3.5 w-3.5" />
-                <span className="hidden 2xl:inline">Stderr</span>
+                <span className="hidden 2xl:inline">Log</span>
               </Button>
 
               <Button
@@ -261,7 +261,7 @@ export function ServersTable({
                 disabled={restarting || !srv.enabled}
                 onClick={() => onRestart(srv)}
                 aria-label={`Restart ${srv.display_name}`}
-                title="Restart Server"
+                title="Restart server"
                 className="h-7 gap-1 px-2 text-xs"
               >
                 <RotateCw
@@ -276,7 +276,7 @@ export function ServersTable({
                 size="icon"
                 onClick={() => onEdit(srv)}
                 aria-label={`Edit ${srv.display_name}`}
-                title="Edit Server"
+                title="Edit server"
                 className="h-7 w-7"
               >
                 <Pencil className="h-3.5 w-3.5" />
@@ -305,7 +305,7 @@ export function ServersTable({
                   disabled={deleting}
                   onClick={() => setConfirmDeleteId(srv.id)}
                   aria-label={`Delete ${srv.display_name}`}
-                  title="Delete Server"
+                  title="Delete server"
                   className="h-7 w-7 text-muted-foreground hover:text-status-failed"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -342,7 +342,7 @@ export function ServersTable({
   return (
     <div className="space-y-1.5">
       <p className="text-xs text-muted-foreground sm:hidden">
-        Scroll table horizontally for transport, toggle &amp; actions →
+        Scroll table horizontally for transport, toggle, and actions →
       </p>
       <div className="relative overflow-x-auto rounded-lg border border-border bg-card">
       <table className="w-full border-collapse text-left text-sm">

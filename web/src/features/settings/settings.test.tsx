@@ -154,8 +154,8 @@ describe("SettingsPage (Screen 9)", () => {
     expect(screen.getByText("••••••••")).toBeInTheDocument();
     expect(screen.getByText("github")).toBeInTheDocument();
 
-    const nameInput = screen.getByLabelText("Secret Name") as HTMLInputElement;
-    const valueInput = screen.getByLabelText("Secret Value") as HTMLInputElement;
+    const nameInput = screen.getByLabelText("Secret name") as HTMLInputElement;
+    const valueInput = screen.getByLabelText("Secret value") as HTMLInputElement;
     expect(valueInput.type).toBe("password");
 
     fireEvent.change(nameInput, { target: { value: "OPENAI_KEY" } });
@@ -254,7 +254,7 @@ describe("SettingsPage (Screen 9)", () => {
     renderWithQuery(<SettingsPage />);
 
     const bindHostInput = (await screen.findByLabelText(
-      "Bind Host"
+      "Bind host"
     )) as HTMLInputElement;
     fireEvent.change(bindHostInput, { target: { value: "0.0.0.0" } });
     fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
@@ -336,7 +336,7 @@ describe("SettingsPage (Screen 9)", () => {
       await screen.findByText(/secret github_token is referenced by github/i)
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /force delete/i })
+      screen.getByRole("button", { name: /delete anyway/i })
     ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/new password \(min 8/i), {

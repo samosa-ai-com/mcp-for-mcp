@@ -81,6 +81,19 @@ export type SseConnectionState =
   | "reconnecting"
   | "closed";
 
+export function getSseStateLabel(state: SseConnectionState): string {
+  switch (state) {
+    case "open":
+      return "Live updates on";
+    case "connecting":
+    case "reconnecting":
+      return "Connecting…";
+    case "idle":
+    case "closed":
+      return "Live updates off";
+  }
+}
+
 export interface SseConnectOptions {
   topics?: Exclude<SseTopic, "system.resync">[];
   serverSlug?: string;

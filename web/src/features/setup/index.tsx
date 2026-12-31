@@ -23,9 +23,9 @@ import type {
 } from "./types";
 
 const STEPS: Array<{ step: WizardStep; title: string }> = [
-  { step: 1, title: "Network & Security" },
-  { step: 2, title: "Upstream Servers" },
-  { step: 3, title: "Client & Live Pulse" },
+  { step: 1, title: "Network and security" },
+  { step: 2, title: "Servers" },
+  { step: 3, title: "Client and connection" },
 ];
 
 export default function SetupPage() {
@@ -109,7 +109,7 @@ export default function SetupPage() {
             <div className="flex items-center gap-2.5">
               <BrandMark className="h-6 w-6" />
               <h1 className="text-2xl font-semibold tracking-tight">
-                MCP for MCP — Setup Wizard
+                MCP for MCP setup wizard
               </h1>
               {!loading && (
                 <Badge variant={isFirstRun ? "default" : "secondary"}>
@@ -118,7 +118,7 @@ export default function SetupPage() {
               )}
             </div>
             <p className="text-sm text-muted-foreground">
-              Configure network exposure, add upstream MCP servers, and connect your first client.
+              Set up network access, add servers, and connect your first agent.
             </p>
           </div>
 
@@ -181,7 +181,7 @@ export default function SetupPage() {
               </div>
               <div className="min-w-0 space-y-0.5">
                 <h2 className="text-sm font-semibold text-foreground">
-                  Install &amp; connect with your AI agent
+                  Install and connect with your AI agent
                 </h2>
                 <p className="text-xs text-muted-foreground">
                   Copy a guided prompt for Claude Code, Codex, Cursor, OpenCode,
@@ -192,10 +192,10 @@ export default function SetupPage() {
             </div>
             <div className="shrink-0">
               <AgentPromptButton
-                label="Open AI agent prompt"
+                label="Open AI prompt"
                 variant="default"
-                modalTitle="Install & connect with your AI agent"
-                modalDescription="Pick whether the agent should install a local gateway, connect to an existing one, or detect automatically."
+                modalTitle="Install and connect with your AI agent"
+                modalDescription="Choose whether the agent should install a local gateway, connect to an existing gateway, or decide automatically."
                 showBootstrapModes
                 initialBootstrapMode="both"
                 buildPrompt={({ gatewayUrl, adminPat, bootstrapMode }) =>
@@ -224,7 +224,7 @@ export default function SetupPage() {
         ) : loadError || !settings ? (
           <Card>
             <CardHeader>
-              <CardTitle>Unable to load setup configuration</CardTitle>
+              <CardTitle>Unable to load setup</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <p className="text-sm text-destructive">

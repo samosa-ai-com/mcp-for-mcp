@@ -50,10 +50,10 @@ function QuickToggle({
     return (
       <span
         className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/60 px-2 py-1 text-xs text-muted-foreground"
-        title={preview.reason || "Blocked by machine ceiling"}
+        title={preview.reason || "Blocked by machine limits"}
       >
         <Lock className="h-3 w-3" />
-        Ceiling
+        Blocked
       </span>
     );
   }
@@ -183,7 +183,7 @@ export function CatalogList({
                         {over64 && (
                           <Badge variant="degraded" className="text-xs">
                             <AlertTriangle className="h-3 w-3" />
-                            &gt;64-char aliased
+                            Name shortened
                           </Badge>
                         )}
                         {annotationBadges.map((b) => (
@@ -290,7 +290,7 @@ export function CatalogList({
                         </span>
                         {res.is_template && (
                           <Badge variant="outline" className="text-xs">
-                            template
+                            Template
                           </Badge>
                         )}
                         {res.mime_type && (
@@ -383,7 +383,7 @@ export function CatalogList({
                       </span>
                       {prompt.arguments && prompt.arguments.length > 0 && (
                         <Badge variant="outline" className="tabular-nums text-xs">
-                          {prompt.arguments.length} args
+                          {prompt.arguments.length} {prompt.arguments.length === 1 ? "arg" : "args"}
                         </Badge>
                       )}
                     </div>

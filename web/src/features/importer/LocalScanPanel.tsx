@@ -46,16 +46,16 @@ export function LocalScanPanel({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <FolderSearch className="h-4 w-4 text-primary" />
-            <CardTitle>Local Client Scan</CardTitle>
+            <CardTitle>Local client scan</CardTitle>
             <Badge variant="outline" className="font-normal">
               <ShieldCheck className="h-3 w-3 text-status-healthy" />
               Read-only
             </Badge>
           </div>
           <CardDescription>
-            Inspects standard local MCP client config paths (Claude Desktop,
-            Cursor, VS Code, Claude Code, Codex, OpenCode). Strictly read-only —
-            nothing is modified until you commit.
+            Checks common local MCP client config paths (Claude Desktop,
+            Cursor, VS Code, Claude Code, Codex, OpenCode). Nothing is changed
+            until you confirm.
           </CardDescription>
         </div>
 
@@ -74,7 +74,7 @@ export function LocalScanPanel({
           ) : (
             <>
               <FolderSearch className="h-4 w-4" />
-              {sources ? "Re-scan Local Configs" : "Local Scan"}
+              {sources ? "Scan again" : "Scan local configs"}
             </>
           )}
         </Button>
@@ -93,7 +93,7 @@ export function LocalScanPanel({
 
         {sources === null && !scanError && !isScanning && (
           <p className="text-xs text-muted-foreground">
-            Click <span className="font-medium text-foreground">Local Scan</span>{" "}
+            Click <span className="font-medium text-foreground">Scan local configs</span>{" "}
             to discover existing MCP configs on this machine, or paste/drop a
             config file below.
           </p>
@@ -183,7 +183,7 @@ export function LocalScanPanel({
                         ) : isActive ? (
                           "Loaded"
                         ) : (
-                          "Load & Review"
+                          "Load and review"
                         )}
                       </Button>
                     </div>

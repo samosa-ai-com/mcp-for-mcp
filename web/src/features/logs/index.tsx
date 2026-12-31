@@ -10,6 +10,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
+import { formatDurationMs } from "@/lib/format";
 import { useSseEvent } from "@/lib/sse";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -160,11 +161,11 @@ export default function LogsPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Live Logs &amp; Audit Trail
+            Logs and audit
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Inspect redacted MCP call history, export compliance logs, and tail
-            live upstream stderr &amp; lifecycle events.
+            Search redacted call history, export audit logs, and watch live
+            server output and events.
           </p>
         </div>
 
@@ -195,7 +196,7 @@ export default function LogsPage() {
       <Card>
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-base">Audit Log</CardTitle>
+            <CardTitle className="text-base">Audit log</CardTitle>
             <div className="flex items-center gap-2">
               {hasActiveFilters && (
                 <Button
@@ -336,7 +337,7 @@ export default function LogsPage() {
                     <th className="px-3 py-2.5 font-medium">Timestamp</th>
                     <th className="px-3 py-2.5 font-medium">Status</th>
                     <th className="px-3 py-2.5 font-medium">Server</th>
-                    <th className="px-3 py-2.5 font-medium">Method / Tool</th>
+                    <th className="px-3 py-2.5 font-medium">Method / tool</th>
                     <th className="px-3 py-2.5 font-medium">Actor</th>
                     <th className="px-3 py-2.5 text-right font-medium">
                       Duration
@@ -394,7 +395,7 @@ export default function LogsPage() {
                         )}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono text-muted-foreground">
-                        {row.duration_ms.toFixed(1)} ms
+                        {formatDurationMs(row.duration_ms, { status: row.status })}
                       </td>
                     </tr>
                   ))}

@@ -101,7 +101,7 @@ export function normalizeHealthEvent(
   event: ServerHealthEvent,
   seqId: string
 ): TerminalLogEntry {
-  const errSuffix = event.last_error ? ` — ${event.last_error}` : "";
+  const errSuffix = event.last_error ? `: ${event.last_error}` : "";
   return {
     id: seqId,
     ts: event.ts,
@@ -133,7 +133,7 @@ export function normalizePolicyEvent(
     ts: event.ts,
     kind: "policy",
     serverSlug: null,
-    message: `Policy v${event.policy_version} updated (${event.scope_type}:${event.scope_id}) — ${event.reason}`,
+    message: `Access rules v${event.policy_version} updated (${event.scope_type}:${event.scope_id}): ${event.reason}`,
   };
 }
 
@@ -146,7 +146,7 @@ export function normalizeResyncEvent(
     ts: event.ts,
     kind: "resync",
     serverSlug: null,
-    message: `SSE resync: ${event.reason} (seq ${event.current_seq})`,
+    message: `Live stream resynced: ${event.reason} (seq ${event.current_seq})`,
   };
 }
 

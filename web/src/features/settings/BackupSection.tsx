@@ -105,11 +105,11 @@ export function BackupSection() {
           </div>
           <div>
             <CardTitle className="text-base">
-              Backup, Export &amp; Declarative Import
+              Backup, export, and import
             </CardTitle>
             <p className="text-xs text-muted-foreground">
-              Export secret-free declarative gateway config (YAML/JSON), import
-              with dry-run validation, or download a consistent SQLite snapshot.
+              Export the configuration without secrets (YAML or JSON), import it
+              with a dry run first, or download a SQLite backup.
             </p>
           </div>
         </div>
@@ -168,7 +168,7 @@ export function BackupSection() {
             }
           >
             <Database className="h-3.5 w-3.5" />
-            {downloading === "sqlite" ? "Downloading…" : "Download SQLite Backup"}
+            {downloading === "sqlite" ? "Downloading…" : "Download SQLite backup"}
           </Button>
         </div>
 
@@ -178,13 +178,13 @@ export function BackupSection() {
         >
           <div className="flex items-center gap-2 text-sm font-medium">
             <Upload className="h-4 w-4" />
-            Import Declarative Config
+            Import configuration
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <div className="space-y-1 sm:col-span-2">
               <Label htmlFor="backup-import-file">
-                Config File (.yaml, .yml, .json)
+                Config file (.yaml, .yml, .json)
               </Label>
               <input
                 id="backup-import-file"
@@ -232,7 +232,7 @@ export function BackupSection() {
           <div className="flex flex-wrap items-center gap-6">
             <div className="flex items-center gap-2">
               <Label htmlFor="backup-collision-policy">
-                Collision policy:
+                Collision policy
               </Label>
               <Select
                 id="backup-collision-policy"
@@ -273,7 +273,7 @@ export function BackupSection() {
             >
               <div className="flex items-center gap-2 font-medium">
                 <span>
-                  {importResult.dry_run ? "Dry-Run Summary" : "Import Applied"}
+                  {importResult.dry_run ? "Dry-run summary" : "Import applied"}
                 </span>
                 <Badge variant="outline" className="font-mono text-xs">
                   mode: {importResult.mode}
@@ -306,8 +306,8 @@ export function BackupSection() {
             {importMutation.isPending
               ? "Importing…"
               : dryRun
-                ? "Validate Import (Dry Run)"
-                : "Apply Import"}
+                ? "Validate import (dry run)"
+                : "Apply import"}
           </Button>
         </form>
       </CardContent>

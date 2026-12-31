@@ -61,12 +61,12 @@ export default function SnippetsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold tracking-tight">
-            Client Config Snippets
+            Client config snippets
           </h1>
           <p className="text-sm text-muted-foreground">
-            Generate copy-paste configurations for Cursor, Claude Code, Claude
+            Copy ready-to-paste configs for Cursor, Claude Code, Claude
             Desktop, Windsurf, VS Code / Copilot, Cline / Roo Code, Gemini CLI,
-            Zed, Codex, OpenCode, and curl verification.
+            Zed, Codex, OpenCode, and curl.
           </p>
         </div>
 
@@ -97,10 +97,10 @@ export default function SnippetsPage() {
             </div>
           )}
           <AgentPromptButton
-            label="Bootstrap prompt"
+            label="Setup prompt"
             variant="outline"
-            modalTitle="AI agent bootstrap setup"
-            modalDescription="Install a local gateway, connect to an existing gateway, or auto-detect both."
+            modalTitle="Set up with your AI agent"
+            modalDescription="Install a local gateway, connect to an existing gateway, or decide automatically."
             showBootstrapModes
             initialBootstrapMode="both"
             buildPrompt={({ gatewayUrl, adminPat, bootstrapMode }) =>
@@ -174,7 +174,7 @@ export default function SnippetsPage() {
                 AI agent setup
               </h2>
               <p className="text-xs text-muted-foreground">
-                Hand a deterministic prompt to your coding agent to run{" "}
+                Give your coding agent a prompt to run{" "}
                 <code className="font-mono">mcp-for-mcp onboard</code> across
                 every detected CLI without manually editing config files.
               </p>

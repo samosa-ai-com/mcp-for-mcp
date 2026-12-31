@@ -89,7 +89,7 @@ export function Step1Network({
       const message =
         err instanceof ApiClientError
           ? err.message
-          : "Failed to save network configuration.";
+          : "Failed to save network settings.";
       setValidationError(message);
       pushToast(message, "destructive");
     } finally {
@@ -102,7 +102,7 @@ export function Step1Network({
       <CardHeader className="border-b border-border/60">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <CardTitle>Step 1 — Network Exposure &amp; Admin Security</CardTitle>
+            <CardTitle>Step 1: Network and security</CardTitle>
             <CardDescription className="mt-1">
               Choose whether the gateway listens only on this machine or across your local network.
             </CardDescription>
@@ -116,7 +116,7 @@ export function Step1Network({
             ) : (
               <>
                 <ShieldAlert className="h-3.5 w-3.5" />
-                Plain HTTP (No TLS)
+                Plain HTTP (no TLS)
               </>
             )}
           </Badge>
@@ -155,7 +155,7 @@ export function Step1Network({
                 </span>
               </div>
               <p className="text-xs text-muted-foreground">
-                Loopback-only binding. Only agents running on this host can connect; admin UI is unlocked locally.
+                Listen only on this computer. Only agents on this computer can connect, and no password is needed.
               </p>
             </button>
 
@@ -177,23 +177,25 @@ export function Step1Network({
               <div className="flex w-full items-center justify-between">
                 <span className="flex items-center gap-2 text-sm font-semibold">
                   <Globe className="h-4 w-4 text-primary" />
-                  LAN (All interfaces)
+                  LAN (all interfaces)
                 </span>
                 <span className="font-mono text-xs text-muted-foreground">
                   0.0.0.0:{settings.bind_port}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground">
-                Expose gateway to other machines on your LAN. Requires an admin password for the control UI.
+                Let other machines on your network connect. Requires an admin password.
               </p>
             </button>
           </div>
 
           {!tlsEnabled && (
             <div className="rounded-md border border-status-degraded/30 bg-status-degraded/10 px-3.5 py-2.5 text-xs text-foreground">
-              <span className="font-medium">Honest TLS status:</span> Gateway is serving plain{" "}
-              <span className="font-mono">http://</span>. Use a reverse proxy or configure TLS certificates in{" "}
-              <span className="font-medium">Settings</span> before exposing over untrusted networks.
+              <span className="font-medium">Connection is not encrypted.</span> The gateway is
+              serving plain <span className="font-mono">http://</span>. Use a reverse proxy or
+              configure TLS certificates in{" "}
+              <span className="font-medium">Settings</span> before exposing it to untrusted
+              networks.
             </div>
           )}
 
@@ -201,7 +203,7 @@ export function Step1Network({
             <div className="space-y-5 rounded-lg border border-border bg-muted/30 p-4">
               <div className="space-y-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Detected LAN Candidate URLs
+                  Detected LAN addresses
                 </h3>
                 {lanCandidates.length > 0 ? (
                   <ul className="space-y-1.5">
@@ -242,7 +244,7 @@ export function Step1Network({
                   <div className="flex items-center gap-2">
                     <Lock className="h-4 w-4 text-primary" />
                     <span className="text-sm font-medium">
-                      Admin Password {passwordAlreadySet ? "(Configured)" : "(Required for LAN)"}
+                      Admin password {passwordAlreadySet ? "(configured)" : "(required for LAN)"}
                     </span>
                   </div>
                   {passwordAlreadySet && (
@@ -304,7 +306,7 @@ export function Step1Network({
 
           <div className="flex items-center justify-end gap-2 pt-2">
             <Button type="submit" disabled={submitting}>
-              {submitting ? "Saving…" : "Save & Continue"}
+              {submitting ? "Saving…" : "Save and continue"}
             </Button>
           </div>
         </form>

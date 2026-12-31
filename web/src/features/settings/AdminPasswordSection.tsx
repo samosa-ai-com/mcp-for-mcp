@@ -112,14 +112,14 @@ export function AdminPasswordSection() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <CardTitle className="text-base">Admin Password</CardTitle>
+                <CardTitle className="text-base">Admin password</CardTitle>
                 <Badge variant={passwordSet ? "healthy" : "outline"}>
-                  {passwordSet ? "Password Set" : "Loopback Unlocked"}
+                  {passwordSet ? "Password set" : "No password, this computer only"}
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground">
-                Protect the Control Plane UI &amp; Admin API. Mandatory when LAN
-                mode is enabled.
+                Protect the gateway UI and Admin API. Required when LAN mode is
+                enabled.
               </p>
             </div>
           </div>
@@ -132,7 +132,7 @@ export function AdminPasswordSection() {
           className="space-y-3 rounded-lg border border-border bg-muted/20 p-4"
         >
           <h3 className="text-sm font-medium">
-            {passwordSet ? "Change Admin Password" : "Set Admin Password"}
+            {passwordSet ? "Change admin password" : "Set admin password"}
           </h3>
 
           {passwordSet && (
@@ -152,7 +152,7 @@ export function AdminPasswordSection() {
 
           <div className="space-y-1">
             <Label htmlFor="admin-new-password">
-              New Password (min 8 characters)
+              New password (min 8 characters)
             </Label>
             <Input
               id="admin-new-password"
@@ -202,8 +202,8 @@ export function AdminPasswordSection() {
             {setPasswordMutation.isPending
               ? "Updating…"
               : passwordSet
-                ? "Update Password"
-                : "Set Password"}
+                ? "Update password"
+                : "Set password"}
           </Button>
         </form>
 
@@ -211,15 +211,15 @@ export function AdminPasswordSection() {
           onSubmit={handleClearSubmit}
           className="space-y-3 rounded-lg border border-border bg-muted/20 p-4"
         >
-          <h3 className="text-sm font-medium">Clear Admin Password</h3>
+          <h3 className="text-sm font-medium">Clear admin password</h3>
           <p className="text-xs text-muted-foreground">
             {lanModeEnabled
               ? "Clearing the password is blocked while LAN mode is enabled."
-              : "Revert to loopback-only unlocked mode on localhost."}
+              : "Remove the password and allow only this computer."}
           </p>
 
           <div className="space-y-1">
-            <Label htmlFor="admin-clear-password">Current Password</Label>
+            <Label htmlFor="admin-clear-password">Current password</Label>
             <Input
               id="admin-clear-password"
               type="password"
@@ -250,7 +250,7 @@ export function AdminPasswordSection() {
           >
             {clearPasswordMutation.isPending
               ? "Clearing…"
-              : "Clear Password"}
+              : "Clear password"}
           </Button>
         </form>
       </CardContent>

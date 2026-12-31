@@ -7,7 +7,7 @@ import {
   Terminal,
   Trash2,
 } from "lucide-react";
-import { sseStore, useSseEvent, type SseConnectionState } from "@/lib/sse";
+import { getSseStateLabel, sseStore, useSseEvent, type SseConnectionState } from "@/lib/sse";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,7 +33,7 @@ const MAX_ENTRIES = 500;
 function kindBadgeLabel(kind: TerminalEventKind): string {
   switch (kind) {
     case "stderr":
-      return "STDERR";
+      return "LOG";
     case "health":
       return "HEALTH";
     case "client":
@@ -157,13 +157,13 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <CardTitle className="text-base">
-                  Live SSE Stream (Stderr &amp; Lifecycle)
+                  Live events
                 </CardTitle>
                 <Badge
                   variant={sseBadgeVariant}
                   className="shrink-0 whitespace-nowrap text-xs"
                 >
-                  SSE: {sseState}
+                  {getSseStateLabel(sseState)}
                 </Badge>
                 {paused && (
                   <Badge
@@ -175,8 +175,8 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                Real-time merged stream of upstream stderr, health transitions,
-                client handshakes, and policy updates.
+                Live stream of server output, health changes, client
+                connections, and permission updates.
               </p>
             </div>
           </div>
@@ -210,7 +210,7 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
               onClick={() => setAutoScroll((a) => !a)}
             >
               <ArrowDownToLine className="h-3.5 w-3.5" />
-              Auto-scroll: {autoScroll ? "On" : "Off"}
+              Auto-scroll: {autoScroll ? "on" : "off"}
             </Button>
 
             <Button
@@ -270,7 +270,7 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
           {filteredEntries.length === 0 ? (
             <div className="flex h-full items-center justify-center text-zinc-400">
               {entries.length === 0
-                ? "Waiting for live SSE stderr or lifecycle events…"
+                ? "Waiting for live log events…"
                 : "No live events match the current stream filters."}
             </div>
           ) : (

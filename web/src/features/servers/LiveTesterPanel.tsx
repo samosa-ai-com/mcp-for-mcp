@@ -11,8 +11,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { formatDurationMs } from "@/lib/format";
 import {
-  formatLatencyMs,
   formatTransportLabel,
   type ServerTestResponseDTO,
   type TestStageDTO,
@@ -39,7 +39,7 @@ export function LiveTesterPanel({
   isTesting,
   errorMessage,
   onRunTest,
-  title = "4-Stage Live Tester",
+  title = "Connection test",
   compact = false,
 }: LiveTesterPanelProps) {
   const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>({});
@@ -77,7 +77,7 @@ export function LiveTesterPanel({
                 {formatTransportLabel(result.transport_tested)}
               </Badge>
               <span className="font-mono text-xs text-muted-foreground">
-                {formatLatencyMs(result.total_duration_ms)}
+                {formatDurationMs(result.total_duration_ms)}
               </span>
             </>
           )}
@@ -95,12 +95,12 @@ export function LiveTesterPanel({
             {isTesting ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Testing...
+                Testing…
               </>
             ) : (
               <>
                 <Play className="h-3.5 w-3.5" />
-                Run 4-Stage Test
+                Run test
               </>
             )}
           </Button>
@@ -131,8 +131,8 @@ export function LiveTesterPanel({
 
       {!isTesting && !result && !errorMessage && (
         <p className="mt-2 text-xs text-muted-foreground">
-          Runs an isolated Resolve → Connect → Initialize → Discover check without
-          affecting active sessions.
+          Runs a separate Resolve, Connect, Initialize, and Discover check without
+          affecting active connections.
         </p>
       )}
 
@@ -186,7 +186,7 @@ export function LiveTesterPanel({
                     <span className="font-mono text-xs text-muted-foreground">
                       {stage.status === "skipped"
                         ? "skipped"
-                        : formatLatencyMs(stage.duration_ms)}
+                        : formatDurationMs(stage.duration_ms)}
                     </span>
                     {hasDiagnostics && (
                       <button
@@ -251,7 +251,7 @@ export function LiveTesterPanel({
             <div className="rounded-md border border-border bg-card px-3 py-2 text-xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <span className="font-medium">Discovered Catalog:</span>
+                  <span className="font-medium">Found:</span>
                   <span className="font-mono text-muted-foreground">
                     {result.discovered.tools?.length ?? 0} tools
                   </span>

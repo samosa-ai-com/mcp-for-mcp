@@ -307,7 +307,7 @@ export default function ServersPage() {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-2xl font-semibold tracking-tight">
-              Upstream Servers
+              Servers
             </h1>
             {allServers.length > 0 && (
               <Badge variant="outline" className="tabular-nums">
@@ -316,16 +316,15 @@ export default function ServersPage() {
             )}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage upstream MCP servers, secret references, hot-reload state, and
-            live connection diagnostics.
+            Manage servers, secret references, and live connection checks.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <AgentPromptButton
             label="Ask AI to add a server"
-            modalTitle="Add an upstream MCP server with AI"
-            modalDescription="Generate an Admin API prompt so your coding agent can register and verify a new upstream server."
+            modalTitle="Add a server with AI"
+            modalDescription="Generate a prompt your coding agent can use to register and check a new server."
             buildPrompt={({ gatewayUrl, adminPat }) =>
               buildAddServerPrompt({ gatewayUrl, adminPat })
             }
@@ -355,7 +354,7 @@ export default function ServersPage() {
             className="gap-1.5"
           >
             <Plus className="h-4 w-4" />
-            Add Server
+            Add server
           </Button>
         </div>
       </div>
@@ -404,7 +403,7 @@ export default function ServersPage() {
               <AlertCircle className="h-5 w-5 shrink-0" />
               <div>
                 <p className="text-sm font-medium">
-                  Failed to load upstream servers
+                  Failed to load servers
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {extractApiValidationErrors(serversQuery.error).general}
@@ -427,7 +426,7 @@ export default function ServersPage() {
             <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-muted text-muted-foreground">
               <Server className="h-5 w-5" />
             </div>
-            <h2 className="text-base font-semibold">No upstream servers yet</h2>
+            <h2 className="text-base font-semibold">No servers yet</h2>
             <p className="mt-1 max-w-md text-sm text-muted-foreground">
               Add a local stdio MCP server or a remote Streamable HTTP / SSE
               endpoint to aggregate its tools behind the gateway.
@@ -443,12 +442,12 @@ export default function ServersPage() {
                 className="gap-1.5"
               >
                 <Plus className="h-4 w-4" />
-                Add First Server
+                Add server
               </Button>
               <AgentPromptButton
-                label="Copy AI prompt"
-                modalTitle="Add an upstream MCP server with AI"
-                modalDescription="Generate an Admin API prompt so your coding agent can register and verify an upstream server."
+                label="Copy prompt for AI"
+                modalTitle="Add a server with AI"
+                modalDescription="Generate a prompt your coding agent can use to register and check a new server."
                 buildPrompt={({ gatewayUrl, adminPat }) =>
                   buildAddServerPrompt({ gatewayUrl, adminPat })
                 }
@@ -506,13 +505,13 @@ export default function ServersPage() {
         }}
       />
 
-      {/* Stderr Drawer */}
+      {/* Log drawer */}
       <StderrDrawer
         server={stderrServer}
         onClose={() => setStderrServer(null)}
       />
 
-      {/* Row 4-Stage Live Tester Modal */}
+      {/* Connection test modal */}
       {testingServer && (
         <LiveTestModal
           server={testingServer}
@@ -551,7 +550,7 @@ function LiveTestModal({
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-label={`4-Stage Live Test for ${server.display_name}`}
+      aria-label={`Connection test for ${server.display_name}`}
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
@@ -563,7 +562,7 @@ function LiveTestModal({
         <div className="mb-4 flex items-center justify-between">
           <div>
             <h2 className="text-base font-semibold">
-              4-Stage Live Test — {server.display_name}
+              Connection test for {server.display_name}
             </h2>
             <p className="font-mono text-xs text-muted-foreground">
               {server.slug} ({server.transport})
@@ -574,7 +573,7 @@ function LiveTestModal({
             variant="ghost"
             size="icon"
             onClick={onClose}
-            aria-label="Close tester modal"
+            aria-label="Close connection test"
           >
             <X className="h-4 w-4" />
           </Button>

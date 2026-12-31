@@ -395,11 +395,11 @@ export default function ToolsPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Tools Browser &amp; Playground
+            Tools and playground
           </h1>
           <p className="text-sm text-muted-foreground">
-            Inspect discovered MCP capabilities, preview per-agent visibility,
-            and test-invoke tools through the gateway.
+            See discovered tools, resources, and prompts, preview what each
+            agent can use, and try tools through the gateway.
           </p>
         </div>
 
@@ -409,11 +409,11 @@ export default function ToolsPage() {
             className="inline-flex items-center gap-1.5"
           >
             <Eye className="h-3.5 w-3.5" />
-            Preview as Agent
+            Preview as agent
           </Label>
           <Select
             id="preview-agent-select"
-            aria-label="Preview as Agent"
+            aria-label="Preview as agent"
             value={previewAgentId ?? ""}
             onChange={(e) => {
               const next = e.target.value || null;
@@ -424,7 +424,7 @@ export default function ToolsPage() {
             }}
             className="w-auto"
           >
-            <option value="">None (Admin View)</option>
+            <option value="">None (admin view)</option>
             {(agentsQuery.data?.items ?? []).map((agent) => (
               <option key={agent.id} value={agent.id}>
                 {agent.machine_display_name} → {agent.display_name}
@@ -451,7 +451,7 @@ export default function ToolsPage() {
             {activePreviewSummary?.lazy_bm25_recommended && (
               <Badge variant="degraded" className="text-xs">
                 <Sparkles className="h-3 w-3" />
-                Lazy BM25 recommended
+                Search on demand recommended
               </Badge>
             )}
           </div>

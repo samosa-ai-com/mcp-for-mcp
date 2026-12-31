@@ -154,14 +154,14 @@ export function AdminPatsSection() {
             </div>
             <div className="min-w-0">
               <CardTitle className="text-base">
-                Admin API Tokens (PATs)
+                Admin API tokens (PATs)
               </CardTitle>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Agent &amp; CLI access tokens for automation and{" "}
+                Agent and CLI access tokens for automation and{" "}
                 <code className="font-mono">mcp-for-mcp onboard</code>. PATs
                 grant Admin API access to configure servers, machines, agents,
-                tokens, and rules, and write secrets — secret values remain
-                strictly unreadable.
+                tokens, and rules, and write secrets. Secret values stay
+                unreadable.
               </p>
             </div>
           </div>
@@ -169,7 +169,7 @@ export function AdminPatsSection() {
           <div className="shrink-0">
             <AgentPromptButton
               label="Agent setup prompt"
-              modalTitle="Install & connect with your AI agent"
+              modalTitle="Install and connect with your AI agent"
               modalDescription="Choose how your coding agent should install or connect to this gateway."
               showBootstrapModes
               initialBootstrapMode="both"
@@ -192,7 +192,7 @@ export function AdminPatsSection() {
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
             <div className="space-y-1 sm:col-span-6">
-              <Label htmlFor="admin-pat-label">Token Label</Label>
+              <Label htmlFor="admin-pat-label">Token label</Label>
               <Input
                 id="admin-pat-label"
                 type="text"
@@ -204,7 +204,7 @@ export function AdminPatsSection() {
             </div>
 
             <div className="space-y-1 sm:col-span-3">
-              <Label htmlFor="admin-pat-ttl">TTL Hours (optional)</Label>
+              <Label htmlFor="admin-pat-ttl">TTL hours (optional)</Label>
               <Input
                 id="admin-pat-ttl"
                 type="number"
@@ -244,7 +244,7 @@ export function AdminPatsSection() {
 
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Issued Admin PATs ({pats.length})
+            Issued admin PATs ({pats.length})
           </h3>
           <Label className="inline-flex min-h-10 cursor-pointer items-center gap-2 sm:min-h-0">
             <Checkbox
@@ -292,7 +292,7 @@ export function AdminPatsSection() {
                   <th className="px-3 py-2 font-medium">Label</th>
                   <th className="px-3 py-2 font-medium">Prefix</th>
                   <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">Last Used</th>
+                  <th className="px-3 py-2 font-medium">Last used</th>
                   <th className="px-3 py-2 font-medium">Expires</th>
                   <th className="px-3 py-2 text-right font-medium">Actions</th>
                 </tr>
@@ -339,7 +339,7 @@ export function AdminPatsSection() {
                                 disabled={revokingId === pat.id}
                                 onClick={() => revokeMutation.mutate(pat.id)}
                               >
-                                {revokingId === pat.id ? "Revoking…" : "Confirm Revoke"}
+                                {revokingId === pat.id ? "Revoking…" : "Confirm revoke"}
                               </Button>
                               <Button
                                 type="button"
@@ -428,7 +428,7 @@ function AdminPatOneTimeModal({ payload, onClose }: AdminPatOneTimeModalProps) {
                 id="admin-pat-once-title"
                 className="text-base font-semibold tracking-tight"
               >
-                Admin PAT Created
+                Admin PAT created
               </h2>
               <p className="text-xs text-muted-foreground">
                 Label:{" "}
@@ -463,7 +463,7 @@ function AdminPatOneTimeModal({ payload, onClose }: AdminPatOneTimeModalProps) {
 
         <div className="mt-4 space-y-2">
           <Label htmlFor="admin-pat-once-value">
-            Plaintext Admin PAT
+            Plaintext admin PAT
           </Label>
           <div className="flex items-center gap-2">
             <Input
@@ -499,7 +499,7 @@ function AdminPatOneTimeModal({ payload, onClose }: AdminPatOneTimeModalProps) {
 
         <div className="mt-5 flex justify-end">
           <Button type="button" onClick={onClose}>
-            Done — I saved this PAT
+            Done, I saved this PAT
           </Button>
         </div>
       </div>

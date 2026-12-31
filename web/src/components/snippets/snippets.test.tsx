@@ -487,7 +487,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     expect(screen.getByRole("tab", { name: "Zed" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Codex TOML" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "OpenCode JSON" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "curl Verify" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "curl verify" })).toBeInTheDocument();
 
     const codePre = screen.getByLabelText("Cursor config snippet");
     expect(codePre.textContent).toContain("http://127.0.0.1:8765/mcp");
@@ -609,14 +609,14 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       />
     );
 
-    const curlTab = await screen.findByRole("tab", { name: "curl Verify" });
+    const curlTab = await screen.findByRole("tab", { name: "curl verify" });
     fireEvent.click(curlTab);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Verify Handshake" })
+      screen.getByRole("button", { name: "Run test" })
     );
 
-    await screen.findByText("Handshake Passed");
+    await screen.findByText("Test passed");
     expect(screen.getByText("Discovered 8 tools")).toBeInTheDocument();
 
     fireEvent.click(

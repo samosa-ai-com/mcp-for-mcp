@@ -247,7 +247,7 @@ describe("LogsPage (Screen 8)", () => {
     fireEvent.click(autoScrollBtn);
     expect(autoScrollBtn).toHaveAttribute("aria-pressed", "false");
 
-    const ssePill = screen.getByText(/^SSE:/);
+    const ssePill = screen.getByText(/^Live updates/);
     expect(ssePill).toHaveClass("whitespace-nowrap", "shrink-0");
 
     for (const label of [

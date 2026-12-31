@@ -158,7 +158,7 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
         className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-card p-3.5"
       >
         <div className="min-w-[180px] flex-1 space-y-1">
-          <Label htmlFor="new-token-label">Token Label</Label>
+          <Label htmlFor="new-token-label">Token label</Label>
           <Input
             id="new-token-label"
             type="text"
@@ -170,7 +170,7 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
         </div>
 
         <div className="w-36 space-y-1">
-          <Label htmlFor="new-token-ttl">TTL Days (optional)</Label>
+          <Label htmlFor="new-token-ttl">TTL days (optional)</Label>
           <Input
             id="new-token-ttl"
             type="number"
@@ -189,7 +189,7 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
           className="h-8"
         >
           <Plus className="h-3.5 w-3.5" />
-          {createMutation.isPending ? "Issuing..." : "Create Token"}
+          {createMutation.isPending ? "Issuing…" : "Create token"}
         </Button>
       </form>
 
@@ -247,7 +247,7 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
               }
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              {rotateMutation.isPending ? "Rotating..." : "Confirm Rotate"}
+              {rotateMutation.isPending ? "Rotating…" : "Confirm rotate"}
             </Button>
           </div>
         </div>
@@ -284,7 +284,7 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
               <tr>
                 <th className="px-3.5 py-2.5 font-medium">Prefix</th>
                 <th className="px-3.5 py-2.5 font-medium">Label</th>
-                <th className="px-3.5 py-2.5 font-medium">Last Used</th>
+                <th className="px-3.5 py-2.5 font-medium">Last used</th>
                 <th className="px-3.5 py-2.5 font-medium">Status</th>
                 <th className="px-3.5 py-2.5 text-right font-medium">
                   Actions

@@ -96,12 +96,12 @@ export function ConfigInputZone({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <FileCode2 className="h-4 w-4 text-primary" />
-            <CardTitle>Paste or Drop Config</CardTitle>
+            <CardTitle>Paste or drop a config</CardTitle>
           </div>
           <CardDescription>
             Supports Claude Desktop, Cursor, VS Code (<code>mcpServers</code>{" "}
-            JSON), OpenCode JSON, and Codex TOML. Files are read client-side
-            only.
+            JSON), OpenCode JSON, and Codex TOML. Files are read in
+            your browser, then checked by your gateway.
           </CardDescription>
         </div>
 
@@ -143,7 +143,7 @@ export function ConfigInputZone({
               <span>
                 {isDragOver
                   ? "Drop config file to load client-side…"
-                  : "Drag & drop a .json / .toml file here, or paste config below"}
+                  : "Drag and drop a .json or .toml file here, or paste a config below"}
               </span>
               {droppedFileName && (
                 <Badge variant="secondary" className="font-mono text-xs">
@@ -167,7 +167,7 @@ export function ConfigInputZone({
                 variant="outline"
                 onClick={() => fileInputRef.current?.click()}
               >
-                Choose File
+                Choose file
               </Button>
             </div>
           </div>
@@ -213,7 +213,7 @@ export function ConfigInputZone({
                     Parsing…
                   </>
                 ) : (
-                  "Parse Config"
+                  "Parse config"
                 )}
               </Button>
             </div>

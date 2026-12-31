@@ -1,4 +1,5 @@
 import { ApiClientError, type ApiSchemas } from "@/lib/api";
+import { formatDurationMs } from "@/lib/format";
 
 export type UpstreamServerDTO = ApiSchemas["UpstreamServerDTO"];
 export type UpstreamServerCreateRequest = ApiSchemas["UpstreamServerCreateRequest"];
@@ -28,13 +29,7 @@ export function suggestSlug(displayName: string): string {
 }
 
 export function formatLatencyMs(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined || Number.isNaN(ms)) {
-    return "—";
-  }
-  if (ms < 1) {
-    return "<1 ms";
-  }
-  return `${Math.round(ms)} ms`;
+  return formatDurationMs(ms);
 }
 
 export interface HealthVisualMeta {
@@ -105,7 +100,7 @@ export function formatTransportLabel(transport: UpstreamTransport): string {
 }
 
 export function formatSessionModeLabel(mode: SessionMode): string {
-  return mode === "per_session" ? "Per-session" : "Shared pool";
+  return mode === "per_session" ? "Per session" : "Shared pool";
 }
 
 export interface ParsedValidationErrors {

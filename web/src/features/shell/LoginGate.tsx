@@ -48,12 +48,12 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
               : err.message || "Too many failed login attempts. Please wait before retrying."
           );
         } else if (err.isUnauthenticated || err.status === 401) {
-          setErrorMessage("Invalid admin password. Please try again.");
+          setErrorMessage("Incorrect admin password. Try again.");
         } else {
-          setErrorMessage(err.message || "Authentication failed.");
+          setErrorMessage(err.message || "Could not sign in.");
         }
       } else {
-        setErrorMessage("Unable to reach gateway authentication endpoint.");
+        setErrorMessage("Could not reach the gateway.");
       }
     } finally {
       setSubmitting(false);
@@ -73,7 +73,7 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">MCP for MCP</h1>
           <p className="text-sm text-muted-foreground">
-            Control plane authentication required
+            Sign in to manage your gateway
           </p>
         </div>
 
@@ -81,19 +81,19 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Lock className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>Admin Sign In</span>
+              <span>Sign in</span>
             </CardTitle>
             <CardDescription>
               {lanModeEnabled
-                ? "LAN mode is active. Enter the gateway admin password to manage upstreams, tokens, and policies."
-                : "Enter your gateway admin password to unlock the control plane."}
+                ? "LAN mode is active. Enter the gateway admin password to manage servers, tokens, and access rules."
+                : "Enter your gateway admin password to continue."}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="admin-password" className="block">
-                  Admin Password
+                  Admin password
                 </Label>
                 <Input
                   id="admin-password"
@@ -132,7 +132,7 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
                 className="w-full"
                 disabled={submitting || !password.trim()}
               >
-                {submitting ? "Signing in..." : "Sign In"}
+                {submitting ? "Signing in…" : "Sign in"}
               </Button>
             </form>
           </CardContent>

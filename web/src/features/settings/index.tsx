@@ -9,11 +9,10 @@ export default function SettingsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">
-          Secrets &amp; Settings
+          Secrets and settings
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Manage write-only vault credentials, network &amp; TLS bindings, admin
-          authentication, and declarative backups.
+          Manage secrets, network and TLS settings, admin sign-in, and backups.
         </p>
       </div>
 

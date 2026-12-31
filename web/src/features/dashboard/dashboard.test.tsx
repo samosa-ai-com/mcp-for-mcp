@@ -203,9 +203,9 @@ describe("Dashboard & AppShell", () => {
 
     expect(await screen.findByText("128")).toBeInTheDocument();
     expect(screen.getByText("4")).toBeInTheDocument();
-    expect(screen.getByText("Gateway Healthy")).toBeInTheDocument();
+    expect(screen.getByText("Gateway healthy")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /24-hour tool calls/i })).toBeInTheDocument();
-    expect(screen.getByText(/Always-on gateway host locality/i)).toBeInTheDocument();
+    expect(screen.getByText(/Local servers use the gateway computer's files/i)).toBeInTheDocument();
     expect(document.body.textContent ?? "").not.toMatch(/ADR-\d+/i);
     expect(screen.getByText("MacBook Pro")).toBeInTheDocument();
     expect(screen.getByText("filesystem__read_file")).toBeInTheDocument();
@@ -238,7 +238,7 @@ describe("Dashboard & AppShell", () => {
 
     renderWithShell("/");
 
-    expect(await screen.findByText("Active Sessions")).toBeInTheDocument();
+    expect(await screen.findByText("Active sessions")).toBeInTheDocument();
     expect(screen.getByText("—")).toBeInTheDocument();
   });
 
@@ -267,7 +267,7 @@ describe("Dashboard & AppShell", () => {
     renderWithShell("/");
 
     expect(await screen.findByText("GitHub MCP (github-mcp)")).toBeInTheDocument();
-    expect(screen.getByText("Upstream server health is failed.")).toBeInTheDocument();
+    expect(screen.getByText("Server health is failed.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Restart/i })).toBeInTheDocument();
   });
 
@@ -310,7 +310,7 @@ describe("Dashboard & AppShell", () => {
     renderWithShell("/");
 
     const passwordInput = await screen.findByLabelText(/Admin Password/i);
-    expect(screen.getByText(/Admin Sign In/i)).toBeInTheDocument();
+    expect(screen.getByText("Sign in to manage your gateway")).toBeInTheDocument();
 
     fireEvent.change(passwordInput, { target: { value: "wrong-pass" } });
     fireEvent.click(screen.getByRole("button", { name: /Sign In/i }));

@@ -141,7 +141,7 @@ describe("useDialogFocus & accessible modals/drawers", () => {
     expect(dialog.contains(document.activeElement)).toBe(true);
 
     const closeIcon = screen.getByRole("button", { name: "Close token modal" });
-    const doneBtn = screen.getByRole("button", { name: /Done — I saved this token/i });
+    const doneBtn = screen.getByRole("button", { name: /Done, I saved this token/i });
     expect(document.activeElement).toBe(closeIcon);
 
     fireEvent.keyDown(closeIcon, { key: "Tab", shiftKey: true });

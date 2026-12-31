@@ -66,9 +66,9 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <CardTitle>Topology Ribbon</CardTitle>
+            <CardTitle>Who can reach what</CardTitle>
             <CardDescription>
-              Hover an agent or server to inspect allowed upstream routes
+              Hover or focus an agent or server to see its access
             </CardDescription>
           </div>
           <Badge variant="outline" className="tabular-nums">
@@ -79,14 +79,14 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
       <CardContent>
         {machines.length === 0 && servers.length === 0 ? (
           <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-            No machines or upstream servers configured yet.
+            No machines or servers configured yet.
           </div>
         ) : (
           <div className="grid gap-4 lg:grid-cols-[1fr_auto_1fr] lg:items-start">
-            {/* Left: Machines & Agents */}
+            {/* Left: Machines and agents */}
             <div className="space-y-2.5">
               <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Machines & Agents
+                Machines and agents
               </div>
               {machines.length === 0 ? (
                 <div className="rounded-md border border-dashed border-border p-4 text-xs text-muted-foreground">
@@ -171,19 +171,19 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                   )}
                 />
                 <span className="font-mono text-xs uppercase tracking-wider">
-                  ACL
+                  Access
                 </span>
               </div>
             </div>
 
-            {/* Right: Upstream Servers */}
+            {/* Right: Servers */}
             <div className="space-y-2.5">
               <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Upstream Servers
+                Servers
               </div>
               {servers.length === 0 ? (
                 <div className="rounded-md border border-dashed border-border p-4 text-xs text-muted-foreground">
-                  No upstream servers configured
+                  No servers configured
                 </div>
               ) : (
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">

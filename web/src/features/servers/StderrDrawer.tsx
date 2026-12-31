@@ -77,7 +77,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-label={`Stderr logs for ${server.display_name}`}
+      aria-label={`Log for ${server.display_name}`}
       className="fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
@@ -94,14 +94,14 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="truncate text-sm font-semibold">
-                  Stderr Tail — {server.display_name}
+                  Log for {server.display_name}
                 </h2>
                 <Badge variant="outline" className="font-mono text-xs">
                   {server.slug}
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground">
-                Buffered &amp; live SSE stderr output (redacted by gateway)
+                Buffered and live server output (secrets hidden by the gateway)
               </p>
             </div>
           </div>
@@ -110,7 +110,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
             variant="ghost"
             size="icon"
             onClick={onClose}
-            aria-label="Close stderr drawer"
+            aria-label="Close log drawer"
           >
             <X className="h-4 w-4" />
           </Button>
@@ -194,7 +194,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
               disabled={allLines.length === 0}
               onClick={() => {
                 void copyToClipboard(allLines.join("\n"), {
-                  label: "stderr logs",
+                  label: "server logs",
                 });
               }}
               className="h-7 gap-1 px-2 text-xs"
@@ -210,14 +210,14 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
           className="flex-1 overflow-y-auto bg-[#0b0d11] p-4 font-mono text-xs leading-relaxed text-[#e2e8f0]"
         >
           {stderrQuery.isLoading ? (
-            <div className="text-zinc-400">Loading stderr buffer...</div>
+            <div className="text-zinc-400">Loading log…</div>
           ) : stderrQuery.isError ? (
             <div className="text-status-failed">
-              Failed to load stderr buffer for this server.
+              Failed to load the log for this server.
             </div>
           ) : allLines.length === 0 ? (
             <div className="text-zinc-400">
-              No stderr lines captured yet.
+              No log lines captured yet.
             </div>
           ) : (
             allLines.map((line, idx) => (

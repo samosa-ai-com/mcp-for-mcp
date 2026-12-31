@@ -205,7 +205,7 @@ export function AgentPromptModal({
       }, 2000);
     } else {
       pushToast(
-        result.error ?? "Copy failed — please copy manually",
+        result.error ?? "Copy failed. Copy it manually.",
         "destructive"
       );
     }
@@ -292,7 +292,7 @@ export function AgentPromptModal({
               <Label htmlFor={patInputId}>
                 Admin PAT{" "}
                 <span className="font-normal text-muted-foreground">
-                  (optional — memory only, cleared when closed)
+                  (optional, kept in memory only, cleared when closed)
                 </span>
               </Label>
 
@@ -346,7 +346,7 @@ export function AgentPromptModal({
                   setAdminPat(e.target.value);
                   if (!e.target.value) setCreatedPatMeta(null);
                 }}
-                placeholder={`Optional — keeps ${ADMIN_PAT_PLACEHOLDER}`}
+                placeholder={`Optional, keeps ${ADMIN_PAT_PLACEHOLDER}`}
                 autoComplete="off"
                 spellCheck={false}
                 mono
@@ -387,7 +387,7 @@ export function AgentPromptModal({
                 {createdPatMeta ? (
                   <>
                     <p className="font-semibold">
-                      PAT created ({createdPatMeta.prefix}) — shown once only.
+                      PAT created ({createdPatMeta.prefix}). Shown once only.
                     </p>
                     <p>
                       This token grants admin API access and is never stored in

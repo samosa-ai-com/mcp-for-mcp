@@ -81,7 +81,7 @@ export function MachinesSidebar({
     const { cidrs, invalid } = parseCidrInput(cidrInput);
     if (invalid.length > 0) {
       setCidrError(
-        `Invalid CIDR notation: ${invalid.join(", ")}. Expected e.g. 192.168.1.0/24 or 10.0.0.5/32.`
+        `Invalid IP address range: ${invalid.join(", ")}. Use a CIDR like 192.168.1.0/24 or 10.0.0.5/32.`
       );
       return;
     }
@@ -95,7 +95,7 @@ export function MachinesSidebar({
       } else if (err instanceof Error) {
         setCidrError(err.message);
       } else {
-        setCidrError("Failed to update CIDR pin");
+        setCidrError("Failed to update allowed IP addresses");
       }
     }
   }
@@ -119,7 +119,7 @@ export function MachinesSidebar({
 
     const { cidrs, invalid } = parseCidrInput(newCidrs);
     if (invalid.length > 0) {
-      setCreateError(`Invalid CIDR notation: ${invalid.join(", ")}`);
+      setCreateError(`Invalid IP address range: ${invalid.join(", ")}`);
       return;
     }
 
@@ -190,7 +190,7 @@ export function MachinesSidebar({
           </div>
 
           <div className="space-y-1">
-            <Label htmlFor="new-machine-name">Display Name</Label>
+            <Label htmlFor="new-machine-name">Display name</Label>
             <Input
               id="new-machine-name"
               type="text"
@@ -224,7 +224,7 @@ export function MachinesSidebar({
             </div>
 
             <div className="space-y-1">
-              <Label htmlFor="new-machine-os">OS Hint</Label>
+              <Label htmlFor="new-machine-os">OS hint</Label>
               <Select
                 id="new-machine-os"
                 value={newOsHint}
@@ -242,7 +242,7 @@ export function MachinesSidebar({
 
           <div className="space-y-1">
             <Label htmlFor="new-machine-cidrs">
-              Allowed CIDRs (optional)
+              Allowed IP addresses (optional)
             </Label>
             <Input
               id="new-machine-cidrs"
@@ -275,7 +275,7 @@ export function MachinesSidebar({
               Cancel
             </Button>
             <Button type="submit" size="sm" disabled={isCreatingMachine}>
-              {isCreatingMachine ? "Creating..." : "Create Machine"}
+              {isCreatingMachine ? "Creating…" : "Create machine"}
             </Button>
           </div>
         </form>
@@ -321,7 +321,7 @@ export function MachinesSidebar({
                   </div>
                   {!machine.enabled ? (
                     <Badge variant="failed" className="text-xs">
-                      Killed
+                      Off
                     </Badge>
                   ) : machine.os_hint ? (
                     <Badge variant="outline" className="text-xs">
@@ -350,19 +350,19 @@ export function MachinesSidebar({
             <div>
               <div className="flex items-center gap-1.5 text-xs font-semibold">
                 <Power className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>Machine Kill Switch</span>
+                <span>Allow this machine to connect</span>
               </div>
               <p className="text-xs text-muted-foreground">
                 {selectedMachine.enabled
-                  ? "Machine is active and allowed to connect."
-                  : "All agents on this machine are blocked."}
+                  ? "This machine is allowed to connect."
+                  : "This machine is not allowed to connect. All agents on it are blocked."}
               </p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={selectedMachine.enabled}
-              aria-label={`Machine kill switch for ${selectedMachine.display_name}`}
+              aria-label={`Allow this machine to connect: ${selectedMachine.display_name}`}
               disabled={isSavingKillSwitch}
               onClick={() => void onToggleKillSwitch(selectedMachine)}
               className={cn(
@@ -385,9 +385,9 @@ export function MachinesSidebar({
             <div className="flex items-start gap-2 rounded-md border border-status-failed/30 bg-status-failed/10 px-2.5 py-2 text-xs text-status-failed">
               <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
-                Kill switch active — all MCP requests from{" "}
+                This machine is off. All requests from{" "}
                 <strong className="font-mono">{selectedMachine.slug}</strong>{" "}
-                are rejected.
+                are blocked.
               </span>
             </div>
           )}
@@ -399,7 +399,7 @@ export function MachinesSidebar({
                 className="flex items-center gap-1.5"
               >
                 <Network className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>CIDR Pin</span>
+                <span>Allowed IP addresses</span>
               </Label>
               <span className="text-xs text-muted-foreground">
                 Last seen: {formatRelativeTime(selectedMachine.last_seen_at)}
@@ -408,7 +408,7 @@ export function MachinesSidebar({
 
             <Input
               id="machine-cidr-input"
-              aria-label="Allowed CIDRs"
+              aria-label="Allowed IP addresses"
               type="text"
               value={cidrInput}
               onChange={(e) => {
@@ -434,7 +434,7 @@ export function MachinesSidebar({
 
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-muted-foreground">
-                Comma-separated IPv4/IPv6 CIDRs
+                Comma-separated IPv4 or IPv6 ranges (CIDR)
               </span>
               <Button
                 type="submit"
@@ -444,7 +444,7 @@ export function MachinesSidebar({
                 className="h-10 px-3 text-xs sm:h-7 sm:px-2.5"
               >
                 <Check className="h-3 w-3" />
-                {isSavingCidrs ? "Saving..." : "Save CIDR"}
+                {isSavingCidrs ? "Saving…" : "Save"}
               </Button>
             </div>
           </form>

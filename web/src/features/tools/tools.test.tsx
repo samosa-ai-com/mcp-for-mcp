@@ -274,8 +274,8 @@ describe("ToolsPage (Screen 5)", () => {
     expect(
       screen.getByText("linear__very_long_linear_operation_na_1a2b3c")
     ).toBeInTheDocument();
-    expect(screen.getByText(">64-char aliased")).toBeInTheDocument();
-    expect(screen.getByText("destructiveHint")).toBeInTheDocument();
+    expect(screen.getByText("Name shortened")).toBeInTheDocument();
+    expect(screen.getByText("Destructive")).toBeInTheDocument();
 
     // Filter by server
     fireEvent.change(screen.getByLabelText("Filter by server"), {
@@ -415,7 +415,7 @@ describe("ToolsPage (Screen 5)", () => {
       expect(screen.getByText("github__create_issue")).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByLabelText("Preview as Agent"), {
+    fireEvent.change(screen.getByLabelText("Preview as agent"), {
       target: { value: "agent-cursor" },
     });
 
@@ -428,7 +428,7 @@ describe("ToolsPage (Screen 5)", () => {
 
     // Switch to second agent where preview_summary is null -> honest em-dash
     returnNullSummary = true;
-    fireEvent.change(screen.getByLabelText("Preview as Agent"), {
+    fireEvent.change(screen.getByLabelText("Preview as agent"), {
       target: { value: "agent-codex" },
     });
 
@@ -502,8 +502,8 @@ describe("ToolsPage (Screen 5)", () => {
     fireEvent.click(row);
 
     // Detail panel shows readOnlyHint badge and inputSchema summary
-    expect(screen.getByText("inputSchema Summary")).toBeInTheDocument();
-    expect(screen.getAllByText("readOnlyHint").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Input fields")).toBeInTheDocument();
+    expect(screen.getAllByText("Read-only").length).toBeGreaterThanOrEqual(1);
 
     // Fill typed schema form fields
     fireEvent.change(screen.getByLabelText(/repo/), {
@@ -520,7 +520,7 @@ describe("ToolsPage (Screen 5)", () => {
       target: { value: '{"env":"prod"}' },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Run Tool/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Run tool/i }));
 
     await waitFor(() => {
       expect(screen.getByText("142 ms")).toBeInTheDocument();
@@ -546,7 +546,7 @@ describe("ToolsPage (Screen 5)", () => {
     });
 
     shouldFailInvoke = true;
-    fireEvent.click(screen.getByRole("button", { name: /Run Tool/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Run tool/i }));
 
     await waitFor(() => {
       expect(screen.getByText("SERVER_DISABLED")).toBeInTheDocument();
@@ -659,7 +659,7 @@ describe("ToolsPage (Screen 5)", () => {
       expect(screen.getByText("github__create_issue")).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByLabelText("Preview as Agent"), {
+    fireEvent.change(screen.getByLabelText("Preview as agent"), {
       target: { value: "agent-cursor" },
     });
 

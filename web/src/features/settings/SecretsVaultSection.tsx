@@ -174,13 +174,13 @@ export function SecretsVaultSection() {
             <KeyRound className="h-4 w-4" />
           </div>
           <div>
-            <CardTitle className="text-base">Secrets Vault</CardTitle>
+            <CardTitle className="text-base">Secrets</CardTitle>
             <p className="text-xs text-muted-foreground">
-              Write-only credential storage referenced via{" "}
+              Store secrets and reference them as{" "}
               <code className="font-mono text-foreground">
                 {"${secret:NAME}"}
               </code>
-              . Plaintext values are never returned by the API.
+              . Saved values cannot be shown again.
             </p>
           </div>
         </div>
@@ -188,7 +188,7 @@ export function SecretsVaultSection() {
 
       <CardContent className="space-y-6">
         {secretsQuery.isLoading ? (
-          <div className="space-y-2" aria-label="Loading secrets vault">
+          <div className="space-y-2" aria-label="Loading secrets">
             <Skeleton className="h-14 w-full" />
             <Skeleton className="h-24 w-full" />
           </div>
@@ -199,7 +199,7 @@ export function SecretsVaultSection() {
               <span>
                 {formatErrorMessage(
                   secretsQuery.error,
-                  "Failed to load secrets vault."
+                  "Failed to load secrets."
                 )}
               </span>
             </div>
@@ -276,7 +276,7 @@ export function SecretsVaultSection() {
                         })
                       }
                     >
-                      Force Delete
+                      Delete anyway
                     </Button>
                   )}
                   <Button
@@ -361,7 +361,7 @@ export function SecretsVaultSection() {
                                 valueInputRef.current?.focus();
                               }}
                             >
-                              Rotate / Update
+                              Update
                             </Button>
                             <Button
                               type="button"
@@ -396,11 +396,15 @@ export function SecretsVaultSection() {
           >
             <div className="flex items-center gap-2 text-sm font-medium">
               <Plus className="h-4 w-4" />
-              Create or Update Secret (Write-Only)
+              Add a secret
             </div>
+            <p className="text-xs text-muted-foreground">
+              Saving an existing name replaces it. Values cannot be shown
+              again.
+            </p>
 
             <div className="space-y-1">
-              <Label htmlFor="secret-name-input">Secret Name</Label>
+              <Label htmlFor="secret-name-input">Secret name</Label>
               <Input
                 id="secret-name-input"
                 type="text"
@@ -412,7 +416,7 @@ export function SecretsVaultSection() {
             </div>
 
             <div className="space-y-1">
-              <Label htmlFor="secret-value-input">Secret Value</Label>
+              <Label htmlFor="secret-value-input">Secret value</Label>
               <Input
                 ref={valueInputRef}
                 id="secret-value-input"
@@ -420,7 +424,7 @@ export function SecretsVaultSection() {
                 autoComplete="new-password"
                 value={secretValue}
                 onChange={(e) => setSecretValue(e.target.value)}
-                placeholder="Enter secret value (never displayed)"
+                placeholder="Enter secret value"
                 mono
               />
             </div>
@@ -449,7 +453,7 @@ export function SecretsVaultSection() {
               size="sm"
               disabled={putSecretMutation.isPending}
             >
-              {putSecretMutation.isPending ? "Saving…" : "Save Secret"}
+              {putSecretMutation.isPending ? "Saving…" : "Save secret"}
             </Button>
           </form>
 
@@ -460,7 +464,7 @@ export function SecretsVaultSection() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-medium">
                 <FileText className="h-4 w-4" />
-                Bulk .env Paste
+                Paste .env
               </div>
               <span
                 data-testid="bulk-env-preview-count"
@@ -533,7 +537,7 @@ export function SecretsVaultSection() {
             >
               {bulkImportMutation.isPending
                 ? "Importing…"
-                : "Import .env Secrets"}
+                : "Import .env secrets"}
             </Button>
           </form>
         </div>

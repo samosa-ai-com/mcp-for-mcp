@@ -189,9 +189,9 @@ describe("SetupPage wizard", () => {
     renderSetup();
 
     expect(
-      await screen.findByText(/Step 1 — Network Exposure/i)
+      await screen.findByText(/Step 1: Network and security/i)
     ).toBeInTheDocument();
-    expect(screen.getByTestId("tls-badge")).toHaveTextContent("Plain HTTP (No TLS)");
+    expect(screen.getByTestId("tls-badge")).toHaveTextContent("Plain HTTP (no TLS)");
 
     // Select LAN mode
     fireEvent.click(screen.getByRole("radio", { name: /LAN \(All interfaces\)/i }));
@@ -200,7 +200,7 @@ describe("SetupPage wizard", () => {
     expect(screen.getByText("http://my-host.local:8765")).toBeInTheDocument();
 
     // Submit without password -> validation alert
-    fireEvent.click(screen.getByRole("button", { name: /Save & Continue/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Save and continue/i }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /at least 8 characters/i
     );
@@ -212,10 +212,10 @@ describe("SetupPage wizard", () => {
     fireEvent.change(screen.getByLabelText(/Confirm admin password/i), {
       target: { value: "supersecret123" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Save & Continue/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Save and continue/i }));
 
     expect(
-      await screen.findByText(/Step 2 — Add Upstream MCP Servers/i)
+      await screen.findByText(/Step 2: Add servers/i)
     ).toBeInTheDocument();
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -299,12 +299,12 @@ describe("SetupPage wizard", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     renderSetup();
-    await screen.findByText(/Step 1 — Network Exposure/i);
+    await screen.findByText(/Step 1: Network and security/i);
 
     // Jump to Step 2 via stepper
-    fireEvent.click(screen.getByRole("button", { name: /Upstream Servers/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Servers/i }));
     expect(
-      await screen.findByText(/Step 2 — Add Upstream MCP Servers/i)
+      await screen.findByText(/Step 2: Add servers/i)
     ).toBeInTheDocument();
 
     // Select GitHub template and verify prefill
@@ -314,7 +314,7 @@ describe("SetupPage wizard", () => {
     expect(screen.getByLabelText("Env key 1")).toHaveValue(
       "GITHUB_PERSONAL_ACCESS_TOKEN"
     );
-    expect(screen.getByLabelText("Vault placeholder 1")).toHaveValue(
+    expect(screen.getByLabelText("Secret placeholder 1")).toHaveValue(
       "${secret:github_personal_access_token}"
     );
 
@@ -327,7 +327,7 @@ describe("SetupPage wizard", () => {
     });
 
     // Add Server from template
-    fireEvent.click(screen.getByRole("button", { name: /Add Server/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Add server/i }));
     await waitFor(() => {
       expect(screen.getByText(/Configured Servers \(1\)/i)).toBeInTheDocument();
     });
@@ -351,12 +351,12 @@ describe("SetupPage wizard", () => {
     });
 
     // Switch to Import Existing Config tab and test local-scan + parse
-    fireEvent.click(screen.getByRole("tab", { name: /Import Existing Config/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Scan Local Configs/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /Import config/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Scan local configs/i }));
     expect(await screen.findByText("Claude Desktop")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^Parse$/i }));
-    expect(await screen.findByText(/Parsed Preview \(1 server\)/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Parsed preview \(1 server\)/i)).toBeInTheDocument();
   });
 
   it("creates machine + agent, displays snippet & server tool counts, updates SSE connected pulse, and finishes setup", async () => {
@@ -517,12 +517,12 @@ describe("SetupPage wizard", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     renderSetup();
-    await screen.findByText(/Step 1 — Network Exposure/i);
+    await screen.findByText(/Step 1: Network and security/i);
 
     // Jump to Step 3
-    fireEvent.click(screen.getByRole("button", { name: /Client & Live Pulse/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Client and connection/i }));
     expect(
-      await screen.findByText(/Step 3 — First Machine, Agent & Live Connection/i)
+      await screen.findByText(/Step 3: First machine, agent, and connection/i)
     ).toBeInTheDocument();
 
     // Live tool count badge should appear
@@ -533,10 +533,10 @@ describe("SetupPage wizard", () => {
 
     // Create Machine & Agent
     fireEvent.click(
-      screen.getByRole("button", { name: /Create Machine, Agent & Generate Snippet/i })
+      screen.getByRole("button", { name: /Create machine, agent, and snippet/i })
     );
 
-    expect(await screen.findByText("Client Config Snippet")).toBeInTheDocument();
+    expect(await screen.findByText("Client config snippet")).toBeInTheDocument();
     expect(screen.getAllByText(/<MFM_TOKEN>/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Merge carefully:/i)).toBeInTheDocument();
     expect(
@@ -545,7 +545,7 @@ describe("SetupPage wizard", () => {
 
     // Issue one-time token and confirm in-memory substitution without sending token to /snippets
     fireEvent.click(
-      screen.getByRole("button", { name: /Issue One-Time Token/i })
+      screen.getByRole("button", { name: /Issue one-time token/i })
     );
     await waitFor(() => {
       expect(
@@ -581,7 +581,7 @@ describe("SetupPage wizard", () => {
     expect(screen.getByTestId("connection-pulse")).toHaveTextContent("Connected ✓");
 
     // Finish setup -> navigates to /
-    fireEvent.click(screen.getByRole("button", { name: /Finish Setup/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Finish setup/i }));
     expect(await screen.findByTestId("dashboard-page")).toBeInTheDocument();
   });
 });

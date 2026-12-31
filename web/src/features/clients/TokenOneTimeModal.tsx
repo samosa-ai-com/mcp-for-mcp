@@ -63,8 +63,8 @@ export function TokenOneTimeModal({
                 className="text-base font-semibold tracking-tight"
               >
                 {payload.mode === "rotate"
-                  ? "New Rotated Token Issued"
-                  : "Client Token Created"}
+                  ? "New rotated token issued"
+                  : "Client token created"}
               </h3>
               <p className="text-xs text-muted-foreground">
                 Label: <span className="font-medium text-foreground">{payload.label}</span>{" "}
@@ -94,7 +94,7 @@ export function TokenOneTimeModal({
 
         <div className="mt-4 space-y-2">
           <Label htmlFor="one-time-token-value">
-            Plaintext Bearer Token
+            Plaintext bearer token
           </Label>
           <div className="flex items-center gap-2">
             <Input
@@ -151,7 +151,7 @@ export function TokenOneTimeModal({
 
         <div className="mt-5 flex justify-end">
           <Button type="button" onClick={onClose}>
-            Done — I saved this token
+            Done, I saved this token
           </Button>
         </div>
       </div>

@@ -131,7 +131,7 @@ export function AgentFormModal({
                 id="agent-form-title"
                 className="text-base font-semibold tracking-tight"
               >
-                {editingAgent ? "Edit Agent" : "Create Agent"}
+                {editingAgent ? "Edit agent" : "Create agent"}
               </h3>
               <p className="text-xs text-muted-foreground">
                 Machine: <span className="font-medium text-foreground">{machineName}</span>
@@ -151,7 +151,7 @@ export function AgentFormModal({
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
           <div className="space-y-1">
-            <Label htmlFor="agent-display-name">Display Name</Label>
+            <Label htmlFor="agent-display-name">Display name</Label>
             <Input
               id="agent-display-name"
               type="text"
@@ -183,7 +183,7 @@ export function AgentFormModal({
             </div>
 
             <div className="space-y-1">
-              <Label htmlFor="agent-client-type">Client Type</Label>
+              <Label htmlFor="agent-client-type">Client type</Label>
               <Select
                 id="agent-client-type"
                 value={clientType}
@@ -200,27 +200,27 @@ export function AgentFormModal({
 
           <div className="space-y-1.5">
             <span className="text-xs font-medium text-muted-foreground">
-              Discovery Mode
+              Discovery mode
             </span>
             <SegmentedControl
-              label="Discovery Mode"
+              label="Discovery mode"
               value={discoveryMode}
               onValueChange={setDiscoveryMode}
               options={[
-                { value: "direct", label: "Direct" },
-                { value: "lazy_bm25", label: "Lazy BM25" },
+                { value: "direct", label: "All tools up front" },
+                { value: "lazy_bm25", label: "Search on demand" },
               ]}
             />
             <p className="mt-1.5 text-xs text-muted-foreground">
               {discoveryMode === "direct"
-                ? "Expose all allowed schemas"
-                : "On-demand tool search"}
+                ? "All allowed tools are sent to the model up front."
+                : "Search on demand sends fewer tool descriptions to the model."}
             </p>
           </div>
 
           <div className="space-y-1">
             <Label htmlFor="agent-pinned-tools">
-              Pinned Tools (comma-separated, optional)
+              Pinned tools (comma-separated, optional)
             </Label>
             <Input
               id="agent-pinned-tools"
@@ -256,10 +256,10 @@ export function AgentFormModal({
             </Button>
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting
-                ? "Saving..."
+                ? "Saving…"
                 : editingAgent
-                  ? "Save Changes"
-                  : "Create Agent"}
+                  ? "Save changes"
+                  : "Create agent"}
             </Button>
           </div>
         </form>

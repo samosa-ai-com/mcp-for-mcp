@@ -175,7 +175,7 @@ export function GatewaySettingsSection() {
             <div>
               <div className="flex items-center gap-2">
                 <CardTitle className="text-base">
-                  Network, Hosts &amp; TLS Settings
+                  Network, hosts, and TLS settings
                 </CardTitle>
                 {restartRequired && (
                   <Badge variant="degraded" className="gap-1">
@@ -185,8 +185,8 @@ export function GatewaySettingsSection() {
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                Configure gateway bind address, LAN access, host/origin
-                allowlists, and TLS certificates.
+                Configure the bind address, LAN access, allowed hosts and
+                origins, and TLS certificates.
               </p>
             </div>
           </div>
@@ -232,7 +232,7 @@ export function GatewaySettingsSection() {
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="space-y-1">
-                <Label htmlFor="settings-bind-host">Bind Host</Label>
+                <Label htmlFor="settings-bind-host">Bind host</Label>
                 <Input
                   id="settings-bind-host"
                   type="text"
@@ -243,7 +243,7 @@ export function GatewaySettingsSection() {
               </div>
 
               <div className="space-y-1">
-                <Label htmlFor="settings-bind-port">Bind Port</Label>
+                <Label htmlFor="settings-bind-port">Bind port</Label>
                 <Input
                   id="settings-bind-port"
                   type="number"
@@ -267,7 +267,7 @@ export function GatewaySettingsSection() {
                       }
                     }}
                   />
-                  LAN Mode Enabled
+                  LAN mode enabled
                 </Label>
               </div>
             </div>
@@ -275,14 +275,14 @@ export function GatewaySettingsSection() {
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <StringListEditor
                 id="allowed-hosts-input"
-                label="Allowed Hosts"
+                label="Allowed hosts"
                 placeholder="gateway.local or 192.168.1.10"
                 items={allowedHosts}
                 onChange={setAllowedHosts}
               />
               <StringListEditor
                 id="allowed-origins-input"
-                label="Allowed Origins"
+                label="Allowed origins"
                 placeholder="http://192.168.1.10:8765"
                 items={allowedOrigins}
                 onChange={setAllowedOrigins}
@@ -301,7 +301,7 @@ export function GatewaySettingsSection() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label htmlFor="settings-tls-cert">
-                    TLS Certificate Path
+                    TLS certificate path
                   </Label>
                   <Input
                     id="settings-tls-cert"
@@ -314,7 +314,7 @@ export function GatewaySettingsSection() {
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="settings-tls-key">
-                    TLS Private Key Path
+                    TLS private key path
                   </Label>
                   <Input
                     id="settings-tls-key"
@@ -336,7 +336,7 @@ export function GatewaySettingsSection() {
 
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" size="sm" disabled={patchMutation.isPending}>
-                {patchMutation.isPending ? "Saving…" : "Save Settings"}
+                {patchMutation.isPending ? "Saving…" : "Save settings"}
               </Button>
               {savedAt && !patchMutation.isPending && (
                 <span className="text-xs text-muted-foreground">

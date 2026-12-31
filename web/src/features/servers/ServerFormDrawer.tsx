@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { formatDurationMs } from "@/lib/format";
 import { buildAddServerPrompt } from "@/lib/agentPrompts";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
@@ -390,7 +391,7 @@ export function ServerFormDrawer({
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-label={isEdit ? `Edit ${editingServer?.display_name}` : "Add Upstream Server"}
+      aria-label={isEdit ? `Edit ${editingServer?.display_name}` : "Add server"}
       className="fixed inset-0 z-40 flex justify-end bg-black/45 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
@@ -403,10 +404,10 @@ export function ServerFormDrawer({
         <div className="flex items-center justify-between border-b border-border px-6 py-4">
           <div>
             <h2 className="text-base font-semibold">
-              {isEdit ? `Edit ${editingServer?.display_name}` : "Add Upstream Server"}
+              {isEdit ? `Edit ${editingServer?.display_name}` : "Add server"}
             </h2>
             <p className="text-xs text-muted-foreground">
-              Configure transport, secret references, and lifecycle controls.
+              Configure transport, secrets, and startup settings.
             </p>
           </div>
           <Button
@@ -454,7 +455,7 @@ export function ServerFormDrawer({
                   setUpgradeCheckError(null);
                 }}
                 options={[
-                  { value: "stdio", label: "stdio (Local)" },
+                  { value: "stdio", label: "stdio (local)" },
                   { value: "streamable_http", label: "Streamable HTTP" },
                   { value: "sse", label: "Legacy SSE" },
                 ]}
@@ -471,7 +472,7 @@ export function ServerFormDrawer({
                       Legacy SSE
                     </Badge>
                     <span className="text-xs text-muted-foreground">
-                      SSE transport is legacy; Streamable HTTP is recommended if supported.
+                      SSE transport is legacy. Streamable HTTP is recommended when supported.
                     </span>
                   </div>
                   <Button
@@ -496,7 +497,7 @@ export function ServerFormDrawer({
 
                 {upgradeCheckError && (
                   <p className="mt-2 text-xs text-status-failed">
-                    Upgrade check failed: {upgradeCheckError}
+                    Switch check failed: {upgradeCheckError}
                   </p>
                 )}
 
@@ -506,7 +507,7 @@ export function ServerFormDrawer({
                     upgradeCheckResult.transport_tested === "streamable_http" ? (
                       <>
                         <span className="text-status-healthy">
-                          Streamable HTTP succeeded ({upgradeCheckResult.total_duration_ms} ms)!
+                          Streamable HTTP works ({formatDurationMs(upgradeCheckResult.total_duration_ms)}).
                         </span>
                         <Button
                           type="button"
@@ -519,7 +520,7 @@ export function ServerFormDrawer({
                       </>
                     ) : (
                       <span className="text-muted-foreground">
-                        Streamable HTTP check did not succeed — keep Legacy SSE.
+                        Streamable HTTP did not work. Keeping Legacy SSE.
                       </span>
                     )}
                   </div>
@@ -527,14 +528,14 @@ export function ServerFormDrawer({
               </div>
             )}
 
-            {/* Display Name & Slug */}
+            {/* Display name & Slug */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <Label
                   htmlFor="server-display-name"
                   className="mb-1 block"
                 >
-                  Display Name
+                  Display name
                 </Label>
                 <Input
                   id="server-display-name"
@@ -600,7 +601,7 @@ export function ServerFormDrawer({
                     className="mb-1 flex items-center gap-1.5"
                   >
                     <Sparkles className="h-3.5 w-3.5 text-primary" />
-                    <span>Smart Command Paste</span>
+                    <span>Paste a full command</span>
                   </Label>
                   <div className="flex gap-2">
                     <Input
@@ -645,7 +646,7 @@ export function ServerFormDrawer({
                       htmlFor="stdio-command"
                       className="mb-1 block"
                     >
-                      Command (Executable)
+                      Command (executable)
                     </Label>
                     <Input
                       id="stdio-command"
@@ -675,7 +676,7 @@ export function ServerFormDrawer({
                       htmlFor="stdio-cwd"
                       className="mb-1 block"
                     >
-                      Working Directory <span className="text-muted-foreground">(optional)</span>
+                      Working directory <span className="text-muted-foreground">(optional)</span>
                     </Label>
                     <Input
                       id="stdio-cwd"
@@ -763,7 +764,7 @@ export function ServerFormDrawer({
                       className="h-7 gap-1 text-xs"
                     >
                       <Plus className="h-3 w-3" />
-                      Add Arg
+                      Add argument
                     </Button>
                   </div>
                 </div>
@@ -816,11 +817,11 @@ export function ServerFormDrawer({
               <div className="mb-2 flex items-center justify-between">
                 <div>
                   <span className="text-xs font-medium">
-                    {isStdio ? "Environment Variables" : "HTTP Headers"}
+                    {isStdio ? "Environment variables" : "HTTP headers"}
                   </span>
                   <p className="text-xs text-muted-foreground">
                     Use <code className="font-mono">{"${secret:NAME}"}</code> or{" "}
-                    <code className="font-mono">{"${env:VAR}"}</code> — never commit raw secrets.
+                    <code className="font-mono">{"${env:VAR}"}</code>. Never commit raw secrets.
                   </p>
                 </div>
                 <Button
@@ -831,7 +832,7 @@ export function ServerFormDrawer({
                   className="h-7 gap-1 text-xs"
                 >
                   <Plus className="h-3 w-3" />
-                  {isStdio ? "Add Env" : "Add Header"}
+                  {isStdio ? "Add env" : "Add header"}
                 </Button>
               </div>
 
@@ -895,7 +896,7 @@ export function ServerFormDrawer({
                   htmlFor="server-session-mode"
                   className="mb-1 block"
                 >
-                  Session Mode
+                  Session mode
                 </Label>
                 <Select
                   id="server-session-mode"
@@ -912,7 +913,7 @@ export function ServerFormDrawer({
                   htmlFor="server-startup-mode"
                   className="mb-1 block"
                 >
-                  Startup Mode
+                  Startup mode
                 </Label>
                 <Select
                   id="server-startup-mode"
@@ -929,7 +930,7 @@ export function ServerFormDrawer({
                   htmlFor="server-restart-policy"
                   className="mb-1 block"
                 >
-                  Restart Policy
+                  Restart policy
                 </Label>
                 <Select
                   id="server-restart-policy"
@@ -949,7 +950,7 @@ export function ServerFormDrawer({
                   htmlFor="server-max-sessions"
                   className="mb-1 block"
                 >
-                  Max Sessions
+                  Max sessions
                 </Label>
                 <Input
                   id="server-max-sessions"
@@ -967,7 +968,7 @@ export function ServerFormDrawer({
                   htmlFor="server-ping-interval"
                   className="mb-1 block"
                 >
-                  Ping Interval (s)
+                  Ping interval (s)
                 </Label>
                 <Input
                   id="server-ping-interval"
@@ -987,7 +988,7 @@ export function ServerFormDrawer({
                   htmlFor="server-request-timeout"
                   className="mb-1 block"
                 >
-                  Request Timeout (s)
+                  Request timeout (s)
                 </Label>
                 <Input
                   id="server-request-timeout"
@@ -1027,14 +1028,14 @@ export function ServerFormDrawer({
                     checked={enabled}
                     onChange={(e) => setEnabled(e.target.checked)}
                   />
-                  <span>Enabled (hot-reload immediately)</span>
+                  <span>Enabled (applies immediately)</span>
                 </Label>
               </div>
             </div>
 
-            {/* Embedded 4-Stage Live Tester */}
+            {/* Embedded connection test */}
             <LiveTesterPanel
-              title="Draft Connection Test"
+              title="Connection test"
               compact
               result={testResult}
               isTesting={
@@ -1055,7 +1056,7 @@ export function ServerFormDrawer({
                   ? `Update ${displayName || editingServer?.display_name || "server"} with AI`
                   : "Add server from current form with AI"
               }
-              modalDescription="Uses the current form values (with secret references preserved) to build an executable Admin API prompt."
+              modalDescription="Build a prompt from these form values. Secret references are kept."
               buildPrompt={({ gatewayUrl, adminPat }) =>
                 buildDraftPrompt(gatewayUrl, adminPat)
               }
@@ -1077,9 +1078,9 @@ export function ServerFormDrawer({
                     Saving...
                   </>
                 ) : isEdit ? (
-                  "Save Changes"
+                  "Save changes"
                 ) : (
-                  "Add Server"
+                  "Add server"
                 )}
               </Button>
             </div>

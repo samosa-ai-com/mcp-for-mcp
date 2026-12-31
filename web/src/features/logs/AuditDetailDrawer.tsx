@@ -1,5 +1,6 @@
 import { Copy, FileText, X } from "lucide-react";
 import { copyToClipboard } from "@/lib/clipboard";
+import { formatDurationMs } from "@/lib/format";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,14 +45,14 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="truncate text-sm font-semibold">
-                  Audit Entry #{entry.id}
+                  Audit entry #{entry.id}
                 </h2>
                 <Badge variant={statusBadgeVariant(entry.status)}>
                   {entry.status}
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground" title={entry.ts}>
-                {formatTimestamp(entry.ts)} · {entry.duration_ms.toFixed(1)} ms
+                {formatTimestamp(entry.ts)} · {formatDurationMs(entry.duration_ms, { status: entry.status })}
               </p>
             </div>
           </div>
@@ -69,11 +70,11 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border border-border bg-muted/20 p-4 text-xs">
             <div>
-              <dt className="text-muted-foreground">MCP Method</dt>
+              <dt className="text-muted-foreground">MCP method</dt>
               <dd className="mt-0.5 font-mono font-medium">{entry.mcp_method}</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Tool Name</dt>
+              <dt className="text-muted-foreground">Tool name</dt>
               <dd className="mt-0.5 font-mono font-medium">
                 {entry.tool_name ?? "—"}
               </dd>
@@ -83,7 +84,7 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
               <dd className="mt-0.5 font-mono">{entry.server_slug ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Actor Type</dt>
+              <dt className="text-muted-foreground">Actor type</dt>
               <dd className="mt-0.5 font-mono">{entry.actor_type}</dd>
             </div>
             <div>
@@ -99,7 +100,7 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
               </dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Token Prefix</dt>
+              <dt className="text-muted-foreground">Token prefix</dt>
               <dd className="mt-0.5 font-mono">{entry.token_prefix ?? "—"}</dd>
             </div>
             <div>
@@ -107,7 +108,7 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
               <dd className="mt-0.5 font-mono">{entry.client_ip ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Error Code</dt>
+              <dt className="text-muted-foreground">Error code</dt>
               <dd
                 className={
                   entry.error_code
@@ -127,7 +128,7 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Redacted Arguments
+                Redacted arguments
               </h3>
               {formattedArgs.text && (
                 <Button
