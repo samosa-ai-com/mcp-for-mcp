@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AttentionQueue } from "./AttentionQueue";
-import { formatActionHint } from "./attention";
+import { formatActionHint, formatFreeTextHint } from "./attention";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -80,9 +80,79 @@ describe("AttentionQueue", () => {
     });
   });
 
-  it("shows the empty state when nothing needs attention", () => {
-    renderQueue({ items: [], servers: [] });
-    expect(screen.getByText("Nothing needs attention.")).toBeInTheDocument();
+  it("renders nothing when nothing needs attention", () => {
+    const { container } = renderQueue({ items: [], servers: [] });
+    expect(container.firstChild).toBeNull();
+    expect(screen.queryByText("Needs attention")).not.toBeInTheDocument();
+  });
+
+  it("lists disabled servers last as off, not as a failure, with a quiet action", () => {
+    renderQueue({
+      items: [
+        {
+          kind: "server_failed",
+          severity: "error",
+          title: "GitHub MCP is not working",
+          message: "Check its log, then restart it.",
+          target_type: "server",
+          target_id: "srv-failed",
+          action_hint: "restart_server",
+        },
+      ],
+      servers: [
+        {
+          id: "srv-off",
+          slug: "paused",
+          display_name: "Paused Server",
+          enabled: false,
+          health_state: "disabled",
+          tool_count: 2,
+          transport: "stdio",
+        },
+        {
+          id: "srv-failed",
+          slug: "github",
+          display_name: "GitHub MCP",
+          enabled: true,
+          health_state: "failed",
+          tool_count: 4,
+          transport: "stdio",
+        },
+      ],
+    });
+
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("GitHub MCP is not working");
+    expect(rows[1]).toHaveTextContent("Paused Server");
+    expect(rows[1]).toHaveTextContent("Off");
+    expect(rows[1].querySelector(".bg-status-disabled")).not.toBeNull();
+    expect(rows[1].querySelector(".bg-status-failed")).toBeNull();
+    expect(
+      screen.queryByText("Hint: Restart the server.")
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows free-text hints without a Hint prefix", () => {
+    renderQueue({
+      items: [
+        {
+          kind: "server_degraded",
+          severity: "warning",
+          title: "Server is slow",
+          message: "It does not answer reliably.",
+          target_type: "server",
+          target_id: "srv-1",
+          action_hint: "The token expires soon; rotate it.",
+        },
+      ],
+      servers: [],
+    });
+
+    expect(
+      screen.getByText("The token expires soon; rotate it.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Hint:/)).not.toBeInTheDocument();
   });
 
   it("maps known action hints, keeps free text, and hides unknown snake_case values", () => {
@@ -97,5 +167,11 @@ describe("AttentionQueue", () => {
     expect(formatActionHint("some_unknown_hint")).toBeNull();
     expect(formatActionHint("")).toBeNull();
     expect(formatActionHint(null)).toBeNull();
+    expect(formatFreeTextHint("restart_server")).toBeNull();
+    expect(formatFreeTextHint("enable_lazy_bm25")).toBeNull();
+    expect(formatFreeTextHint("some_unknown_hint")).toBeNull();
+    expect(formatFreeTextHint("The token expires soon; rotate it.")).toBe(
+      "The token expires soon; rotate it."
+    );
   });
 });

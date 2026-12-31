@@ -16,3 +16,16 @@ export function formatActionHint(hint: string | null | undefined): string | null
   return trimmed;
 }
 
+export function formatFreeTextHint(
+  hint: string | null | undefined
+): string | null {
+  const trimmed = hint?.trim();
+  if (!trimmed) return null;
+  if (Object.prototype.hasOwnProperty.call(ACTION_HINT_LABELS, trimmed)) {
+    return null;
+  }
+  if (/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}

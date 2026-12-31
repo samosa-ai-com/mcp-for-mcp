@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The web UI uses one shared set of tabs, option switches, inputs and checkboxes, four text sizes
   with 13px as the smallest, and plainer labels ("Who can reach what" for the topology, "Machine
   limits" for the machine ceiling, "Search on demand" for lazy BM25).
+- The Overview starts with one sentence on server health, draws which agent can reach which
+  server, and shows ok, denied and failed calls separately in the 24-hour chart. The note about
+  local files moved to the server form, where it applies.
 - A server that is turned off can be turned on from the Overview page.
 - Successful tool calls stay quiet in the logs and dashboard feed, while denied, timeout and
   error calls keep their status dot and colour.
