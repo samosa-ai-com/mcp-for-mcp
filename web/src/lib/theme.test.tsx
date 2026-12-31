@@ -136,6 +136,19 @@ describe("useTheme", () => {
     expect(document.documentElement).not.toHaveClass("dark");
   });
 
+  it("picks up a system change made while another preference was active", () => {
+    const media = installMatchMedia(false);
+    const { result } = renderHook(() => useTheme());
+
+    act(() => result.current.setPreference("light"));
+    act(() => media.setMatches(true));
+    expect(result.current.theme).toBe("light");
+
+    act(() => result.current.setPreference("system"));
+    expect(result.current.theme).toBe("dark");
+    expect(document.documentElement).toHaveClass("dark");
+  });
+
   it("removes the media listener when leaving system", () => {
     const media = installMatchMedia(false);
     const { result } = renderHook(() => useTheme());

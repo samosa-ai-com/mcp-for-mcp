@@ -86,6 +86,8 @@ export function useTheme(): {
   }, [preference]);
 
   const setPreference = useCallback((next: ThemePreference) => {
+    // The listener is off outside "system", so the last known value may be stale.
+    if (next === "system") setSystemTheme(getSystemTheme());
     setPreferenceState(next);
     if (typeof window !== "undefined") {
       persistPreference(next);
