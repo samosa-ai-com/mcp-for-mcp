@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Servers page has a cleaner table with a shared row actions menu, a delete confirmation,
+  a stacked phone layout and a header health summary, and its status labels and dot colours match
+  the Overview.
 - The web UI bundles the Inter and JetBrains Mono fonts, so it renders with the intended
   typography and works offline.
 - Status, code and label colours now use theme tokens that pass WCAG AA contrast in both the

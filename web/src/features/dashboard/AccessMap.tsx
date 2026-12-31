@@ -11,6 +11,7 @@ import { Laptop } from "lucide-react";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ApiSchemas } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { getServerStatusVisual } from "@/lib/serverStatus";
 import { countLabel, formatMetric } from "./format";
 
 type OverviewTopologyDTO = ApiSchemas["OverviewTopologyDTO"];
@@ -35,41 +36,6 @@ interface MeasuredEdge {
   y1: number;
   x2: number;
   y2: number;
-}
-
-function healthDotClass(state: string, enabled: boolean): string {
-  if (!enabled || state === "disabled") return "bg-status-disabled";
-  switch (state) {
-    case "healthy":
-      return "bg-status-healthy";
-    case "degraded":
-    case "restarting":
-      return "bg-status-degraded";
-    case "starting":
-      return "bg-status-starting";
-    case "failed":
-      return "bg-status-failed";
-    default:
-      return "bg-status-unknown";
-  }
-}
-
-function serverStateLabel(state: string, enabled: boolean): string {
-  if (!enabled || state === "disabled") return "Off";
-  switch (state) {
-    case "healthy":
-      return "Healthy";
-    case "degraded":
-      return "Degraded";
-    case "restarting":
-      return "Restarting";
-    case "starting":
-      return "Starting";
-    case "failed":
-      return "Failed";
-    default:
-      return "Unknown";
-  }
 }
 
 function toolCountLabel(count: number | undefined | null): string {
@@ -239,7 +205,7 @@ export function AccessMap({
       })
       .filter(Boolean);
     const status = `${
-      serverStateLabel(server.health_state, server.enabled)
+      getServerStatusVisual(server.health_state, server.enabled).label
     }.`;
     if (described.length === 0) {
       return `${status} No agent can reach this server.`;
@@ -498,10 +464,10 @@ export function AccessMap({
                           )
                         : isHealthy
                           ? toolCountLabel(server.tool_count)
-                          : serverStateLabel(
+                          : getServerStatusVisual(
                               server.health_state,
                               server.enabled
-                            );
+                            ).label;
 
                       return (
                         <div key={server.id} className="min-w-0">
@@ -537,10 +503,10 @@ export function AccessMap({
                               <span
                                 className={cn(
                                   "h-2 w-2 shrink-0 rounded-full",
-                                  healthDotClass(
+                                  getServerStatusVisual(
                                     server.health_state,
                                     server.enabled
-                                  )
+                                  ).dotClass
                                 )}
                                 aria-hidden="true"
                               />

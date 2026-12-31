@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useInRouterContext, useSearchParams } from "react-router-dom";
+import {
+  Link,
+  useInRouterContext,
+  useSearchParams,
+} from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  Import,
   Plus,
-  RefreshCw,
   Search,
   Server,
   X,
@@ -12,10 +16,12 @@ import {
 import { api, type ApiSchemas } from "@/lib/api";
 import { buildAddServerPrompt } from "@/lib/agentPrompts";
 import { useDialogFocus } from "@/lib/useDialogFocus";
+import { getServerStatusVisual } from "@/lib/serverStatus";
 import { sseStore, useSseEvent } from "@/lib/sse";
+import { cn } from "@/lib/utils";
 import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -35,6 +41,29 @@ import {
 } from "./utils";
 
 type UpstreamServerListResponse = ApiSchemas["UpstreamServerListResponse"];
+
+function ImportLink() {
+  const inRouter = useInRouterContext();
+  const className = cn(buttonVariants({ variant: "outline", size: "sm" }), "gap-1.5");
+  const content = (
+    <>
+      <Import className="h-3.5 w-3.5" aria-hidden="true" />
+      <span>Import</span>
+    </>
+  );
+  if (inRouter) {
+    return (
+      <Link to="/import" className={className}>
+        {content}
+      </Link>
+    );
+  }
+  return (
+    <a href="/import" className={className}>
+      {content}
+    </a>
+  );
+}
 
 function ServersPageContent({
   addRequested = false,
@@ -310,32 +339,49 @@ function ServersPageContent({
     });
   }, [allServers, searchQuery, transportFilter]);
 
-  const healthyCount = allServers.filter(
-    (s) => s.runtime?.health_state === "healthy"
-  ).length;
+  const statusSummary = useMemo(() => {
+    if (allServers.length === 0) return "";
+    const counts = new Map<string, number>();
+    for (const srv of allServers) {
+      const label = getServerStatusVisual(
+        srv.runtime?.health_state ?? "unknown",
+        srv.enabled
+      ).label.toLowerCase();
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    const order = [
+      "healthy",
+      "degraded",
+      "restarting",
+      "starting",
+      "failed",
+      "unknown",
+      "off",
+    ];
+    return order
+      .filter((label) => counts.has(label))
+      .map((label) => `${counts.get(label)} ${label}`)
+      .join(", ");
+  }, [allServers]);
 
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              Servers
-            </h1>
-            {allServers.length > 0 && (
-              <Badge variant="outline" className="tabular-nums">
-                {healthyCount}/{allServers.length} healthy
-              </Badge>
-            )}
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage servers, secret references, and live connection checks.
-          </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Servers
+          </h1>
+          {statusSummary && (
+            <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+              {statusSummary}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <AgentPromptButton
+            variant="ghost"
             label="Ask AI to add a server"
             modalTitle="Add a server with AI"
             modalDescription="Generate a prompt your coding agent can use to register and check a new server."
@@ -343,21 +389,7 @@ function ServersPageContent({
               buildAddServerPrompt({ gatewayUrl, adminPat })
             }
           />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void serversQuery.refetch()}
-            disabled={serversQuery.isFetching}
-            className="gap-1.5"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${
-                serversQuery.isFetching ? "animate-spin" : ""
-              }`}
-            />
-            Refresh
-          </Button>
+          <ImportLink />
           <Button
             type="button"
             size="sm"
@@ -365,7 +397,7 @@ function ServersPageContent({
               setEditingServer(null);
               setDrawerOpen(true);
             }}
-            className="gap-1.5"
+            className="order-first gap-1.5 sm:order-none"
           >
             <Plus className="h-4 w-4" />
             Add server
