@@ -45,11 +45,12 @@ hot-reloading upstream supervision, and an embedded React 19 admin UI.
   - **Tools** shows all tools, resources and prompts in one list. The details stay beside the list
     on wide screens and show the input fields as text, or as JSON if you prefer.
   - **Clients** has the permissions of each agent, plus the limits and allowed IP addresses of each
-    machine.
+    machine. You can edit and delete both there, and it asks before it deletes.
   - **Snippets** opens on the app the chosen agent uses, with the snippet ready to copy.
   - **Logs & Audit** has a **Calls** tab with filters and export, and a **Live output** tab.
   - **Settings** has five sections with their own addresses: Secrets, Network, Admin password, API
-    tokens and Backup. Secrets names the storage in use (encrypted file or system keychain).
+    tokens and Backup. Secrets names the storage in use (encrypted file or system keychain), and
+    says which servers use a secret before it deletes one.
   - It works on phones and offline: the Inter and JetBrains Mono fonts are included.
 - **Architecture & FastMCP Embedding**:
   - `fastmcp==4.2.10` and `mcp==2.3.0` embedded behind one ASGI gateway serving `/mcp` (Streamable HTTP) and `/sse` (legacy SSE), with `server__tool` namespacing, dynamically mounted proxy providers, per-call bearer-token authentication, and `stdio` / `streamable_http` / `sse` upstream aggregation.
