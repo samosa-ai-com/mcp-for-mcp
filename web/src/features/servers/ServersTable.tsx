@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Menu, type MenuAction } from "@/components/ui/menu";
 import { getServerStatusVisual } from "@/lib/serverStatus";
 import { useMediaQuery } from "@/lib/useMediaQuery";
@@ -26,7 +27,6 @@ import {
   formatTransportLabel,
   type UpstreamServerDTO,
 } from "./utils";
-import { DeleteServerDialog } from "./DeleteServerDialog";
 
 interface ServersTableProps {
   servers: UpstreamServerDTO[];
@@ -422,11 +422,11 @@ export function ServersTable({
   });
 
   const deleteDialog = (
-    <DeleteServerDialog
-      server={pendingDelete}
-      deleting={
-        pendingDelete ? Boolean(deletingIds[pendingDelete.id]) : false
-      }
+    <ConfirmDialog
+      open={Boolean(pendingDelete)}
+      title={`Delete ${pendingDelete?.display_name ?? ""}?`}
+      confirmLabel="Delete server"
+      busy={pendingDelete ? Boolean(deletingIds[pendingDelete.id]) : false}
       onCancel={() => setPendingDelete(null)}
       onConfirm={() => {
         if (!pendingDelete) return;
@@ -434,7 +434,10 @@ export function ServersTable({
         setPendingDelete(null);
         onDelete(target);
       }}
-    />
+    >
+      This removes the server, its tools, prompts, resources and access rules.
+      Connected sessions stop. Secret values it references stay in the vault.
+    </ConfirmDialog>
   );
 
   if (!isDesktop) {

@@ -1,34 +1,41 @@
-import { useId, useRef } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { Button } from "@/components/ui/button";
-import type { UpstreamServerDTO } from "./utils";
 
-interface DeleteServerDialogProps {
-  server: UpstreamServerDTO | null;
-  deleting: boolean;
+interface ConfirmDialogProps {
+  open: boolean;
+  title: string;
+  /** What happens when the user confirms, in plain words. */
+  children: ReactNode;
+  confirmLabel: string;
+  busy?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-export function DeleteServerDialog({
-  server,
-  deleting,
+/** Asks before something is deleted. Focus starts on Cancel. */
+export function ConfirmDialog({
+  open,
+  title,
+  children,
+  confirmLabel,
+  busy = false,
   onCancel,
   onConfirm,
-}: DeleteServerDialogProps) {
+}: ConfirmDialogProps) {
   const titleId = useId();
   const textId = useId();
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useDialogFocus({
-    open: Boolean(server),
+    open,
     onClose: onCancel,
     initialFocusRef: cancelRef,
   });
 
-  if (!server) return null;
+  if (!open) return null;
 
-  const dialog = (
+  return createPortal(
     <div
       ref={dialogRef}
       role="dialog"
@@ -37,19 +44,21 @@ export function DeleteServerDialog({
       aria-describedby={textId}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
       onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onCancel();
-        }
+        if (event.target === event.currentTarget) onCancel();
       }}
     >
       <div className="w-full max-w-sm rounded-lg border border-border bg-card p-5 text-card-foreground shadow-2xl">
-        <h2 id={titleId} className="text-base font-semibold tracking-tight">
-          Delete {server.display_name}?
+        <h2
+          id={titleId}
+          className="break-words text-base font-semibold tracking-tight"
+        >
+          {title}
         </h2>
-        <p id={textId} className="mt-2 text-sm text-muted-foreground">
-          This removes the server, its tools, prompts, resources and access
-          rules. Connected sessions stop. Secret values it references stay in
-          the vault.
+        <p
+          id={textId}
+          className="mt-2 break-words text-sm text-muted-foreground"
+        >
+          {children}
         </p>
         <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
           <Button
@@ -65,18 +74,14 @@ export function DeleteServerDialog({
             type="button"
             variant="destructive"
             size="sm"
-            disabled={deleting}
+            disabled={busy}
             onClick={onConfirm}
           >
-            Delete server
+            {confirmLabel}
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
-
-  if (typeof document === "undefined") {
-    return dialog;
-  }
-  return createPortal(dialog, document.body);
 }
