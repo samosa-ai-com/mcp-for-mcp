@@ -12,10 +12,12 @@ concurrency:
 permissions:
   contents: read
 
+# Runs on our own machines while the repository is private. Once it is public, GitHub-hosted runners
+# take over, because fork pull requests could otherwise run their code on those machines.
 jobs:
   python-licences:
     name: Python dependency licence allowlist (pip-licenses)
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-latest' }}
 
     steps:
       - name: Checkout repository
@@ -90,7 +92,7 @@ jobs:
 
   npm-licences:
     name: Web UI dependency licence allowlist (package-lock.json)
-    runs-on: [self-hosted, Linux, X64, docker-node]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "Linux", "X64", "docker-node"]') || 'ubuntu-latest' }}
 
     steps:
       - name: Checkout repository

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-31
+
+First production release (`v1.0.0`) of **MCP for MCP** — a single-endpoint LAN MCP proxy/gateway
+with per-machine and per-agent deny-by-default permissions, encrypted credential storage,
+hot-reloading upstream supervision, and an embedded React 19 admin UI.
+
 ### Added
 
 - **`mcp-for-mcp setup` takes you from installed to working in one step.** It runs the gateway in
@@ -18,48 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`mcp-for-mcp uninstall`** undoes setup: it puts the original servers back into your apps,
   disconnects them, and removes the background service. The gateway's data is kept unless you add
   `--purge`.
-
-### Fixed
-
-- **The background service now finds `npx` and `uvx`.** It started with a minimal `PATH`, so
-  servers using Node from nvm failed. The `PATH` of the terminal that installs it is now saved.
-- **On Linux the service keeps running after logout and starts at boot** where the system allows
-  it; otherwise setup prints the command that enables it.
-- **`doctor` no longer fails because the gateway is running.** A port held by the gateway itself
-  now counts as healthy.
-- **Rewriting a Codex config no longer drops a comment that belongs to the next section.**
-- **`onboard` connects Claude Desktop through the stdio bridge** (`mcp-for-mcp connect`) instead of
-  writing a remote URL, since its config file is meant for local commands.
-- **Tool lists no longer come back empty when a client sends several list requests at once.** A
-  `shared_pool` stdio upstream whose processes were all busy rejected the next request with a
-  process-cap error, which the gateway turned into an empty `tools/list`; Claude Code then showed
-  "no tools". Requests now wait for a free process, up to the server's request timeout, before
-  the cap error is raised.
-- **`max_sessions`, `restart_policy` and `startup_mode` now apply to stdio servers.** They were
-  stored and shown but ignored: every stdio server ran with at most 3 processes, `on_failure` and
-  `eager`. They now take effect at startup, when a server is added or edited, and on import;
-  lowering **Max Sessions** also closes surplus idle `shared_pool` processes.
-- **A stdio session that ends normally is no longer counted as a crash.** With
-  `restart_policy: never` it would have marked the whole server as failed.
-
-### Changed
-
-- **`install.sh --service` now uses the same service setup as `mcp-for-mcp setup`**; the separate
-  templates in `install/systemd` and `install/launchd` are gone.
-- **New servers default to `max_sessions: 3` in the API and UI (was 8)**, matching the database
-  and YAML import, and the UI field now stops at the API's limit of 64.
-- **Upgrade note:** servers created earlier through the UI or API usually have 8 stored, so each
-  may now run up to 8 processes instead of 3, within the global limit (32 by default). Lower
-  **Max Sessions** on a server to keep the previous limit.
-
-## [1.0.0] - 2026-12-29
-
-First production release (`v1.0.0`) of **MCP for MCP** — a single-endpoint LAN MCP proxy/gateway
-with per-machine and per-agent deny-by-default permissions, encrypted credential storage,
-hot-reloading upstream supervision, and an embedded React 19 admin UI.
-
-### Added
-
+- **MCP for MCP is on PyPI**, so `uv tool install mcp-for-mcp` works on Linux, macOS and Windows with
+  Python 3.12, 3.13 or 3.14.
+- **`docker compose up -d` uses the published image** and only builds from source when that image is
+  not available. `--build` always builds.
 - **Architecture & FastMCP Embedding**:
   - `fastmcp==4.2.10` and `mcp==2.3.0` embedded behind one ASGI gateway serving `/mcp` (Streamable HTTP) and `/sse` (legacy SSE), with `server__tool` namespacing, dynamically mounted proxy providers, per-call bearer-token authentication, and `stdio` / `streamable_http` / `sse` upstream aggregation.
 - **Core Data Model, Vault, Auth & Policy Engine**:
@@ -91,7 +59,7 @@ hot-reloading upstream supervision, and an embedded React 19 admin UI.
   - Official `@modelcontextprotocol/inspector --cli` conformance suite (`tests/conformance/test_inspector_cli.py`) over `/mcp` and `/sse`.
   - Soak suite (`tests/soak/test_load_and_leaks.py`): 500 concurrent tool calls (25 workers × 20 calls), 20 `per_session` connect/disconnect cycles, forced-crash breaker recovery, and `/proc` RSS/PID leak checks.
   - User documentation (`README.md`, `SECURITY.md`, `docs/LAN_HTTPS_GUIDE.md`, `docs/DOCKER_GUIDE.md`), licence files (`LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md`) and the licence CI check (`.github/workflows/license-check.yml`).
-  - Tag-triggered (plus manual dry-run) release workflow (`.github/workflows/release.yml`): wheel/sdist + `SHA256SUMS`, multi-arch GHCR images (`linux/amd64`, `linux/arm64`), and GitHub Release attachments. PyPI publishing is **not** part of this workflow.
+  - Tag-triggered (plus manual dry-run) release workflow (`.github/workflows/release.yml`): wheel/sdist + `SHA256SUMS`, multi-arch GHCR images (`linux/amd64`, `linux/arm64`), and GitHub Release attachments. Releases are also published to PyPI through a trusted publisher, so no token is stored ([`docs/RELEASING.md`](docs/RELEASING.md)).
 - Public-repository community files: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, issue and pull-request templates, and Dependabot configuration.
 - **Agent-driven onboarding — `mcp-for-mcp onboard` (alias `mfm onboard`)**:
   - Detects all 11 supported coding-agent clients (Cursor, Claude Code, Claude Desktop, Codex CLI, OpenCode, VS Code, Windsurf, Cline, Roo Code, Gemini CLI, Zed) from config files/directories or `PATH`, and resolves each one's target config path per OS (`~`, `%APPDATA%`, `%USERPROFILE%`, `XDG_CONFIG_HOME`, `CODEX_HOME`).
@@ -106,6 +74,13 @@ hot-reloading upstream supervision, and an embedded React 19 admin UI.
 
 ### Changed
 
+- **`install.sh --service` now uses the same service setup as `mcp-for-mcp setup`**; the separate
+  templates in `install/systemd` and `install/launchd` are gone.
+- **New servers default to `max_sessions: 3` in the API and UI (was 8)**, matching the database
+  and YAML import, and the UI field now stops at the API's limit of 64.
+- **Upgrade note:** servers created earlier through the UI or API usually have 8 stored, so each
+  may now run up to 8 processes instead of 3, within the global limit (32 by default). Lower
+  **Max Sessions** on a server to keep the previous limit.
 - Bumped package and Web UI version from `0.1.0` to `1.0.0` across `pyproject.toml`, `mcp_for_mcp/__init__.py`, `web/package.json`, lockfiles, and version-asserting test expectations.
 - **Installer source resolution** — `install/install.sh` and `install/install.ps1` now try the pinned GitHub Release wheel (`v<MFM_VERSION>/mcp_for_mcp-<version>-py3-none-any.whl`) **before** the PyPI pin, in the order explicit wheel → local `dist/*.whl` → GitHub Release wheel → PyPI. Download, empty-file and wheel-magic checks fail closed with a warning and fall through to PyPI; `MFM_VERSION`/`-Version`, `MFM_RELEASE_REPO` and `MFM_RELEASE_BASE_URL` control the fallback, and installer smoke tests cover the path.
 - **UI accessibility and ease-of-use for agent onboarding** — prompt/PAT fields are explicitly labelled with `role="alert"` errors; bootstrap modes are keyboard-selectable tabs (`aria-selected`); prompt and one-time PAT dialogs share the focus hook (initial focus, Tab containment, Escape close, focus restore); copy actions give a toast and use the `execCommand` fallback on plain-HTTP LAN pages; PAT revoke buttons carry per-row labels; the prompt preview is read-only and selects on focus.
@@ -113,6 +88,26 @@ hot-reloading upstream supervision, and an embedded React 19 admin UI.
 
 ### Fixed
 
+- **The background service now finds `npx` and `uvx`.** It started with a minimal `PATH`, so
+  servers using Node from nvm failed. The `PATH` of the terminal that installs it is now saved.
+- **On Linux the service keeps running after logout and starts at boot** where the system allows
+  it; otherwise setup prints the command that enables it.
+- **`doctor` no longer fails because the gateway is running.** A port held by the gateway itself
+  now counts as healthy.
+- **Rewriting a Codex config no longer drops a comment that belongs to the next section.**
+- **`onboard` connects Claude Desktop through the stdio bridge** (`mcp-for-mcp connect`) instead of
+  writing a remote URL, since its config file is meant for local commands.
+- **Tool lists no longer come back empty when a client sends several list requests at once.** A
+  `shared_pool` stdio upstream whose processes were all busy rejected the next request with a
+  process-cap error, which the gateway turned into an empty `tools/list`; Claude Code then showed
+  "no tools". Requests now wait for a free process, up to the server's request timeout, before
+  the cap error is raised.
+- **`max_sessions`, `restart_policy` and `startup_mode` now apply to stdio servers.** They were
+  stored and shown but ignored: every stdio server ran with at most 3 processes, `on_failure` and
+  `eager`. They now take effect at startup, when a server is added or edited, and on import;
+  lowering **Max Sessions** also closes surplus idle `shared_pool` processes.
+- **A stdio session that ends normally is no longer counted as a crash.** With
+  `restart_policy: never` it would have marked the whole server as failed.
 - Completed security, licence and acceptance hardening passes, including installer fail-closed `.sha256` verification, secret redaction in audit/diagnostic outputs, LAN password enforcement, and clean subprocess/container teardown.
 - Post-validation hardening from independent review:
   - **OpenAPI snapshot version sync** — `docs/openapi.json` regenerated for `1.0.0`, so `export_openapi --check` and the API snapshot test agree again.
@@ -133,7 +128,7 @@ hot-reloading upstream supervision, and an embedded React 19 admin UI.
 
 ### Known Limitations
 
-- **macOS & Windows CI execution**: The release-candidate verification ran the full test, Docker, conformance, soak and installer-smoke gates on Linux; real Windows and macOS execution in the `cross-os.yml` matrix remains deferred until those runners execute (now enabled for pull requests and manual dispatch).
+- **macOS background service**: The backend suites and installer checks pass on macOS and Windows, but installing and removing the launchd service has only been tested with simulated commands.
 - **Upstream interactive OAuth 2.1**: Deferred to `v1.5`; `v1.0.0` supports static bearer tokens, custom headers, and vault/env-ref credentials for upstream HTTP/SSE servers.
 - **Bounded `StdioProcessPool` cap under extreme concurrency**: The per-server cap (default `3`) fast-fails (`ProcessCapExceededError`) rather than queueing when many concurrent workers saturate one `per_session` stdio upstream; raise the per-server cap for bursty workloads.
 - **Always-on host filesystem locality**: Local `stdio` filesystem/git MCP servers operate on the gateway host's filesystem (or explicitly mounted Docker volumes), not on remote client machines.

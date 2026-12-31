@@ -31,6 +31,7 @@ Install MCP for MCP on this machine and configure it as an MCP server for every 
 
 1. Check whether the CLI is already installed: `mcp-for-mcp --version`.
    If not, install it from the GitHub repository https://github.com/samosa-ai-com/mcp-for-mcp:
+   - If `uv` is installed (any OS): `uv tool install mcp-for-mcp`
    - Linux/macOS: `curl -fsSL https://github.com/samosa-ai-com/mcp-for-mcp/releases/latest/download/install.sh | sh`
    - Windows PowerShell: `powershell -ExecutionPolicy Bypass -c "irm https://github.com/samosa-ai-com/mcp-for-mcp/releases/latest/download/install.ps1 | iex"`
    - Source-build fallback (requires network access to clone and fetch dependencies unless the
@@ -75,6 +76,7 @@ Connect this machine to my existing MCP for MCP gateway. Do not start a new gate
 
 1. Check whether the CLI is installed: `mcp-for-mcp --version`.
    If not, install it from https://github.com/samosa-ai-com/mcp-for-mcp:
+   - If `uv` is installed (any OS): `uv tool install mcp-for-mcp`
    - Linux/macOS: `curl -fsSL https://github.com/samosa-ai-com/mcp-for-mcp/releases/latest/download/install.sh | sh`
    - Windows PowerShell: `powershell -ExecutionPolicy Bypass -c "irm https://github.com/samosa-ai-com/mcp-for-mcp/releases/latest/download/install.ps1 | iex"`
    - Source-build fallback (requires network access to clone and fetch dependencies unless the

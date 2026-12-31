@@ -20,6 +20,18 @@ shell commands. It installs MCP for MCP (or connects to an existing gateway) and
 MCP server into every supported CLI it detects on that machine. Three ready-made prompt modes
 are in that file: install on this machine, connect to an existing gateway, or both.
 
+### With uv (Linux, macOS, Windows)
+
+```bash
+uv tool install mcp-for-mcp
+mcp-for-mcp setup
+```
+
+Works with Python 3.12, 3.13 and 3.14. Without [uv](https://docs.astral.sh/uv/), use the one-line
+installer below, which installs it for you. What `setup` does is described
+[further down](#set-it-up). On Windows it cannot start the gateway, so first run
+`mcp-for-mcp serve` and leave it open, or use the installer's `-Service` option.
+
 ### One-line install (Linux / macOS)
 
 ```bash
@@ -45,11 +57,12 @@ MFM_WHEEL=dist/mcp_for_mcp-1.0.0-py3-none-any.whl ./install/install.sh
 
 ```bash
 export MFM_ADMIN_PASSWORD='choose-a-strong-password'   # seeding only, first boot
-docker compose up -d --build
+docker compose up -d
 curl -fsS http://127.0.0.1:8765/healthz
 ```
 
-The Compose file publishes **`127.0.0.1:8765`** on purpose: the container binds `0.0.0.0`
+The Compose file downloads the published image, or builds it from your checkout if the image is not
+available. It publishes **`127.0.0.1:8765`** on purpose: the container binds `0.0.0.0`
 internally while the host only exposes loopback. State lives in the `mfm-data` named volume
 (`/data`). Full walkthrough — first-boot seeding, host mounts for filesystem/git MCP servers,
 backup/restore, upgrades — in [`docs/DOCKER_GUIDE.md`](./docs/DOCKER_GUIDE.md).
@@ -436,6 +449,7 @@ coverage are [`ci.yml`](./.github/workflows/ci.yml) and
 | [`SECURITY.md`](./SECURITY.md) | Threat model, reporting, hardening checklist |
 | [`CHANGELOG.md`](./CHANGELOG.md) | Release history |
 | [`CONTRIBUTING.md`](./CONTRIBUTING.md) | Dev setup, required checks, PR process |
+| [`docs/RELEASING.md`](./docs/RELEASING.md) | For maintainers: publishing to PyPI, GHCR and GitHub Releases |
 | [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) | Contributor Covenant 2.1 |
 | [`docs/openapi.json`](./docs/openapi.json) | Generated admin API OpenAPI schema |
 | [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md) / [`NOTICE`](./NOTICE) | Third-party attribution |
@@ -460,6 +474,6 @@ accepted under the same licence; no DCO or CLA signature is required.
 **`v1.0.0` · Apache-2.0.** Core build complete and verified locally on Linux plus a fresh
 Debian 13 VM end-to-end run with real MCP servers, OpenCode, Codex, Claude Code, the MCP
 Inspector CLI and Docker Compose; automated suites cover unit, security, API, integration,
-conformance, soak, browser E2E and packaging/licence checks. Real Windows and macOS runner
-execution is deferred until those runners are exercised — treat Windows/macOS as
-documented-but-unverified until you run the installer yourself on that OS.
+conformance, soak, browser E2E and packaging/licence checks. The backend suites and installer
+checks also pass on macOS and Windows. The macOS background service has only been tested with
+simulated commands so far.

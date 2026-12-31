@@ -12,10 +12,12 @@ concurrency:
 permissions:
   contents: read
 
+# Runs on our own machines while the repository is private. Once it is public, GitHub-hosted runners
+# take over, because fork pull requests could otherwise run their code on those machines.
 jobs:
   python-checks:
     name: Lint, Typecheck, OpenAPI & Tests (Python 3.12)
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-latest' }}
     timeout-minutes: 15
 
     steps:
@@ -47,7 +49,7 @@ jobs:
 
   frontend-checks:
     name: Frontend Typecheck, Lint, Test, Build, E2E & Conformance (Node 22)
-    runs-on: [self-hosted, Linux, X64, docker-node]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "Linux", "X64", "docker-node"]') || 'ubuntu-latest' }}
     timeout-minutes: 20
     defaults:
       run:

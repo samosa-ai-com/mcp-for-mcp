@@ -259,6 +259,14 @@ Never print, log or commit tokens. Secret values stay write-only; use ${secret:N
 
 ### 1. Install
 
+If `uv` is already there, this is the shortest way on every system:
+
+```bash
+uv tool install mcp-for-mcp
+```
+
+Otherwise use the installers, which also install `uv`.
+
 Pick the source you have. The installers resolve in this order and stop at the first hit:
 
 1. `MFM_WHEEL` (Linux/macOS) or `-WheelPath` (Windows) — explicit local wheel.

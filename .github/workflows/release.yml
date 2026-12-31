@@ -9,6 +9,9 @@ name: Release
 #   managed in GitHub package settings).
 # - GITHUB_TOKEN with `contents: write` (in `release` job) to publish the
 #   GitHub Release and attach artifacts.
+# - A PyPI trusted publisher for this repository, `release.yml` and the `pypi`
+#   environment (in `pypi` job). No PyPI token is stored anywhere.
+# One-time setup and the release steps are in docs/RELEASING.md.
 on:
   push:
     tags:
@@ -24,10 +27,12 @@ on:
 permissions:
   contents: read
 
+# Runs on our own machines while the repository is private. Once it is public, GitHub-hosted runners
+# take over, because fork pull requests could otherwise run their code on those machines.
 jobs:
   validate:
     name: Validate Tag, OpenAPI, Lint, Typecheck & Tests
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-latest' }}
     timeout-minutes: 15
 
     steps:
@@ -50,6 +55,15 @@ jobs:
               exit 1
             fi
             echo "Verified tag $GITHUB_REF_NAME matches pyproject.toml version $PKG_VER"
+            if ! grep -qF "## [$PKG_VER]" CHANGELOG.md; then
+              echo "ERROR: CHANGELOG.md has no section for $PKG_VER" >&2
+              exit 1
+            fi
+            UNRELEASED="$(awk '/^## \[/{on = ($0 ~ /^## \[Unreleased\]/); next} on && NF' CHANGELOG.md)"
+            if [[ -n "$UNRELEASED" ]]; then
+              echo "ERROR: CHANGELOG.md still has entries under [Unreleased]; move them to $PKG_VER" >&2
+              exit 1
+            fi
           else
             echo "Non-tag trigger (${GITHUB_EVENT_NAME}); using pyproject.toml version $PKG_VER"
           fi
@@ -72,7 +86,7 @@ jobs:
   build:
     name: Build SPA, Wheel, Sdist & SHA256SUMS
     needs: validate
-    runs-on: [self-hosted, Linux, X64, docker-node]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "Linux", "X64", "docker-node"]') || 'ubuntu-latest' }}
 
     steps:
       - name: Checkout repository
@@ -105,7 +119,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-dist
-          retention-days: 1
+          # Long enough for a release that waits for approval in the `pypi` environment.
+          retention-days: 14
           path: |
             dist/*.whl
             dist/*.tar.gz
@@ -114,7 +129,7 @@ jobs:
   docker:
     name: Build Multi-Arch Docker Image
     needs: build
-    runs-on: [self-hosted, Linux, X64, docker-node]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "Linux", "X64", "docker-node"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: write
@@ -142,10 +157,10 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/samosa-ai-com/mcp-for-mcp
+          # `latest` is added automatically for stable version tags.
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable={{is_default_branch}}
             type=sha,prefix=sha-
 
       - name: Build (and push on tag) multi-arch Docker image
@@ -157,11 +172,59 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
+  # Runs before the GitHub Release: `mcp-for-mcp upgrade` reads the newest version from GitHub and
+  # then installs it from PyPI. Safe to re-run, because files already on PyPI are skipped.
+  pypi:
+    name: Publish to PyPI
+    needs: [validate, build, docker]
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/project/mcp-for-mcp/
+    permissions:
+      id-token: write
+
+    # Actions are pinned to commits here because this job can publish to PyPI.
+    steps:
+      - name: Download dist artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-dist
+          path: dist
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+
+      - name: Verify checksums
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS
+
+      - name: Publish wheel and sdist
+        run: >-
+          uv publish --trusted-publishing always --check-url https://pypi.org/simple/
+          dist/*.whl dist/*.tar.gz
+
+      - name: Check that the published version installs
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          for attempt in $(seq 1 20); do
+            if OUT="$(uvx --refresh --from "mcp-for-mcp==$VERSION" mcp-for-mcp --version)"; then
+              echo "$OUT"
+              [[ "$OUT" == *"$VERSION"* ]] && exit 0
+            fi
+            echo "Not available yet (attempt $attempt)"
+            sleep 15
+          done
+          echo "ERROR: mcp-for-mcp $VERSION could not be installed from PyPI" >&2
+          exit 1
+
   release:
     name: Create GitHub Release
-    needs: [validate, build, docker]
+    needs: [validate, build, docker, pypi]
     if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-latest' }}
     permissions:
       contents: write
 

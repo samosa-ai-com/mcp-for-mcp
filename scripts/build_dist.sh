@@ -61,12 +61,22 @@ assert len(ps1_doc_matches) == 1, (
 )
 ps1_doc_ver = ps1_doc_matches[0]
 
+compose_text = Path("docker-compose.yml").read_text(encoding="utf-8")
+compose_matches = re.findall(
+    r"image: ghcr\.io/samosa-ai-com/mcp-for-mcp:\$\{MFM_VERSION:-([^}]+)\}", compose_text
+)
+assert len(compose_matches) == 1, (
+    f"Expected 1 image version default in docker-compose.yml, found {compose_matches}"
+)
+compose_ver = compose_matches[0]
+
 versions = {
     "pyproject.toml": pyproject_ver,
     "mcp_for_mcp/__init__.py": init_ver,
     "install/install.sh": sh_ver,
     "install/install.ps1 (param)": ps1_param_ver,
     "install/install.ps1 (help)": ps1_doc_ver,
+    "docker-compose.yml": compose_ver,
 }
 unique_versions = set(versions.values())
 assert len(unique_versions) == 1, f"Version mismatch: {versions}"
@@ -92,8 +102,8 @@ fi
 
 echo "==> Building sdist and wheel with uv build"
 rm -rf dist
-uv build --sdist
-uv build --wheel
+# Builds the wheel from the sdist, which proves the sdist is complete.
+uv build
 
 WHEEL_FILES=(dist/*.whl)
 SDIST_FILES=(dist/*.tar.gz)
@@ -139,6 +149,7 @@ SDIST_LISTING="$(tar -tzf "$SDIST_PATH")"
 
 for required_sdist in \
   '/web/package\.json$' \
+  '/mcp_for_mcp/ui_dist/index\.html$' \
   '/scripts/build_dist\.sh$' \
   '/docs/openapi\.json$' \
   '/LICENSE$' \
@@ -157,6 +168,15 @@ if grep -Eq "$FORBIDDEN_REGEX" <<< "$SDIST_LISTING"; then
   exit 1
 fi
 echo "Sdist contents verified clean."
+
+echo "==> Checking that PyPI will accept and render the package metadata"
+uvx twine check --strict "$WHEEL_PATH" "$SDIST_PATH"
+RELATIVE_LINKS="$(unzip -p "$WHEEL_PATH" '*.dist-info/METADATA' | grep -nE '\]\((\./|\.\./|docs/)|src="docs/' || true)"
+if [[ -n "$RELATIVE_LINKS" ]]; then
+  echo "ERROR: The PyPI description has relative links, which break on PyPI:" >&2
+  echo "$RELATIVE_LINKS" >&2
+  exit 1
+fi
 
 echo "==> Running uvx --version smoke check"
 VERSION_OUT="$(uvx --from "$WHEEL_PATH" mcp-for-mcp --version)"

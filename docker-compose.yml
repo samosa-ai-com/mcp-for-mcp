@@ -1,5 +1,8 @@
 services:
   gateway:
+    # Uses the published image, or builds it from this checkout when the image is not available.
+    # `docker compose up -d --build` always builds from source.
+    image: ghcr.io/samosa-ai-com/mcp-for-mcp:${MFM_VERSION:-1.0.0}
     build:
       context: .
       dockerfile: Dockerfile
