@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastViewport } from "@/components/ui/toast";
 import type { ApiSchemas } from "@/lib/api";
@@ -778,6 +779,187 @@ describe("ToolsPage (Screen 5)", () => {
       fireEvent.click(row);
       expect(scrollIntoView).not.toHaveBeenCalled();
       expect(details.scrollTop).toBe(0);
+    });
+  });
+
+  it("shows input fields as a list and toggles the raw JSON schema", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/v1/servers")) {
+        return jsonResponse({ items: [makeServer()], total: 1 });
+      }
+      if (url.startsWith("/api/v1/agents")) {
+        return jsonResponse({ items: [], total: 0 });
+      }
+      if (url.startsWith("/api/v1/tools")) {
+        return jsonResponse({
+          items: [makeTool()],
+          total: 1,
+          limit: 200,
+          offset: 0,
+          has_more: false,
+          preview_summary: null,
+        });
+      }
+      return jsonResponse({});
+    });
+
+    renderWithQuery(<ToolsPage />);
+
+    fireEvent.click(await screen.findByText("github__create_issue"));
+
+    expect(screen.getByText("Input fields")).toBeInTheDocument();
+    const fields = screen.getByTestId("tool-input-fields");
+    expect(within(fields).getByText("repo")).toBeInTheDocument();
+    expect(within(fields).getByText("owner/repo")).toBeInTheDocument();
+    expect(within(fields).getByText("Issue count")).toBeInTheDocument();
+    expect(within(fields).getAllByText("required").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText(/"type": "object"/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show JSON" }));
+    expect(screen.getByRole("button", { name: "Hide JSON" })).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
+    expect(screen.getByText(/"type": "object"/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide JSON" }));
+    expect(screen.queryByText(/"type": "object"/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the tab and filters in the address and applies the visibility filter", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.startsWith("/api/v1/servers")) {
+          return jsonResponse({ items: [makeServer()], total: 1 });
+        }
+        if (url.startsWith("/api/v1/agents")) {
+          return jsonResponse({ items: [makeAgent()], total: 1 });
+        }
+        if (url.startsWith("/api/v1/rules")) {
+          return jsonResponse({ items: [], policy_version: 13, total: 0 });
+        }
+        if (url.startsWith("/api/v1/tools")) {
+          return jsonResponse({
+            items: [makeTool()],
+            total: 1,
+            limit: 200,
+            offset: 0,
+            has_more: false,
+            preview_summary: {
+              agent_id: "agent-cursor",
+              agent_display_name: "Cursor",
+              machine_id: "mach-1",
+              machine_display_name: "MacBook Pro",
+              discovery_mode: "direct",
+              visible_tools_count: 1,
+              total_tools_count: 1,
+              estimated_schema_tokens: 120,
+              direct_mode_estimated_tokens: 120,
+              lazy_bm25_recommended: false,
+              policy_version: 13,
+            },
+          });
+        }
+        if (url.startsWith("/api/v1/resources")) {
+          return jsonResponse({
+            items: [],
+            total: 0,
+            limit: 200,
+            offset: 0,
+            has_more: false,
+            preview_summary: null,
+          });
+        }
+        if (url.startsWith("/api/v1/prompts")) {
+          return jsonResponse({
+            items: [],
+            total: 0,
+            limit: 200,
+            offset: 0,
+            has_more: false,
+            preview_summary: null,
+          });
+        }
+        return jsonResponse({});
+      }
+    );
+
+    function LocationProbe() {
+      const location = useLocation();
+      return <div data-testid="location-search">{location.search}</div>;
+    }
+
+    renderWithQuery(
+      <MemoryRouter initialEntries={["/tools"]}>
+        <Routes>
+          <Route
+            path="/tools"
+            element={
+              <>
+                <ToolsPage />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await screen.findByText("github__create_issue");
+
+    fireEvent.change(screen.getByLabelText("Filter by server"), {
+      target: { value: "srv-github" },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("location-search")).toHaveTextContent(
+        "server=srv-github"
+      );
+    });
+
+    fireEvent.change(screen.getByLabelText("Search catalog"), {
+      target: { value: "issue" },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("location-search")).toHaveTextContent("q=issue");
+    });
+
+    fireEvent.change(screen.getByLabelText("Preview as agent"), {
+      target: { value: "agent-cursor" },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("location-search")).toHaveTextContent(
+        "preview=agent-cursor"
+      );
+    });
+
+    const visibility = await screen.findByLabelText("Filter by visibility");
+    fireEvent.change(visibility, { target: { value: "visible" } });
+    await waitFor(() => {
+      expect(screen.getByTestId("location-search")).toHaveTextContent(
+        "visibility=visible"
+      );
+    });
+
+    await waitFor(() => {
+      const toolCall = fetchMock.mock.calls
+        .map(([input]) => new URL(String(input), "http://localhost"))
+        .filter((url) => url.pathname === "/api/v1/tools")
+        .pop();
+      expect(toolCall?.searchParams.get("visibility")).toBe("visible");
+      expect(toolCall?.searchParams.get("preview_agent_id")).toBe(
+        "agent-cursor"
+      );
+      expect(toolCall?.searchParams.get("q")).toBe("issue");
+      expect(toolCall?.searchParams.get("server_id")).toBe("srv-github");
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Resources" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("location-search")).toHaveTextContent(
+        "tab=resources"
+      );
     });
   });
 });

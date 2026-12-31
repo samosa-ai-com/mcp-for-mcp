@@ -1,10 +1,12 @@
+import { useState } from "react";
 import { AlertTriangle, Lock } from "lucide-react";
 import { buildToolPrompt } from "@/lib/agentPrompts";
 import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ToolRunner } from "./ToolRunner";
-import type { SelectedCatalogItem } from "./types";
+import type { SelectedCatalogItem, ToolCatalogItemDTO } from "./types";
 import {
   formatTokens,
   getAnnotationBadges,
@@ -43,7 +45,6 @@ export function ToolDetailPanel({
     const tool = selected.item;
     const over64 = isToolOver64(tool);
     const annotationBadges = getAnnotationBadges(tool.annotations);
-    const schemaFields = parseSchemaFields(tool.input_schema);
 
     return (
       <Card className="h-fit">
@@ -137,20 +138,7 @@ export function ToolDetailPanel({
         </CardHeader>
 
         <CardContent className="space-y-5 pt-4">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-foreground">
-                Input fields
-              </h3>
-              <span className="text-xs text-muted-foreground">
-                {schemaFields.length}{" "}
-                {schemaFields.length === 1 ? "property" : "properties"}
-              </span>
-            </div>
-            <pre className="max-h-52 overflow-auto rounded-md border border-border bg-muted/40 p-3 font-mono text-xs text-foreground">
-              {JSON.stringify(tool.input_schema ?? {}, null, 2)}
-            </pre>
-          </div>
+          <ToolInputFields key={tool.exposed_name} tool={tool} />
 
           <div className="border-t border-border pt-4">
             <ToolRunner tool={tool} previewAgentId={previewAgentId} />
@@ -246,7 +234,7 @@ export function ToolDetailPanel({
         {!prompt.arguments || prompt.arguments.length === 0 ? (
           <p className="text-xs text-muted-foreground">No arguments defined.</p>
         ) : (
-          <div className="divide-y divide-border rounded-md border border-border">
+          <div className="divide-y divide-border border-t border-border">
             {prompt.arguments.map((arg) => (
               <div key={arg.name} className="space-y-0.5 px-3 py-2">
                 <div className="flex items-center gap-2">
@@ -254,9 +242,9 @@ export function ToolDetailPanel({
                     {arg.name}
                   </span>
                   {arg.required && (
-                    <Badge variant="outline" className="text-xs">
+                    <span className="text-xs text-muted-foreground">
                       required
-                    </Badge>
+                    </span>
                   )}
                 </div>
                 {arg.description && (
@@ -270,5 +258,73 @@ export function ToolDetailPanel({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function ToolInputFields({ tool }: { tool: ToolCatalogItemDTO }) {
+  const [showJson, setShowJson] = useState(false);
+  const schemaFields = parseSchemaFields(tool.input_schema);
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <h3 className="text-sm font-semibold text-foreground">
+            Input fields
+          </h3>
+          <span className="text-xs text-muted-foreground">
+            {schemaFields.length}{" "}
+            {schemaFields.length === 1 ? "field" : "fields"}
+          </span>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          aria-expanded={showJson}
+          onClick={() => setShowJson((prev) => !prev)}
+        >
+          {showJson ? "Hide JSON" : "Show JSON"}
+        </Button>
+      </div>
+
+      {showJson ? (
+        <pre className="max-h-52 max-w-full overflow-auto rounded-md border border-border bg-muted/40 p-3 font-mono text-xs text-foreground">
+          {JSON.stringify(tool.input_schema ?? {}, null, 2)}
+        </pre>
+      ) : schemaFields.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          This tool takes no input fields.
+        </p>
+      ) : (
+        <ul
+          data-testid="tool-input-fields"
+          className="divide-y divide-border border-t border-border"
+        >
+          {schemaFields.map((field) => (
+            <li key={field.name} className="space-y-1 px-3 py-2.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <code className="break-all font-mono text-xs font-medium text-foreground">
+                  {field.name}
+                </code>
+                <span className="font-mono text-xs text-muted-foreground">
+                  {field.kind}
+                </span>
+                {field.required && (
+                  <span className="text-xs text-muted-foreground">
+                    required
+                  </span>
+                )}
+              </div>
+              {field.description && (
+                <p className="text-xs text-muted-foreground">
+                  {field.description}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

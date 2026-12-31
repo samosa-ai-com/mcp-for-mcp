@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Clients page shows machines and agents in single divided lists, moves the machine switch and
+  allowed IP addresses into a Machine settings tab, and lists server permissions on one surface.
+- The Tools page shows catalog groups and rows on one surface, displays input fields as a readable
+  list with a Show JSON toggle, and keeps the chosen tab and filters in the address.
 - The desktop app frame now uses one sidebar with grouped navigation, a gateway health link and no
   top bar, and its content has a maximum width; the mobile top bar keeps navigation, search and theme.
 - Settings is split into linked sections (`/settings/secrets`, network, password, API tokens and
@@ -41,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Imported servers show up right away on the Servers page and the Overview; a list opened shortly
   before the import could stay out of date.
 - Settings names the secret storage that is really in use (encrypted file or system keychain).
+- A machine or agent you just added is selected right away on the Clients page.
+- Error texts and destructive actions are readable in the dark theme.
 - Browser-native date icons, scrollbars, checkboxes and select lists follow the active theme.
 - The Overview's active session count now matches the Servers page; it used to miss the sessions
   that agents share.

@@ -198,7 +198,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                     </div>
 
                     {field.kind === "boolean" ? (
-                      <div className="flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2">
+                      <div className="flex min-h-10 items-center gap-2 rounded-md border border-border bg-background px-3 py-2 sm:min-h-0">
                         <Checkbox
                           id={inputId}
                           checked={Boolean(val)}
@@ -297,7 +297,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
         )}
 
         {previewAgentId && (
-          <Label className="flex cursor-pointer items-center gap-2">
+          <Label className="flex min-h-10 cursor-pointer items-center gap-2 sm:min-h-0">
             <Checkbox
               checked={simulateAsAgent}
               onChange={(e) => setSimulateAsAgent(e.target.checked)}
@@ -383,7 +383,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
 
           {invokeResult.structured_content && (
             <div className="space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-xs font-medium text-muted-foreground">
                 Structured content
               </span>
               <pre className="max-h-60 overflow-auto rounded-sm border border-border bg-background p-2.5 font-mono text-xs text-foreground">
@@ -394,7 +394,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
 
           {invokeResult.content && invokeResult.content.length > 0 && (
             <div className="space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-xs font-medium text-muted-foreground">
                 Output
               </span>
               <div className="space-y-1.5">
