@@ -17,6 +17,8 @@ export interface TabsProps<T extends string> {
   className?: string;
 }
 
+const EDGE_FADE_PX = 24;
+
 export function Tabs<T extends string>({
   label,
   value,
@@ -25,6 +27,53 @@ export function Tabs<T extends string>({
   className,
 }: TabsProps<T>) {
   const buttonsRef = React.useRef<Array<HTMLButtonElement | null>>([]);
+  const listRef = React.useRef<HTMLDivElement | null>(null);
+  const [overflow, setOverflow] = React.useState({ left: false, right: false });
+
+  const updateOverflow = React.useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    const left = maxScroll > 0 && el.scrollLeft > 1;
+    const right = maxScroll > 0 && el.scrollLeft < maxScroll - 1;
+    setOverflow((prev) =>
+      prev.left === left && prev.right === right ? prev : { left, right }
+    );
+  }, []);
+
+  React.useEffect(() => {
+    updateOverflow();
+    const el = listRef.current;
+    if (!el) return;
+    el.addEventListener("scroll", updateOverflow, { passive: true });
+    window.addEventListener("resize", updateOverflow);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(updateOverflow);
+      observer.observe(el);
+    }
+    return () => {
+      el.removeEventListener("scroll", updateOverflow);
+      window.removeEventListener("resize", updateOverflow);
+      observer?.disconnect();
+    };
+  }, [items.length, updateOverflow]);
+
+  // Keep the selected tab inside the visible part of the scrolling row.
+  React.useEffect(() => {
+    const index = items.findIndex((item) => item.value === value);
+    const el = listRef.current;
+    const button = index >= 0 ? buttonsRef.current[index] : null;
+    if (!el || !button) return;
+    const left = button.offsetLeft;
+    const right = left + button.offsetWidth;
+    if (left < el.scrollLeft) {
+      el.scrollLeft = left;
+    } else if (right > el.scrollLeft + el.clientWidth) {
+      el.scrollLeft = Math.max(0, right - el.clientWidth);
+    }
+    updateOverflow();
+  }, [items, updateOverflow, value]);
 
   function handleKeyDown(
     event: React.KeyboardEvent<HTMLButtonElement>,
@@ -48,12 +97,36 @@ export function Tabs<T extends string>({
     onValueChange(next.value);
   }
 
+  let maskImage: string | undefined;
+  if (overflow.left && overflow.right) {
+    maskImage = `linear-gradient(to right, transparent, black ${EDGE_FADE_PX}px, black calc(100% - ${EDGE_FADE_PX}px), transparent)`;
+  } else if (overflow.right) {
+    maskImage = `linear-gradient(to right, black calc(100% - ${EDGE_FADE_PX}px), transparent)`;
+  } else if (overflow.left) {
+    maskImage = `linear-gradient(to right, transparent, black ${EDGE_FADE_PX}px)`;
+  }
+
   return (
     <div
+      ref={listRef}
       role="tablist"
       aria-label={label}
+      data-edge-fade={
+        overflow.left && overflow.right
+          ? "both"
+          : overflow.right
+            ? "right"
+            : overflow.left
+              ? "left"
+              : undefined
+      }
+      style={
+        maskImage
+          ? { maskImage, WebkitMaskImage: maskImage }
+          : undefined
+      }
       className={cn(
-        "flex min-w-0 gap-2 overflow-x-auto shadow-[inset_0_-1px_0_var(--border)]",
+        "relative flex min-w-0 gap-2 overflow-x-auto shadow-[inset_0_-1px_0_var(--border)]",
         className
       )}
     >

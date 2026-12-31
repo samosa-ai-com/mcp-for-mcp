@@ -56,6 +56,36 @@ describe("Tabs", () => {
     );
   });
 
+  it("fades an overflowing edge and keeps the selected tab in view", () => {
+    render(<ControlledTabs />);
+
+    const tablist = screen.getByRole("tablist", { name: "Sections" });
+    Object.defineProperty(tablist, "scrollWidth", {
+      configurable: true,
+      value: 600,
+    });
+    Object.defineProperty(tablist, "clientWidth", {
+      configurable: true,
+      value: 200,
+    });
+    Object.defineProperty(tablist, "scrollLeft", {
+      configurable: true,
+      writable: true,
+      value: 0,
+    });
+    fireEvent(window, new Event("resize"));
+
+    expect(tablist).toHaveAttribute("data-edge-fade", "right");
+
+    const two = screen.getByRole("tab", { name: "Two" });
+    Object.defineProperty(two, "offsetLeft", { configurable: true, value: 220 });
+    Object.defineProperty(two, "offsetWidth", { configurable: true, value: 100 });
+    fireEvent.click(two);
+
+    expect(tablist.scrollLeft).toBe(120);
+    expect(tablist).toHaveAttribute("data-edge-fade", "both");
+  });
+
   it("supports ArrowLeft/ArrowRight wrapping, Home, and End with focus following selection", () => {
     render(<ControlledTabs />);
 

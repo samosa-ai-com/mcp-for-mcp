@@ -29,6 +29,10 @@ export interface MenuProps {
   className?: string;
   triggerClassName?: string;
   triggerIcon?: LucideIcon;
+  /** Visible text next to the trigger icon. Omit for an icon-only trigger. */
+  triggerLabel?: string;
+  /** Trigger style when `triggerLabel` or an icon-only trigger is used. */
+  triggerVariant?: "ghost" | "outline";
 }
 
 const MENU_GAP = 6;
@@ -41,6 +45,8 @@ export function Menu({
   className,
   triggerClassName,
   triggerIcon: TriggerIcon = MoreHorizontal,
+  triggerLabel,
+  triggerVariant,
 }: MenuProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -385,8 +391,8 @@ export function Menu({
       <Button
         ref={triggerRef}
         type="button"
-        variant="ghost"
-        size="icon"
+        variant={triggerVariant ?? (triggerLabel ? "outline" : "ghost")}
+        size={triggerLabel ? "default" : "icon"}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -404,9 +410,10 @@ export function Menu({
             setOpen(true);
           }
         }}
-        className={cn("shrink-0", triggerClassName)}
+        className={cn("shrink-0", triggerLabel && "gap-2", triggerClassName)}
       >
         <TriggerIcon className="h-4 w-4" aria-hidden="true" />
+        {triggerLabel && <span>{triggerLabel}</span>}
       </Button>
       {panel}
     </>

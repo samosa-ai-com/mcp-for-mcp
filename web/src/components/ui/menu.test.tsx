@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Download } from "lucide-react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Menu, type MenuAction } from "./menu";
 
@@ -142,6 +143,26 @@ describe("Menu", () => {
     expect(screen.getByRole("menu")).toBeInTheDocument();
     fireEvent(window, new Event("resize"));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("renders a labelled, outlined trigger when one is requested", () => {
+    const onSelect = vi.fn();
+    render(
+      <Menu
+        label="Export"
+        triggerLabel="Export"
+        triggerIcon={Download}
+        triggerVariant="outline"
+        items={[{ label: "JSONL", onSelect }]}
+      />
+    );
+
+    const trigger = screen.getByRole("button", { name: "Export" });
+    expect(trigger).toHaveClass("border", "border-border", "text-sm");
+    expect(trigger).toHaveTextContent("Export");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    fireEvent.click(trigger);
+    expect(screen.getByRole("menuitem", { name: "JSONL" })).toBeInTheDocument();
   });
 
   it("flips upwards near the bottom of the window and stays inside sideways", () => {
