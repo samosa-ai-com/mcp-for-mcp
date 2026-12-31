@@ -69,7 +69,7 @@ export const routes: RouteObject[] = [
         element: withSuspense(LogsPage),
       },
       {
-        path: "settings",
+        path: "settings/*",
         element: withSuspense(SettingsPage),
       },
     ],

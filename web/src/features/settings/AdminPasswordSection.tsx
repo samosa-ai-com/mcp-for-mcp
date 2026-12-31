@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Lock, ShieldAlert } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import { api } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Checkbox, Input, Label } from "@/components/ui/field";
 import { pushToast } from "@/components/ui/toast";
+import { useSettingsDraftState } from "./draft";
 import {
   formatErrorMessage,
   type AdminPasswordClearRequest,
@@ -19,11 +19,26 @@ import {
 export function AdminPasswordSection() {
   const queryClient = useQueryClient();
 
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [revokeOtherSessions, setRevokeOtherSessions] = useState(true);
-  const [clearCurrentPassword, setClearCurrentPassword] = useState("");
+  const [currentPassword, setCurrentPassword] = useSettingsDraftState(
+    "password.current",
+    ""
+  );
+  const [newPassword, setNewPassword] = useSettingsDraftState(
+    "password.new",
+    ""
+  );
+  const [confirmPassword, setConfirmPassword] = useSettingsDraftState(
+    "password.confirm",
+    ""
+  );
+  const [revokeOtherSessions, setRevokeOtherSessions] = useSettingsDraftState(
+    "password.revokeOthers",
+    true
+  );
+  const [clearCurrentPassword, setClearCurrentPassword] = useSettingsDraftState(
+    "password.clearCurrent",
+    ""
+  );
   const [setError, setSetError] = useState<string | null>(null);
   const [clearError, setClearError] = useState<string | null>(null);
 
@@ -103,33 +118,36 @@ export function AdminPasswordSection() {
   };
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-foreground">
-              <Lock className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <CardTitle className="text-base">Admin password</CardTitle>
-                <Badge variant={passwordSet ? "healthy" : "outline"}>
-                  {passwordSet ? "Password set" : "No password, this computer only"}
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Protect the gateway UI and Admin API. Required when LAN mode is
-                enabled.
-              </p>
-            </div>
+    <Card className="min-w-0">
+      <div className="space-y-6 p-4 md:p-6">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-semibold tracking-tight">
+              Admin password
+            </h2>
+            {passwordSet ? (
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-status-healthy"
+                  aria-hidden="true"
+                />
+                <span>Password set</span>
+              </span>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                No password, this computer only
+              </span>
+            )}
           </div>
+          <p className="text-xs text-muted-foreground">
+            Protect the gateway UI and Admin API. Required when LAN mode is
+            enabled.
+          </p>
         </div>
-      </CardHeader>
 
-      <CardContent className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <form
           onSubmit={handleSetSubmit}
-          className="space-y-3 rounded-lg border border-border bg-muted/20 p-4"
+          className="max-w-[40rem] space-y-3"
         >
           <h3 className="text-sm font-medium">
             {passwordSet ? "Change admin password" : "Set admin password"}
@@ -137,9 +155,7 @@ export function AdminPasswordSection() {
 
           {passwordSet && (
             <div className="space-y-1">
-              <Label htmlFor="admin-current-password">
-                Current Password
-              </Label>
+              <Label htmlFor="admin-current-password">Current password</Label>
               <Input
                 id="admin-current-password"
                 type="password"
@@ -165,7 +181,7 @@ export function AdminPasswordSection() {
 
           <div className="space-y-1">
             <Label htmlFor="admin-confirm-password">
-              Confirm New Password
+              Confirm new password
             </Label>
             <Input
               id="admin-confirm-password"
@@ -176,7 +192,7 @@ export function AdminPasswordSection() {
             />
           </div>
 
-          <Label className="flex items-center gap-2">
+          <Label className="flex min-h-10 items-center gap-2 sm:min-h-0">
             <Checkbox
               checked={revokeOtherSessions}
               onChange={(e) => setRevokeOtherSessions(e.target.checked)}
@@ -207,53 +223,53 @@ export function AdminPasswordSection() {
           </Button>
         </form>
 
-        <form
-          onSubmit={handleClearSubmit}
-          className="space-y-3 rounded-lg border border-border bg-muted/20 p-4"
-        >
-          <h3 className="text-sm font-medium">Clear admin password</h3>
-          <p className="text-xs text-muted-foreground">
-            {lanModeEnabled
-              ? "Clearing the password is blocked while LAN mode is enabled."
-              : "Remove the password and allow only this computer."}
-          </p>
-
-          <div className="space-y-1">
-            <Label htmlFor="admin-clear-password">Current password</Label>
-            <Input
-              id="admin-clear-password"
-              type="password"
-              autoComplete="current-password"
-              disabled={!passwordSet || lanModeEnabled}
-              value={clearCurrentPassword}
-              onChange={(e) => setClearCurrentPassword(e.target.value)}
-            />
-          </div>
-
-          {clearError && (
-            <div
-              role="alert"
-              className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-            >
-              <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-              <span>{clearError}</span>
-            </div>
-          )}
-
-          <Button
-            type="submit"
-            size="sm"
-            variant="outline"
-            disabled={
-              !passwordSet || lanModeEnabled || clearPasswordMutation.isPending
-            }
+        {passwordSet && (
+          <form
+            onSubmit={handleClearSubmit}
+            className="max-w-[40rem] space-y-3 border-t border-border pt-6"
           >
-            {clearPasswordMutation.isPending
-              ? "Clearing…"
-              : "Clear password"}
-          </Button>
-        </form>
-      </CardContent>
+            <h3 className="text-sm font-medium">Remove admin password</h3>
+            <p className="text-xs text-muted-foreground">
+              {lanModeEnabled
+                ? "Removing the password is blocked while LAN mode is enabled."
+                : "Remove the password and allow only this computer."}
+            </p>
+
+            <div className="space-y-1">
+              <Label htmlFor="admin-clear-password">Current password</Label>
+              <Input
+                id="admin-clear-password"
+                type="password"
+                autoComplete="current-password"
+                disabled={lanModeEnabled}
+                value={clearCurrentPassword}
+                onChange={(e) => setClearCurrentPassword(e.target.value)}
+              />
+            </div>
+
+            {clearError && (
+              <div
+                role="alert"
+                className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              >
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                <span>{clearError}</span>
+              </div>
+            )}
+
+            <Button
+              type="submit"
+              size="sm"
+              variant="outline"
+              disabled={lanModeEnabled || clearPasswordMutation.isPending}
+            >
+              {clearPasswordMutation.isPending
+                ? "Removing…"
+                : "Remove password"}
+            </Button>
+          </form>
+        )}
+      </div>
     </Card>
   );
 }

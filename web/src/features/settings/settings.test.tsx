@@ -1,43 +1,63 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SettingsPage from "./index";
 import type { ApiSchemas } from "@/lib/api";
+import type {
+  SecretListResponseDTO,
+  SecretSummaryDTO,
+  VaultHealthDTO,
+} from "./utils";
 
-type SecretListResponseDTO = ApiSchemas["SecretListResponseDTO"];
 type SettingsResponseDTO = ApiSchemas["SettingsResponseDTO"];
 type AuthStatusResponse = ApiSchemas["AuthStatusResponse"];
 
-function makeSecretsResponse(): SecretListResponseDTO {
+function makeSecret(
+  overrides: Partial<SecretSummaryDTO> = {}
+): SecretSummaryDTO {
   return {
-    items: [
+    name: "GITHUB_TOKEN",
+    backend: "keychain",
+    masked_indicator: "••••••••",
+    description: "GitHub PAT",
+    created_at: "2026-12-16T00:00:00Z",
+    updated_at: "2026-12-16T00:00:00Z",
+    referenced_by: [
       {
-        name: "GITHUB_TOKEN",
-        backend: "keychain",
-        masked_indicator: "••••••••",
-        description: "GitHub PAT",
-        created_at: "2026-12-16T00:00:00Z",
-        updated_at: "2026-12-16T00:00:00Z",
-        referenced_by: [
-          {
-            server_id: "srv-1",
-            server_slug: "github",
-            server_display_name: "GitHub MCP",
-            field: "env_refs",
-            key: "GITHUB_PERSONAL_ACCESS_TOKEN",
-          },
-        ],
+        server_id: "srv-1",
+        server_slug: "github",
+        server_display_name: "GitHub MCP",
+        field: "env_refs",
+        key: "GITHUB_PERSONAL_ACCESS_TOKEN",
       },
     ],
-    total: 1,
-    vault_health: {
-      active_backend: "keychain",
-      available: true,
-      banner_title: "OS Keychain Active",
-      detail: "Secrets are stored in the OS keychain.",
-      env_file_available: true,
-      env_file_detail: "Fallback .env file not required.",
-    },
+    ...overrides,
+  };
+}
+
+function makeVaultHealth(
+  overrides: Partial<VaultHealthDTO> = {}
+): VaultHealthDTO {
+  return {
+    active_backend: "keychain",
+    available: true,
+    banner_title: "OS Keychain Active",
+    detail: "Secrets are stored in the OS keychain.",
+    env_file_available: true,
+    env_file_detail: "Fallback .env file not required.",
+    ...overrides,
+  };
+}
+
+function makeSecretsResponse(
+  items: SecretSummaryDTO[] = [makeSecret()],
+  vaultHealth: VaultHealthDTO = makeVaultHealth()
+): SecretListResponseDTO {
+  return {
+    items,
+    total: items.length,
+    vault_health: vaultHealth,
   };
 }
 
@@ -80,7 +100,9 @@ function makeSettingsResponse(
   };
 }
 
-function makeAuthStatus(): AuthStatusResponse {
+function makeAuthStatus(
+  overrides: Partial<AuthStatusResponse> = {}
+): AuthStatusResponse {
   return {
     auth_mode: "loopback_unlocked",
     authenticated: true,
@@ -89,6 +111,7 @@ function makeAuthStatus(): AuthStatusResponse {
     password_updated_at: null,
     session: null,
     setup_completed: true,
+    ...overrides,
   };
 }
 
@@ -99,7 +122,12 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function renderWithQuery(ui: React.ReactElement) {
+function LocationDisplay() {
+  const location = useLocation();
+  return <div data-testid="location">{location.pathname}</div>;
+}
+
+function renderSettings(initialPath = "/settings/secrets") {
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -107,7 +135,15 @@ function renderWithQuery(ui: React.ReactElement) {
     },
   });
   return render(
-    <QueryClientProvider client={client}>{ui}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[initialPath]}>
+        <LocationDisplay />
+        <Routes>
+          <Route path="/settings/*" element={<SettingsPage />} />
+          <Route path="/setup" element={<div>Setup Page</div>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 
@@ -117,12 +153,21 @@ describe("SettingsPage (Screen 9)", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders masked secrets table, vault health banner, and clears secret value on submit", async () => {
+  it("renders masked secrets table, vault health line, and clears secret value on submit", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : input.toString();
       const method = init?.method ?? "GET";
       if (url === "/api/v1/secrets" && method === "GET") {
-        return jsonResponse(makeSecretsResponse());
+        return jsonResponse(
+          makeSecretsResponse(
+            [makeSecret()],
+            makeVaultHealth({
+              detail: "AES-256-GCM File (/home/user/.mcp-for-mcp/secrets.enc)",
+              env_file_detail:
+                "Fallback .env (/home/user/.mcp-for-mcp/.env) available",
+            })
+          )
+        );
       }
       if (url === "/api/v1/secrets/OPENAI_KEY" && method === "PUT") {
         return jsonResponse({
@@ -147,12 +192,26 @@ describe("SettingsPage (Screen 9)", () => {
       return jsonResponse({}, 404);
     });
 
-    renderWithQuery(<SettingsPage />);
+    renderSettings();
 
-    expect(await screen.findByText("OS Keychain Active")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Stored in this computer's keychain")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("/home/user/.mcp-for-mcp/secrets.enc")
+    ).toBeInTheDocument();
     expect(screen.getByText("GITHUB_TOKEN")).toBeInTheDocument();
-    expect(screen.getByText("••••••••")).toBeInTheDocument();
     expect(screen.getByText("github")).toBeInTheDocument();
+    expect(screen.getByText("GitHub PAT")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Name" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Used by" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "Description" })
+    ).toBeInTheDocument();
+    expect(screen.queryByText("••••••••")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("columnheader", { name: /storage|backend/i })
+    ).not.toBeInTheDocument();
 
     const nameInput = screen.getByLabelText("Secret name") as HTMLInputElement;
     const valueInput = screen.getByLabelText("Secret value") as HTMLInputElement;
@@ -201,7 +260,7 @@ describe("SettingsPage (Screen 9)", () => {
       return jsonResponse({}, 404);
     });
 
-    renderWithQuery(<SettingsPage />);
+    renderSettings();
 
     const textarea = await screen.findByLabelText("Paste .env lines");
     fireEvent.change(textarea, {
@@ -227,7 +286,7 @@ describe("SettingsPage (Screen 9)", () => {
     });
   });
 
-  it("saves settings payload, shows restart_required badge, and renders export/import buttons", async () => {
+  it("saves network settings, shows restart_required badge, and renders backup buttons", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : input.toString();
       const method = init?.method ?? "GET";
@@ -251,7 +310,7 @@ describe("SettingsPage (Screen 9)", () => {
       return jsonResponse({}, 404);
     });
 
-    renderWithQuery(<SettingsPage />);
+    renderSettings("/settings/network");
 
     const bindHostInput = (await screen.findByLabelText(
       "Bind host"
@@ -272,8 +331,9 @@ describe("SettingsPage (Screen 9)", () => {
       bind_port: 8765,
     });
 
+    fireEvent.click(screen.getByRole("link", { name: "Backup" }));
     expect(
-      screen.getByRole("button", { name: /export yaml/i })
+      await screen.findByRole("button", { name: /export yaml/i })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /export json/i })
@@ -325,7 +385,7 @@ describe("SettingsPage (Screen 9)", () => {
       return jsonResponse({}, 404);
     });
 
-    renderWithQuery(<SettingsPage />);
+    renderSettings();
 
     const deleteBtn = await screen.findByRole("button", {
       name: /delete secret github_token/i,
@@ -339,7 +399,8 @@ describe("SettingsPage (Screen 9)", () => {
       screen.getByRole("button", { name: /delete anyway/i })
     ).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/new password \(min 8/i), {
+    fireEvent.click(screen.getByRole("link", { name: "Admin password" }));
+    fireEvent.change(await screen.findByLabelText(/new password \(min 8/i), {
       target: { value: "correct-horse-battery" },
     });
     fireEvent.change(screen.getByLabelText(/confirm new password/i), {
@@ -350,5 +411,259 @@ describe("SettingsPage (Screen 9)", () => {
     expect(
       await screen.findByText(/rate limited: too many attempts \(retry in 30s\)/i)
     ).toBeInTheDocument();
+  });
+
+  it("redirects /settings to secrets and unknown sections to secrets", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/secrets") {
+        return jsonResponse(makeSecretsResponse());
+      }
+      if (url === "/api/v1/settings") {
+        return jsonResponse(makeSettingsResponse());
+      }
+      if (url === "/api/v1/auth/status") {
+        return jsonResponse(makeAuthStatus());
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const first = renderSettings("/settings");
+    expect(
+      await screen.findByText("Stored in this computer's keychain")
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/settings/secrets"
+    );
+    first.unmount();
+
+    renderSettings("/settings/unknown");
+    expect(
+      await screen.findByText("Stored in this computer's keychain")
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/settings/secrets"
+    );
+  });
+
+  it("renders section links, section headings, and the setup wizard link", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/settings") {
+        return jsonResponse(makeSettingsResponse());
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderSettings("/settings/network");
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Settings" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Network" })
+    ).toBeInTheDocument();
+
+    const nav = screen.getByRole("navigation", {
+      name: "Settings sections",
+    });
+    expect(nav).toBeInTheDocument();
+    const sections = [
+      ["Secrets", "/settings/secrets"],
+      ["Network", "/settings/network"],
+      ["Admin password", "/settings/password"],
+      ["API tokens", "/settings/api-tokens"],
+      ["Backup", "/settings/backup"],
+    ];
+    for (const [label, href] of sections) {
+      expect(
+        screen.getByRole("link", { name: label })
+      ).toHaveAttribute("href", href);
+    }
+    expect(
+      screen.getByRole("link", { name: "Open the setup wizard" })
+    ).toHaveAttribute("href", "/setup");
+    expect(
+      fetchMock.mock.calls.some(([u]) => String(u) === "/api/v1/secrets")
+    ).toBe(false);
+  });
+
+  it("keeps an unsaved network draft when switching sections", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/settings") {
+        return jsonResponse(makeSettingsResponse());
+      }
+      if (url === "/api/v1/secrets") {
+        return jsonResponse(makeSecretsResponse());
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderSettings("/settings/network");
+
+    const bindHostInput = (await screen.findByLabelText(
+      "Bind host"
+    )) as HTMLInputElement;
+    fireEvent.change(bindHostInput, {
+      target: { value: "192.168.1.50" },
+    });
+
+    fireEvent.click(screen.getByRole("link", { name: "Secrets" }));
+    await screen.findByText("Stored in this computer's keychain");
+
+    fireEvent.click(screen.getByRole("link", { name: "Network" }));
+    const restored = (await screen.findByLabelText(
+      "Bind host"
+    )) as HTMLInputElement;
+    expect(restored.value).toBe("192.168.1.50");
+  });
+
+  it("keeps typed form values when switching away and back", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/settings") {
+        return jsonResponse(makeSettingsResponse());
+      }
+      if (url === "/api/v1/secrets") {
+        return jsonResponse(makeSecretsResponse());
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderSettings("/settings/secrets");
+
+    const nameInput = (await screen.findByLabelText(
+      "Secret name"
+    )) as HTMLInputElement;
+    fireEvent.change(nameInput, { target: { value: "DRAFT_SECRET" } });
+
+    fireEvent.click(screen.getByRole("link", { name: "Network" }));
+    await screen.findByLabelText("Bind host");
+    fireEvent.click(screen.getByRole("link", { name: "Secrets" }));
+
+    const restored = (await screen.findByLabelText(
+      "Secret name"
+    )) as HTMLInputElement;
+    expect(restored.value).toBe("DRAFT_SECRET");
+  });
+
+  it("names the storage that is really in use", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse(
+        makeSecretsResponse(
+          [],
+          makeVaultHealth({ active_backend: "encrypted_file" })
+        )
+      )
+    );
+    renderSettings();
+    expect(
+      await screen.findByText("Stored encrypted on this computer")
+    ).toBeInTheDocument();
+  });
+
+  it("lists secrets without a table on phones", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({
+        matches: false,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }))
+    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse(makeSecretsResponse())
+    );
+    renderSettings();
+    const list = await screen.findByRole("list", { name: "Secrets" });
+    expect(list).toHaveTextContent("GITHUB_TOKEN");
+    expect(list).toHaveTextContent("Used bygithub");
+    expect(
+      screen.getByRole("button", { name: "Delete secret GITHUB_TOKEN" })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the storage column only when secrets use different storage backends", async () => {
+    let items = [
+      makeSecret({ name: "A", backend: "keychain" }),
+      makeSecret({ name: "B", backend: "keychain" }),
+    ];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/secrets") {
+        return jsonResponse(makeSecretsResponse(items));
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const first = renderSettings();
+    expect(await screen.findByText("A")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("columnheader", { name: /storage/i })
+    ).not.toBeInTheDocument();
+    first.unmount();
+
+    items = [
+      makeSecret({ name: "A", backend: "keychain" }),
+      makeSecret({ name: "B", backend: "encrypted_file" }),
+    ];
+
+    renderSettings();
+    expect(await screen.findByText("A")).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: /storage/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText("encrypted_file")).toBeInTheDocument();
+  });
+
+  it("keeps the vault problem state prominent when storage is unavailable", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/secrets") {
+        return jsonResponse(
+          makeSecretsResponse(
+            [],
+            makeVaultHealth({
+              available: false,
+              active_backend: "keychain",
+              banner_title: "Vault unavailable",
+              detail: "OS Keychain unavailable (no backend)",
+              env_file_detail: "Fallback .env file not found.",
+            })
+          )
+        );
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderSettings();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Vault unavailable");
+    expect(alert).toHaveTextContent("OS Keychain unavailable (no backend)");
+  });
+
+  it("shows only the forms that apply to the current admin password state", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/auth/status") {
+        return jsonResponse(makeAuthStatus({ password_set: true }));
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderSettings("/settings/password");
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Admin password" })
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Change admin password" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Remove admin password" })
+    ).toBeInTheDocument();
+    expect(screen.getAllByLabelText("Current password")).toHaveLength(2);
   });
 });

@@ -2,11 +2,11 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Database, Download, Upload } from "lucide-react";
 import { api } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Checkbox, Label, Select } from "@/components/ui/field";
 import { pushToast } from "@/components/ui/toast";
+import { useSettingsDraftState } from "./draft";
 import {
   downloadBackupFromApi,
   formatErrorMessage,
@@ -18,14 +18,23 @@ export function BackupSection() {
   const queryClient = useQueryClient();
 
   const [downloading, setDownloading] = useState<string | null>(null);
-  const [importFilename, setImportFilename] = useState<string | null>(null);
-  const [importContent, setImportContent] = useState("");
-  const [importFormat, setImportFormat] = useState<"yaml" | "json">("yaml");
-  const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
-  const [collisionPolicy, setCollisionPolicy] = useState<
+  const [importFilename, setImportFilename] = useSettingsDraftState<
+    string | null
+  >("backup.filename", null);
+  const [importContent, setImportContent] = useSettingsDraftState(
+    "backup.content",
+    ""
+  );
+  const [importFormat, setImportFormat] = useSettingsDraftState<
+    "yaml" | "json"
+  >("backup.format", "yaml");
+  const [importMode, setImportMode] = useSettingsDraftState<
+    "merge" | "replace"
+  >("backup.mode", "merge");
+  const [collisionPolicy, setCollisionPolicy] = useSettingsDraftState<
     "replace" | "skip" | "rename"
-  >("replace");
-  const [dryRun, setDryRun] = useState(true);
+  >("backup.collisionPolicy", "replace");
+  const [dryRun, setDryRun] = useSettingsDraftState("backup.dryRun", true);
   const [importError, setImportError] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<BackupImportResponse | null>(
     null
@@ -97,25 +106,16 @@ export function BackupSection() {
   };
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-foreground">
-            <Database className="h-4 w-4" />
-          </div>
-          <div>
-            <CardTitle className="text-base">
-              Backup, export, and import
-            </CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Export the configuration without secrets (YAML or JSON), import it
-              with a dry run first, or download a SQLite backup.
-            </p>
-          </div>
+    <Card className="min-w-0">
+      <div className="space-y-6 p-4 md:p-6">
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold tracking-tight">Backup</h2>
+          <p className="text-xs text-muted-foreground">
+            Export the configuration without secrets (YAML or JSON), import it
+            with a dry run first, or download a SQLite backup.
+          </p>
         </div>
-      </CardHeader>
 
-      <CardContent className="space-y-6">
         <div className="flex flex-wrap items-center gap-2.5">
           <Button
             type="button"
@@ -168,16 +168,18 @@ export function BackupSection() {
             }
           >
             <Database className="h-3.5 w-3.5" />
-            {downloading === "sqlite" ? "Downloading…" : "Download SQLite backup"}
+            {downloading === "sqlite"
+              ? "Downloading…"
+              : "Download SQLite backup"}
           </Button>
         </div>
 
         <form
           onSubmit={handleImportSubmit}
-          className="space-y-4 rounded-lg border border-border bg-muted/20 p-4"
+          className="max-w-[40rem] space-y-4 border-t border-border pt-6"
         >
           <div className="flex items-center gap-2 text-sm font-medium">
-            <Upload className="h-4 w-4" />
+            <Upload className="h-4 w-4" aria-hidden="true" />
             Import configuration
           </div>
 
@@ -194,7 +196,7 @@ export function BackupSection() {
                 className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-accent"
               />
               {importFilename && (
-                <p className="font-mono text-xs text-muted-foreground">
+                <p className="break-all font-mono text-xs text-muted-foreground">
                   Loaded: {importFilename}
                 </p>
               )}
@@ -229,8 +231,8 @@ export function BackupSection() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-6">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <div className="flex flex-wrap items-center gap-2">
               <Label htmlFor="backup-collision-policy">
                 Collision policy
               </Label>
@@ -251,7 +253,7 @@ export function BackupSection() {
               </Select>
             </div>
 
-            <Label className="flex items-center gap-2">
+            <Label className="flex min-h-10 items-center gap-2 sm:min-h-0">
               <Checkbox
                 checked={dryRun}
                 onChange={(e) => setDryRun(e.target.checked)}
@@ -269,17 +271,17 @@ export function BackupSection() {
           {importResult && (
             <div
               data-testid="backup-import-result"
-              className="space-y-1.5 rounded-md border border-border bg-background p-3 text-xs"
+              className="space-y-1.5 border-t border-border pt-3 text-xs"
             >
               <div className="flex items-center gap-2 font-medium">
                 <span>
                   {importResult.dry_run ? "Dry-run summary" : "Import applied"}
                 </span>
-                <Badge variant="outline" className="font-mono text-xs">
+                <span className="font-mono text-muted-foreground">
                   mode: {importResult.mode}
-                </Badge>
+                </span>
               </div>
-              <p className="font-mono text-muted-foreground">
+              <p className="break-words font-mono tabular-nums text-muted-foreground">
                 Servers: +{importResult.servers_added} / ~
                 {importResult.servers_updated} · Machines: +
                 {importResult.machines_added} / ~{importResult.machines_updated}{" "}
@@ -310,7 +312,7 @@ export function BackupSection() {
                 : "Apply import"}
           </Button>
         </form>
-      </CardContent>
+      </div>
     </Card>
   );
 }
