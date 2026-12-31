@@ -106,12 +106,12 @@ mcp-for-mcp serve            # binds 127.0.0.1:8765 by default
 
 Open <http://127.0.0.1:8765> and finish the three-step wizard:
 
-1. **Network & Security** — keep loopback, or enable LAN mode (`0.0.0.0`) which *refuses to
+1. **Network and security** — keep loopback, or enable LAN mode (`0.0.0.0`) which *refuses to
    start without an admin password*. Put HTTPS in front of it before real LAN use:
    [`docs/LAN_HTTPS_GUIDE.md`](./docs/LAN_HTTPS_GUIDE.md).
-2. **Upstream Servers** — add your servers (stdio command, Streamable HTTP URL, or legacy SSE
+2. **Servers** — add your servers (stdio command, Streamable HTTP URL, or legacy SSE
    URL). Each one is validated in stages: resolve → connect → initialize → discover.
-3. **Client & Live Pulse** — create a machine, an agent, a token and permissions, copy the
+3. **Client and connection** — create a machine, an agent, a token and permissions, copy the
    snippet with that token already filled in, then watch a live `tools/list` round-trip.
 
 Then open **Snippets**, paste the block for your client, and replace `<YOUR_MFM_TOKEN>`:
@@ -218,7 +218,7 @@ endpoint (no separate frontend server, no CORS setup).
 
 | Screen | Route | What it does |
 |---|---|---|
-| Setup Wizard | `/setup` | Three steps — **Network & Security** (bind host, LAN mode, admin password) → **Upstream Servers** (add the first servers) → **Client & Live Pulse** (create the machine, agent and token, copy a snippet with that token already filled in, and verify the gateway answers `tools/list`) |
+| Setup Wizard | `/setup` | Three steps — **Network and security** (bind host, LAN mode, admin password) → **Servers** (add the first servers) → **Client and connection** (create the machine, agent and token, copy a snippet with that token already filled in, and verify the gateway answers `tools/list`) |
 | Overview | `/` | Gateway health, upstream health tiles, tool/client counts, recent audit activity |
 | Servers | `/servers` | Upstream CRUD per transport (stdio/HTTP/SSE), staged validation, enable/disable, restart, stderr viewer, live runtime status |
 | Import | `/import` | Import existing client configs (Claude Desktop, Cursor, Codex, OpenCode, VS Code…) and scan for local MCP servers; secret values are detected and routed to the vault |

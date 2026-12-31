@@ -29,7 +29,7 @@ test("full E2E flow: setup -> import with secret extraction -> 4-stage test -> p
   await page.getByRole("link", { name: "Setup Wizard" }).click();
   await expect(page).toHaveURL(/\/setup$/);
   await expect(
-    page.getByRole("heading", { name: /MCP for MCP — Setup Wizard/i })
+    page.getByRole("heading", { name: /MCP for MCP setup wizard/i })
   ).toBeVisible();
   await expect(page.getByText("First-run setup")).toBeVisible();
   await page.getByRole("button", { name: /Skip setup/i }).click();
@@ -54,7 +54,7 @@ test("full E2E flow: setup -> import with secret extraction -> 4-stage test -> p
   );
 
   await page.getByLabel("Config content").fill(claudeConfig);
-  await page.getByRole("button", { name: "Parse Config" }).click();
+  await page.getByRole("button", { name: "Parse config" }).click();
 
   const importerRow = page.getByTestId("importer-row-echo-imported");
   await expect(importerRow).toBeVisible();
@@ -67,14 +67,14 @@ test("full E2E flow: setup -> import with secret extraction -> 4-stage test -> p
   expect(bodyTextAfterParse).not.toContain(DUMMY_API_KEY);
 
   // Import and run 4-stage test during commit
-  await page.getByRole("button", { name: /Test All & Import \(1\)/i }).click();
+  await page.getByRole("button", { name: /Test all and import \(1\)/i }).click();
   await expect(page.getByTestId("importer-commit-summary")).toBeVisible({
     timeout: 30_000,
   });
   await expect(importerRow).toContainText("Imported");
 
   // 3. Servers screen: verify server appears, reaches Healthy, and 4-stage tester passes in UI
-  await page.getByRole("link", { name: /Go to Upstream Servers/i }).click();
+  await page.getByRole("link", { name: /Go to servers/i }).click();
   await expect(page).toHaveURL(/\/servers$/);
   await expect(page.getByText("echo-imported").first()).toBeVisible();
   await expect(page.getByText("Healthy").first()).toBeVisible({
@@ -92,12 +92,12 @@ test("full E2E flow: setup -> import with secret extraction -> 4-stage test -> p
 
   // 4. Clients screen: allow server on Machine Ceiling, then allow 1 of 3 tools ('echo') for Cursor
   await page.goto("/clients");
-  await page.getByRole("tab", { name: "Machine Ceiling" }).click();
+  await page.getByRole("tab", { name: "Machine limits" }).click();
   const machineMatrixRow = page.getByTestId("matrix-server-echo-imported");
   await expect(machineMatrixRow).toBeVisible();
-  await machineMatrixRow.getByRole("button", { name: "All Tools" }).click();
+  await machineMatrixRow.getByRole("button", { name: "All tools" }).click();
   await expect(
-    machineMatrixRow.getByRole("button", { name: "All Tools" })
+    machineMatrixRow.getByRole("button", { name: "All tools" })
   ).toHaveAttribute("aria-pressed", "true");
 
   await page.getByRole("tab", { name: /Agents/i }).click();
@@ -118,7 +118,7 @@ test("full E2E flow: setup -> import with secret extraction -> 4-stage test -> p
   // Issue a client token via Tokens tab and capture from one-time modal
   await page.getByRole("tab", { name: /Tokens/i }).click();
   await page.getByLabel("Token Label").fill("e2e-cursor");
-  await page.getByRole("button", { name: "Create Token" }).click();
+  await page.getByRole("button", { name: "Create token" }).click();
 
   const tokenDialog = page.getByRole("dialog");
   await expect(tokenDialog).toBeVisible();
@@ -128,7 +128,7 @@ test("full E2E flow: setup -> import with secret extraction -> 4-stage test -> p
   expect(issuedToken).toMatch(/^mfm_/);
 
   await tokenDialog
-    .getByRole("button", { name: /Done — I saved this token/i })
+    .getByRole("button", { name: /Done, I saved this token/i })
     .click();
   await expect(tokenDialog).toBeHidden();
 
