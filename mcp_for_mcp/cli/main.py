@@ -499,8 +499,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "--agent-slug",
         default=None,
         help=(
-            "Target a specific agent slug (requires a single --client in provisioning "
-            "mode, or --machine-slug in connect-only mode to write /p/<m>/<a>/mcp)."
+            "Target a specific agent slug (requires a single target client: pass one "
+            "--client or have exactly one client detected; in connect-only mode also "
+            "requires --machine-slug to write /p/<m>/<a>/mcp)."
         ),
     )
     onboard_parser.add_argument(
@@ -550,6 +551,7 @@ def _build_parser() -> argparse.ArgumentParser:
     auth_subparsers = auth_parser.add_subparsers(dest="auth_command", required=True)
     set_password_parser = auth_subparsers.add_parser(
         "set-password",
+        allow_abbrev=False,
         help="Set or rotate the admin password interactively or via stdin.",
         description=(
             "Set or rotate the gateway admin password in the local state database. "

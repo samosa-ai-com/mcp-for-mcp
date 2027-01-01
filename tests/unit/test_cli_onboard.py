@@ -710,3 +710,35 @@ def test_onboard_agent_slug_validation_and_connect_only_route(tmp_path: Path) ->
     assert rc == EXIT_OK
     default_report = json.loads(out.getvalue())
     assert default_report["clients"][0]["endpoint_url"] == "http://127.0.0.1:8765/mcp"
+
+    # Connect-only with --machine-slug but no --agent-slug exits 2.
+    out, err = io.StringIO(), io.StringIO()
+    rc = run_onboard(
+        _parse_onboard_args(
+            [
+                "--url",
+                "http://127.0.0.1:8765",
+                "--client",
+                "cursor",
+                "--machine-slug",
+                "my-ws",
+            ]
+        ),
+        env={"MFM_TOKEN": secret_tok},
+        roots=roots,
+        stdout=out,
+        stderr=err,
+    )
+    assert rc == EXIT_CONFIG_ERROR
+    assert "--machine-slug in connect-only mode requires --agent-slug" in err.getvalue()
+
+    # --list-clients ignores --machine-slug/--agent-slug target-count checks cleanly.
+    out, err = io.StringIO(), io.StringIO()
+    rc = run_onboard(
+        _parse_onboard_args(["--list-clients", "--agent-slug", "custom-agent"]),
+        env={},
+        roots=roots,
+        stdout=out,
+        stderr=err,
+    )
+    assert rc == EXIT_OK

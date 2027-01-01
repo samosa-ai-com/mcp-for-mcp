@@ -1171,6 +1171,14 @@ def run_onboard(
         include_undetected_requested=True,
     )
 
+    if mode == "connect" and cli_machine_slug is not None and agent_slug_override is None:
+        err.write(
+            "mcp-for-mcp onboard: --machine-slug in connect-only mode requires "
+            "--agent-slug (omit both to use the unified /mcp endpoint)\n"
+        )
+        err.flush()
+        return EXIT_CONFIG_ERROR
+
     if agent_slug_override is not None:
         if mode == "connect" and cli_machine_slug is None:
             err.write(

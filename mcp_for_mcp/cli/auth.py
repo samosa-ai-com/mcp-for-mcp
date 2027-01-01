@@ -5,7 +5,7 @@ passwords via command-line arguments.
 
 Exit codes:
     0: Password updated.
-    1: Authentication failure (wrong current password) or database error.
+    1: Authentication failure (wrong current password) or database/filesystem error.
     2: Invalid arguments, validation error, or missing TTY.
 """
 
@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import getpass
+import sqlite3
 import sys
 from collections.abc import Callable, Mapping
 from typing import TextIO
@@ -30,6 +31,7 @@ from mcp_for_mcp.db.repositories import (
 )
 
 MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_LENGTH = 256
 
 
 def _strip_line_ending(raw: str) -> str:
@@ -47,6 +49,14 @@ def _read_stdin_line(inp: TextIO) -> str | None:
     return _strip_line_ending(line)
 
 
+def _scrub(text: str, secrets: tuple[str | None, ...]) -> str:
+    cleaned = text
+    for secret in secrets:
+        if secret:
+            cleaned = cleaned.replace(secret, "***REDACTED***")
+    return cleaned
+
+
 async def _apply_password(
     cfg: EnvConfig,
     *,
@@ -60,19 +70,19 @@ async def _apply_password(
     prompt_fn: Callable[[str], str],
     can_prompt: bool,
 ) -> int:
-    ensure_data_dir(cfg.data_dir)
-    await run_migrations(cfg.db_path)
-    conn = await open_connection(cfg.db_path)
+    current_password: str | None = None
+    new_password: str | None = None
+    conn = None
     try:
+        ensure_data_dir(cfg.data_dir)
+        await run_migrations(cfg.db_path)
+        conn = await open_connection(cfg.db_path)
         auth_service = AdminAuthService(
             AdminAuthRepository(conn),
             AdminSessionRepository(conn),
         )
         already_set = await auth_service.has_password()
         needs_current = already_set and not force
-
-        current_password: str | None = None
-        new_password: str | None = None
 
         if password_stdin and current_password_stdin:
             first_line = _read_stdin_line(inp)
@@ -86,9 +96,6 @@ async def _apply_password(
             current_password = first_line
             new_password = second_line
         elif password_stdin:
-            if current_password_stdin:
-                # unreachable; handled above
-                return EXIT_CONFIG_ERROR
             line = _read_stdin_line(inp)
             if line is None:
                 err.write(
@@ -105,12 +112,6 @@ async def _apply_password(
                     )
                     return EXIT_CONFIG_ERROR
                 current_password = prompt_fn("Current admin password: ")
-        elif current_password_stdin:
-            err.write(
-                "mcp-for-mcp auth set-password: --current-password-stdin requires "
-                "--password-stdin.\n"
-            )
-            return EXIT_CONFIG_ERROR
         else:
             if not can_prompt:
                 err.write(
@@ -132,7 +133,13 @@ async def _apply_password(
         if not new_password or not new_password.strip() or len(new_password) < MIN_PASSWORD_LENGTH:
             err.write(
                 "mcp-for-mcp auth set-password: new password must be at least "
-                f"{MIN_PASSWORD_LENGTH} non-whitespace characters.\n"
+                f"{MIN_PASSWORD_LENGTH} characters and not blank.\n"
+            )
+            return EXIT_CONFIG_ERROR
+        if len(new_password) > MAX_PASSWORD_LENGTH:
+            err.write(
+                "mcp-for-mcp auth set-password: new password must be at most "
+                f"{MAX_PASSWORD_LENGTH} characters.\n"
             )
             return EXIT_CONFIG_ERROR
 
@@ -162,8 +169,16 @@ async def _apply_password(
         out.write(f"{msg}.\n")
         out.flush()
         return EXIT_OK
+    except (OSError, sqlite3.Error, RuntimeError, ValueError) as exc:
+        detail = _scrub(str(exc), (current_password, new_password))
+        err.write(
+            f"mcp-for-mcp auth set-password: failed to update password in {cfg.db_path}: "
+            f"{detail}\n"
+        )
+        return EXIT_ERROR
     finally:
-        await conn.close()
+        if conn is not None:
+            await conn.close()
 
 
 def run_auth_set_password(
@@ -180,6 +195,33 @@ def run_auth_set_password(
     out = sys.stdout if stdout is None else stdout
     err = sys.stderr if stderr is None else stderr
 
+    force = bool(getattr(args, "force", False))
+    keep_sessions = bool(getattr(args, "keep_sessions", False))
+    password_stdin = bool(getattr(args, "password_stdin", False))
+    current_password_stdin = bool(getattr(args, "current_password_stdin", False))
+
+    if current_password_stdin and not password_stdin:
+        err.write(
+            "mcp-for-mcp auth set-password: --current-password-stdin requires "
+            "--password-stdin.\n"
+        )
+        return EXIT_CONFIG_ERROR
+    if force and current_password_stdin:
+        err.write(
+            "mcp-for-mcp auth set-password: cannot combine --force with "
+            "--current-password-stdin.\n"
+        )
+        return EXIT_CONFIG_ERROR
+
+    inp_is_tty = bool(getattr(inp, "isatty", lambda: False)())
+    if password_stdin and inp_is_tty:
+        err.write(
+            "mcp-for-mcp auth set-password: --password-stdin cannot read from an "
+            "interactive terminal (input would echo); pipe stdin or omit "
+            "--password-stdin to prompt securely.\n"
+        )
+        return EXIT_CONFIG_ERROR
+
     try:
         cfg = EnvConfig.from_env(env)
     except ValueError as exc:
@@ -187,16 +229,16 @@ def run_auth_set_password(
         return EXIT_CONFIG_ERROR
 
     prompt_fn = getpass.getpass if getpass_fn is None else getpass_fn
-    can_prompt = getpass_fn is not None or bool(getattr(inp, "isatty", lambda: False)())
+    can_prompt = getpass_fn is not None or inp_is_tty
 
     try:
         return asyncio.run(
             _apply_password(
                 cfg,
-                force=bool(getattr(args, "force", False)),
-                keep_sessions=bool(getattr(args, "keep_sessions", False)),
-                password_stdin=bool(getattr(args, "password_stdin", False)),
-                current_password_stdin=bool(getattr(args, "current_password_stdin", False)),
+                force=force,
+                keep_sessions=keep_sessions,
+                password_stdin=password_stdin,
+                current_password_stdin=current_password_stdin,
                 inp=inp,
                 out=out,
                 err=err,
@@ -209,4 +251,4 @@ def run_auth_set_password(
         return EXIT_CONFIG_ERROR
 
 
-__all__ = ["MIN_PASSWORD_LENGTH", "run_auth_set_password"]
+__all__ = ["MAX_PASSWORD_LENGTH", "MIN_PASSWORD_LENGTH", "run_auth_set_password"]
