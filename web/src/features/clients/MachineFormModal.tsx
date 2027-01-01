@@ -3,6 +3,7 @@ import { AlertCircle, X } from "lucide-react";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/field";
+import { SLUG_ERROR_MESSAGE, isValidSlug } from "@/lib/slug";
 import {
   OS_HINT_LABELS,
   type MachineDTO,
@@ -54,10 +55,8 @@ export function MachineFormModal({
       setError("Display name is required.");
       return;
     }
-    if (!finalSlug || !/^[a-z0-9][a-z0-9_-]*$/.test(finalSlug)) {
-      setError(
-        "Slug must start with a letter or digit and use only lowercase letters, digits, '-' or '_'."
-      );
+    if (!finalSlug || !isValidSlug(finalSlug)) {
+      setError(SLUG_ERROR_MESSAGE);
       return;
     }
 

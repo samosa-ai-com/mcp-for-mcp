@@ -957,4 +957,89 @@ describe("ClientsPage (Screen 6)", () => {
       );
     });
   });
+
+  it("rejects underscores and slugs longer than 32 characters in AgentFormModal and MachineFormModal", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/v1/machines") {
+        return jsonResponse({ items: [makeMachine()], total: 1 });
+      }
+      if (url === "/api/v1/agents") {
+        return jsonResponse({ items: [makeAgent()], total: 1 });
+      }
+      return jsonResponse(makeMatrix());
+    });
+    renderWithQuery(<ClientsPage />);
+
+    // Open New agent modal via Agents view
+    await screen.findByRole("heading", { name: "Cursor IDE", level: 3 });
+    fireEvent.click(screen.getByRole("button", { name: "New agent" }));
+    fireEvent.change(screen.getByLabelText("Display name"), {
+      target: { value: "Bad Agent" },
+    });
+    fireEvent.change(screen.getByLabelText("Slug"), {
+      target: { value: "bad_slug" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
+    expect(
+      await screen.findByText(/1-32 characters/i)
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Slug"), {
+      target: { value: "a".repeat(33) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
+    expect(
+      await screen.findByText(/1-32 characters/i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // Verify MachineFormModal also rejects underscores and >32 chars
+    fireEvent.click(screen.getByRole("tab", { name: "Machine settings" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit machine" })
+    );
+    fireEvent.change(screen.getByLabelText("Slug"), {
+      target: { value: "bad_machine" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/1-32 characters/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Slug"), {
+      target: { value: "m".repeat(33) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/1-32 characters/i)).toBeInTheDocument();
+  });
+
+  it("passes concrete loaded matrix servers, rules, policy version, and CIDRs to permissions AI prompt", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/v1/machines") {
+        return jsonResponse({
+          items: [makeMachine({ allowed_cidrs: ["192.168.1.0/24"] })],
+          total: 1,
+        });
+      }
+      if (url === "/api/v1/agents") {
+        return jsonResponse({ items: [makeAgent()], total: 1 });
+      }
+      return jsonResponse(makeMatrix());
+    });
+    renderWithQuery(<ClientsPage />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Cursor IDE", level: 3 })
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Machine limits" }));
+    await screen.findByText(/GitHub MCP/i);
+    fireEvent.click(screen.getByRole("button", { name: "Copy prompt for AI" }));
+    const preview = (await screen.findByLabelText(
+      "Generated AI agent prompt"
+    )) as HTMLTextAreaElement;
+    expect(preview.value).toContain("192.168.1.0/24");
+    expect(preview.value).toContain("`github` (id: `srv-gh`)");
+    expect(preview.value).not.toContain("<POLICY_VERSION_FROM_MATRIX_GET>");
+  });
 });

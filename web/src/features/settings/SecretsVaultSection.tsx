@@ -47,10 +47,8 @@ export function SecretsVaultSection() {
     "secrets.name",
     ""
   );
-  const [secretValue, setSecretValue] = useSettingsDraftState(
-    "secrets.value",
-    ""
-  );
+  // Sensitive plaintext values stay strictly in local state so they clear on tab switch.
+  const [secretValue, setSecretValue] = useState("");
   const [secretDescription, setSecretDescription] = useSettingsDraftState(
     "secrets.description",
     ""
@@ -58,10 +56,7 @@ export function SecretsVaultSection() {
   const [putError, setPutError] = useState<string | null>(null);
 
   // Bulk .env paste state
-  const [dotenvText, setDotenvText] = useSettingsDraftState(
-    "secrets.dotenv",
-    ""
-  );
+  const [dotenvText, setDotenvText] = useState("");
   const [bulkOverwrite, setBulkOverwrite] = useSettingsDraftState(
     "secrets.overwrite",
     false

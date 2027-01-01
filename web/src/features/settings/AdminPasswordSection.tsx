@@ -14,37 +14,39 @@ import {
   type AdminPasswordSetRequest,
   type AdminPasswordSetResponse,
   type AuthStatusResponse,
+  type SettingsResponseDTO,
 } from "./utils";
+
+function isLoopbackHost(host?: string | null): boolean {
+  if (!host) return true;
+  const h = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return h === "127.0.0.1" || h === "::1" || h === "localhost";
+}
 
 export function AdminPasswordSection() {
   const queryClient = useQueryClient();
 
-  const [currentPassword, setCurrentPassword] = useSettingsDraftState(
-    "password.current",
-    ""
-  );
-  const [newPassword, setNewPassword] = useSettingsDraftState(
-    "password.new",
-    ""
-  );
-  const [confirmPassword, setConfirmPassword] = useSettingsDraftState(
-    "password.confirm",
-    ""
-  );
+  // Keep plaintext passwords strictly in local component state so they clear on tab switch.
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [revokeOtherSessions, setRevokeOtherSessions] = useSettingsDraftState(
     "password.revokeOthers",
     true
   );
-  const [clearCurrentPassword, setClearCurrentPassword] = useSettingsDraftState(
-    "password.clearCurrent",
-    ""
-  );
+  const [clearCurrentPassword, setClearCurrentPassword] = useState("");
   const [setError, setSetError] = useState<string | null>(null);
   const [clearError, setClearError] = useState<string | null>(null);
 
   const authStatusQuery = useQuery({
-    queryKey: ["auth-status"],
+    queryKey: ["auth", "status"],
     queryFn: () => api.get<AuthStatusResponse>("/api/v1/auth/status"),
+  });
+
+  const settingsQuery = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => api.get<SettingsResponseDTO>("/api/v1/settings"),
+    retry: false,
   });
 
   const setPasswordMutation = useMutation({
@@ -55,7 +57,8 @@ export function AdminPasswordSection() {
       setNewPassword("");
       setConfirmPassword("");
       setSetError(null);
-      void queryClient.invalidateQueries({ queryKey: ["auth-status"] });
+      void queryClient.invalidateQueries({ queryKey: ["auth", "status"] });
+      void queryClient.invalidateQueries({ queryKey: ["settings"] });
       pushToast("Admin password updated");
     },
     onError: (err) => {
@@ -72,7 +75,8 @@ export function AdminPasswordSection() {
     onSuccess: () => {
       setClearCurrentPassword("");
       setClearError(null);
-      void queryClient.invalidateQueries({ queryKey: ["auth-status"] });
+      void queryClient.invalidateQueries({ queryKey: ["auth", "status"] });
+      void queryClient.invalidateQueries({ queryKey: ["settings"] });
       pushToast("Admin password cleared");
     },
     onError: (err) => {
@@ -82,6 +86,10 @@ export function AdminPasswordSection() {
 
   const passwordSet = authStatusQuery.data?.password_set ?? false;
   const lanModeEnabled = authStatusQuery.data?.lan_mode_enabled ?? false;
+  const effectiveBindHost =
+    settingsQuery.data?.network_info?.effective_bind_host;
+  const boundNonLoopback = !isLoopbackHost(effectiveBindHost);
+  const removePasswordBlocked = lanModeEnabled || boundNonLoopback;
 
   const handleSetSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -232,7 +240,9 @@ export function AdminPasswordSection() {
             <p className="text-xs text-muted-foreground">
               {lanModeEnabled
                 ? "Removing the password is blocked while LAN mode is enabled."
-                : "Remove the password and allow only this computer."}
+                : boundNonLoopback
+                  ? `Removing the password is blocked while the gateway is bound to non-loopback host ${effectiveBindHost}. Switch to 127.0.0.1 and restart first.`
+                  : "Remove the password and allow only this computer."}
             </p>
 
             <div className="space-y-1">
@@ -241,7 +251,7 @@ export function AdminPasswordSection() {
                 id="admin-clear-password"
                 type="password"
                 autoComplete="current-password"
-                disabled={lanModeEnabled}
+                disabled={removePasswordBlocked}
                 value={clearCurrentPassword}
                 onChange={(e) => setClearCurrentPassword(e.target.value)}
               />
@@ -261,7 +271,7 @@ export function AdminPasswordSection() {
               type="submit"
               size="sm"
               variant="outline"
-              disabled={lanModeEnabled || clearPasswordMutation.isPending}
+              disabled={removePasswordBlocked || clearPasswordMutation.isPending}
             >
               {clearPasswordMutation.isPending
                 ? "Removing…"

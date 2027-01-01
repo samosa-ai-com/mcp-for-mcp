@@ -719,4 +719,120 @@ describe("SettingsPage (Screen 9)", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByLabelText("Current password")).toHaveLength(2);
   });
+
+  it("shows LAN-requires-password warning link, restart callout, and LAN candidate URLs in Network settings", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/settings") {
+        return jsonResponse(
+          makeSettingsResponse({
+            lan_mode_enabled: false,
+            bind_host: "127.0.0.1",
+            bind_port: 8765,
+            network_info: {
+              ...makeSettingsResponse().network_info,
+              password_set: false,
+              restart_required: true,
+              effective_bind_host: "127.0.0.1",
+              effective_bind_port: 9000,
+              effective_scheme: "http",
+              candidate_urls: [
+                { kind: "loopback", label: "Localhost", url: "http://127.0.0.1:8765" },
+                { kind: "lan_ip", label: "LAN IPv4", url: "http://192.168.1.99:8765" },
+              ],
+            },
+          })
+        );
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderSettings("/settings/network");
+    expect(
+      await screen.findByText(/Saved network settings require a gateway restart/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/mcp-for-mcp setup --refresh-service/i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Local network" }));
+    expect(
+      await screen.findByRole("link", { name: "Set an admin password first" })
+    ).toHaveAttribute("href", "/settings/password");
+    expect(screen.getByText("http://192.168.1.99:8765")).toBeInTheDocument();
+  });
+
+  it("blocks removing admin password when effective_bind_host is non-loopback", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/auth/status") {
+        return jsonResponse(
+          makeAuthStatus({ password_set: true, lan_mode_enabled: false })
+        );
+      }
+      if (url === "/api/v1/settings") {
+        return jsonResponse(
+          makeSettingsResponse({
+            lan_mode_enabled: false,
+            network_info: {
+              ...makeSettingsResponse().network_info,
+              effective_bind_host: "0.0.0.0",
+              password_set: true,
+            },
+          })
+        );
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderSettings("/settings/password");
+    expect(
+      await screen.findByText(/blocked while the gateway is bound to non-loopback host 0.0.0.0/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove password" })
+    ).toBeDisabled();
+  });
+
+  it("clears sensitive password and secret values when switching settings tabs", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/auth/status") {
+        return jsonResponse(makeAuthStatus({ password_set: false }));
+      }
+      if (url === "/api/v1/secrets") {
+        return jsonResponse({ items: [], vault_health: makeVaultHealth() });
+      }
+      if (url === "/api/v1/settings") {
+        return jsonResponse(makeSettingsResponse());
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderSettings("/settings/password");
+    const pwInput = (await screen.findByLabelText(
+      "New password (min 8 characters)"
+    )) as HTMLInputElement;
+    fireEvent.change(pwInput, { target: { value: "super-secret-pw" } });
+    expect(pwInput.value).toBe("super-secret-pw");
+
+    fireEvent.click(screen.getByRole("link", { name: "Secrets" }));
+    const secInput = (await screen.findByLabelText(
+      /Secret value/i
+    )) as HTMLInputElement;
+    fireEvent.change(secInput, { target: { value: "sk-live-secret" } });
+    expect(secInput.value).toBe("sk-live-secret");
+
+    fireEvent.click(screen.getByRole("link", { name: "Admin password" }));
+    const pwReopened = (await screen.findByLabelText(
+      "New password (min 8 characters)"
+    )) as HTMLInputElement;
+    expect(pwReopened.value).toBe("");
+
+    fireEvent.click(screen.getByRole("link", { name: "Secrets" }));
+    const secReopened = (await screen.findByLabelText(
+      /Secret value/i
+    )) as HTMLInputElement;
+    expect(secReopened.value).toBe("");
+  });
 });

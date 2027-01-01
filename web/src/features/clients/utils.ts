@@ -1,4 +1,7 @@
+import { slugify } from "@/lib/slug";
 import type { ApiSchemas } from "@/lib/api";
+
+export { slugify };
 
 export type MachineDTO = ApiSchemas["MachineDTO"];
 export type MachineListResponse = ApiSchemas["MachineListResponse"];
@@ -59,15 +62,6 @@ export function parseCidrInput(input: string): {
   }
 
   return { cidrs, invalid };
-}
-
-export function slugify(input: string): string {
-  return input
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 64);
 }
 
 export function formatRelativeTime(iso: string | null | undefined): string {

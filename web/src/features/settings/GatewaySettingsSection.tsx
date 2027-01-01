@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, RotateCw, ShieldAlert, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { AlertTriangle, Copy, Plus, RotateCw, ShieldAlert, X } from "lucide-react";
 import { api } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -160,6 +162,18 @@ export function GatewaySettingsSection() {
 
   const restartRequired =
     settingsQuery.data?.network_info.restart_required ?? false;
+  const passwordSet = settingsQuery.data?.network_info.password_set ?? false;
+  const lanCandidateUrls = (
+    settingsQuery.data?.network_info.candidate_urls ?? []
+  ).filter((c) => c.kind !== "loopback");
+  const isHostLoopback = (host: string) => {
+    const h = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
+    return h === "127.0.0.1" || h === "::1" || h === "localhost";
+  };
+  const lanHostMismatch =
+    current !== null &&
+    ((current.lanMode && isHostLoopback(current.bindHost)) ||
+      (!current.lanMode && !isHostLoopback(current.bindHost)));
 
   return (
     <Card className="min-w-0">
@@ -192,6 +206,59 @@ export function GatewaySettingsSection() {
             </span>
           )}
         </div>
+
+        {restartRequired && settingsQuery.data && (
+          <div
+            role="status"
+            className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-status-degraded/40 bg-status-degraded/10 px-4 py-3 text-xs text-foreground"
+          >
+            <div className="flex items-start gap-2">
+              <RotateCw className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-degraded" />
+              <div className="space-y-1">
+                <p className="font-semibold">
+                  Saved network settings require a gateway restart
+                </p>
+                <p className="text-muted-foreground">
+                  Active:{" "}
+                  <code className="font-mono text-foreground">
+                    {settingsQuery.data.network_info.effective_scheme}://
+                    {settingsQuery.data.network_info.effective_bind_host}:
+                    {settingsQuery.data.network_info.effective_bind_port}
+                  </code>{" "}
+                  → Saved:{" "}
+                  <code className="font-mono text-foreground">
+                    {settingsQuery.data.tls_enabled ? "https" : "http"}://
+                    {settingsQuery.data.bind_host}:{settingsQuery.data.bind_port}
+                  </code>
+                </p>
+                <p className="text-muted-foreground">
+                  Run{" "}
+                  <code className="font-mono text-foreground">
+                    mcp-for-mcp setup --refresh-service
+                  </code>{" "}
+                  (macOS/Linux service) or restart{" "}
+                  <code className="font-mono text-foreground">
+                    mcp-for-mcp serve
+                  </code>
+                  .
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                void copyToClipboard("mcp-for-mcp setup --refresh-service", {
+                  label: "restart command",
+                })
+              }
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Copy restart cmd
+            </Button>
+          </div>
+        )}
 
         {settingsQuery.isLoading ? (
           <div className="space-y-2" aria-label="Loading settings">
@@ -247,6 +314,61 @@ export function GatewaySettingsSection() {
                   ? "Listen on the local network. An admin password is required."
                   : "Listen on this computer only."}
               </p>
+
+              {current.lanMode && !passwordSet && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-degraded/40 bg-status-degraded/10 px-3 py-2 text-xs text-foreground"
+                >
+                  <span className="flex items-center gap-2">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-status-degraded" />
+                    LAN mode requires an admin password before saving.
+                  </span>
+                  <Link
+                    to="/settings/password"
+                    className="font-medium text-primary underline"
+                  >
+                    Set an admin password first
+                  </Link>
+                </div>
+              )}
+
+              {lanHostMismatch && (
+                <p className="text-xs text-status-degraded">
+                  {current.lanMode
+                    ? "LAN mode is on, but bind host is loopback. Change bind host to 0.0.0.0 or a LAN IP for other machines to connect."
+                    : "Local-only mode is selected, but bind host is non-loopback. Change bind host to 127.0.0.1 for loopback-only access."}
+                </p>
+              )}
+
+              {current.lanMode && lanCandidateUrls.length > 0 && (
+                <div className="space-y-1.5 rounded-md border border-border bg-muted/20 p-3">
+                  <div className="text-xs font-medium text-muted-foreground">
+                    Detected LAN / mDNS URLs
+                  </div>
+                  <ul className="space-y-1">
+                    {lanCandidateUrls.map((c) => (
+                      <li
+                        key={c.url}
+                        className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <code className="font-mono text-primary">{c.url}</code>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            void copyToClipboard(c.url, { label: c.label })
+                          }
+                        >
+                          <Copy className="h-3 w-3" />
+                          Copy
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
 
             <div className="space-y-4 border-t border-border pt-6">
