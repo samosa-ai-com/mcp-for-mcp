@@ -104,7 +104,11 @@ export default function SetupPage() {
         setup_completed: true,
       });
       void queryClient.invalidateQueries();
-      pushToast(skipped ? "Setup skipped" : "Setup completed");
+      pushToast(
+        skipped
+          ? "Setup dismissed — re-run anytime from Settings"
+          : "Setup completed"
+      );
       navigate("/");
     } catch (err) {
       const msg =
@@ -141,11 +145,7 @@ export default function SetupPage() {
   const restartRequired = Boolean(settings?.network_info?.restart_required);
 
   // Show LoginGate when password is set and the browser is unauthenticated.
-  if (
-    !loading &&
-    authStatus &&
-    (!authStatus.authenticated || authStatus.auth_mode === "unauthenticated")
-  ) {
+  if (!loading && authStatus && !authStatus.authenticated) {
     return (
       <LoginGate
         lanModeEnabled={authStatus.lan_mode_enabled}
@@ -221,7 +221,13 @@ export default function SetupPage() {
                     importLocalServers: ctx.importLocalServers,
                     keepOriginals: ctx.keepOriginals,
                     lanMode: ctx.lanMode,
-                    bindHost: ctx.lanMode ? effectiveBindHost : "127.0.0.1",
+                    bindHost: ctx.lanMode
+                      ? ["127.0.0.1", "::1", "localhost"].includes(
+                          effectiveBindHost.trim().toLowerCase()
+                        ) || !effectiveBindHost.trim()
+                        ? "0.0.0.0"
+                        : effectiveBindHost.trim()
+                      : "127.0.0.1",
                     bindPort: ctx.bindPort,
                     tlsEnabled: settings.tls_enabled,
                     allowedHosts: effectiveAllowedHosts,

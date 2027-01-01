@@ -1031,4 +1031,117 @@ describe("SetupPage wizard", () => {
     );
     expect(screen.getByText("Broken Server")).toBeInTheDocument();
   });
+
+  it("resets Step 1 password editor after change and recovers Step 3 partial failure via retry button", async () => {
+    let snippetAttempts = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "cookie",
+            authenticated: true,
+            lan_mode_enabled: true,
+            password_set: true,
+            password_updated_at: "2026-12-16T00:00:00Z",
+            session: null,
+            setup_completed: false,
+          });
+        }
+        if (url === "/api/v1/settings" && method === "GET") {
+          return jsonResponse(
+            createMockSettings({
+              lan_mode_enabled: true,
+              bind_host: "0.0.0.0",
+              network_info: {
+                ...createMockSettings().network_info,
+                password_set: true,
+              },
+            })
+          );
+        }
+        if (url === "/api/v1/servers" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/auth/password" && method === "POST") {
+          return jsonResponse({ password_set: true });
+        }
+        if (url === "/api/v1/settings" && method === "PATCH") {
+          return jsonResponse(
+            createMockSettings({
+              lan_mode_enabled: true,
+              bind_host: "0.0.0.0",
+              network_info: {
+                ...createMockSettings().network_info,
+                password_set: true,
+              },
+            })
+          );
+        }
+        if (url.startsWith("/api/v1/tools")) return jsonResponse({ items: [], total: 0 });
+        if (url === "/api/v1/machines" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/machines" && method === "POST") {
+          return jsonResponse({ id: "m-1", slug: "my-workstation", display_name: "My Workstation", enabled: true }, 201);
+        }
+        if (url === "/api/v1/machines/m-1/agents" && method === "POST") {
+          return jsonResponse({ id: "a-1", slug: "claude-desktop", display_name: "Claude Desktop", client_type: "claude_desktop", discovery_mode: "direct", enabled: true }, 201);
+        }
+        if (url.startsWith("/api/v1/agents/a-1/snippets")) {
+          snippetAttempts += 1;
+          if (snippetAttempts === 1) {
+            return jsonResponse({ error: { code: "SERVER_ERROR", message: "boom" } }, 500);
+          }
+          return jsonResponse({
+            agent_id: "a-1",
+            base_url: "http://127.0.0.1:8765",
+            token_placeholder: "<MFM_TOKEN>",
+            candidate_base_urls: [],
+            snippets: [
+              { id: "claude-desktop", title: "Claude Desktop", file_path_hint: "claude_desktop_config.json", content: "{}" },
+            ],
+          });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    fireEvent.change(screen.getByLabelText("Current admin password"), {
+      target: { value: "old-pass-123" },
+    });
+    fireEvent.change(screen.getByLabelText("Admin password (min 8 characters)"), {
+      target: { value: "new-pass-456" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirm admin password"), {
+      target: { value: "new-pass-456" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    await screen.findByText(/Step 2: Add servers/i);
+
+    // Go back to Step 1 and verify password editor is closed.
+    fireEvent.click(screen.getByRole("button", { name: /Network and security/i }));
+    await screen.findByText(/Step 1: Network and security/i);
+    expect(screen.queryByLabelText("Current admin password")).not.toBeInTheDocument();
+
+    // Jump to Step 3 and trigger snippet failure then retry recovery.
+    fireEvent.click(screen.getByRole("button", { name: /Client and connection/i }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Create machine, agent, and snippet/i })
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Agent created, but loading snippets failed/i
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry permissions & snippet" })
+    );
+    expect(
+      await screen.findByRole("button", { name: "Copy config for Claude Desktop" })
+    ).toBeInTheDocument();
+  });
 });

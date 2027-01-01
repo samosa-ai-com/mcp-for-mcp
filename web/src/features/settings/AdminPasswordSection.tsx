@@ -88,8 +88,12 @@ export function AdminPasswordSection() {
   const lanModeEnabled = authStatusQuery.data?.lan_mode_enabled ?? false;
   const effectiveBindHost =
     settingsQuery.data?.network_info?.effective_bind_host;
-  const boundNonLoopback = !isLoopbackHost(effectiveBindHost);
-  const removePasswordBlocked = lanModeEnabled || boundNonLoopback;
+  const settingsUnavailable =
+    settingsQuery.isPending || settingsQuery.isError || !settingsQuery.data;
+  const boundNonLoopback =
+    !settingsUnavailable && !isLoopbackHost(effectiveBindHost);
+  const removePasswordBlocked =
+    lanModeEnabled || settingsUnavailable || boundNonLoopback;
 
   const handleSetSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -240,9 +244,13 @@ export function AdminPasswordSection() {
             <p className="text-xs text-muted-foreground">
               {lanModeEnabled
                 ? "Removing the password is blocked while LAN mode is enabled."
-                : boundNonLoopback
-                  ? `Removing the password is blocked while the gateway is bound to non-loopback host ${effectiveBindHost}. Switch to 127.0.0.1 and restart first.`
-                  : "Remove the password and allow only this computer."}
+                : settingsQuery.isError
+                  ? "Unable to verify active bind host; retry loading settings before removing the admin password."
+                  : settingsQuery.isPending || !settingsQuery.data
+                    ? "Checking active bind host…"
+                    : boundNonLoopback
+                      ? `Removing the password is blocked while the gateway is bound to non-loopback host ${effectiveBindHost}. Switch to 127.0.0.1 and restart first.`
+                      : "Remove the password and allow only this computer."}
             </p>
 
             <div className="space-y-1">

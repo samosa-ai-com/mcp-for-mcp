@@ -151,6 +151,7 @@ export function Step3ClientPulse({
 
   const [createdMachine, setCreatedMachine] = useState<MachineDTO | null>(null);
   const [createdAgent, setCreatedAgent] = useState<AgentDTO | null>(null);
+  const [rulesApplied, setRulesApplied] = useState(false);
   const [usedExistingMachine, setUsedExistingMachine] = useState(false);
   const [snippetsRes, setSnippetsRes] =
     useState<AgentSnippetsResponseDTO | null>(null);
@@ -222,7 +223,11 @@ export function Step3ClientPulse({
 
   // Filter SSE client.connected strictly to the agent created in this step.
   useEffect(() => {
-    sseStore.connect({ topics: ["client.connected", "server.health"] });
+    const connState = sseStore.getConnectionState();
+    const openedHere = connState === "idle" || connState === "closed";
+    if (openedHere) {
+      sseStore.connect();
+    }
     const unsub = sseStore.subscribe("client.connected", (payload) => {
       const targetId = createdAgentIdRef.current;
       if (!targetId || payload.agent_id !== targetId) return;
@@ -230,6 +235,9 @@ export function Step3ClientPulse({
     });
     return () => {
       unsub();
+      if (openedHere) {
+        sseStore.disconnect();
+      }
     };
   }, []);
 
@@ -430,6 +438,74 @@ export function Step3ClientPulse({
     }
   };
 
+  const parsedDraftCidrs = useMemo(
+    () =>
+      allowedCidrs
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [allowedCidrs]
+  );
+
+  const finalizeAgentSetup = async (
+    machine: MachineDTO,
+    agent: AgentDTO,
+    isExistingMachine: boolean,
+    skipRules: boolean
+  ) => {
+    if (!skipRules && checkedServerIds.length > 0) {
+      try {
+        await applyServerPermissions(
+          machine.id,
+          agent.id,
+          checkedServerIds,
+          isExistingMachine
+        );
+        setRulesApplied(true);
+      } catch (err) {
+        const detail =
+          err instanceof ApiClientError
+            ? err.message
+            : "Failed to save permissions.";
+        const msg = `Agent created, but saving permissions failed: ${detail}`;
+        setErrorMsg(msg);
+        pushToast(msg, "destructive");
+        return;
+      }
+    } else if (!skipRules) {
+      setRulesApplied(true);
+    }
+
+    try {
+      await fetchSnippets(agent);
+      pushToast(`Created ${machine.display_name} / ${agent.display_name}`);
+    } catch (err) {
+      const detail =
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to load client snippet.";
+      const msg = `Agent created, but loading snippets failed: ${detail}`;
+      setErrorMsg(msg);
+      pushToast(msg, "destructive");
+    }
+  };
+
+  const handleRetrySetup = async () => {
+    if (!createdMachine || !createdAgent) return;
+    setErrorMsg(null);
+    setCreating(true);
+    try {
+      await finalizeAgentSetup(
+        createdMachine,
+        createdAgent,
+        usedExistingMachine,
+        rulesApplied
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
+
   const handleCreateClient = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -458,11 +534,6 @@ export function Step3ClientPulse({
       }
     }
 
-    const cidrs = allowedCidrs
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-
     setCreating(true);
     try {
       const machine =
@@ -470,36 +541,26 @@ export function Step3ClientPulse({
         (await api.post<MachineDTO>("/api/v1/machines", {
           display_name: machineName.trim(),
           slug: slugify(machineSlug || machineName),
-          allowed_cidrs: cidrs.length > 0 ? cidrs : null,
+          allowed_cidrs: parsedDraftCidrs.length > 0 ? parsedDraftCidrs : null,
           enabled: true,
         }));
       setCreatedMachine(machine);
-      setUsedExistingMachine(reusing || usedExistingMachine);
+      const effectiveReusing = reusing || usedExistingMachine;
+      setUsedExistingMachine(effectiveReusing);
 
-      const agent = await api.post<AgentDTO>(
-        `/api/v1/machines/${machine.id}/agents`,
-        {
+      const agent =
+        createdAgent ??
+        (await api.post<AgentDTO>(`/api/v1/machines/${machine.id}/agents`, {
           display_name: agentName.trim(),
           slug: aSlug,
           client_type: clientType,
           discovery_mode: discoveryMode,
           enabled: true,
           pinned_tools: [],
-        }
-      );
+        }));
       setCreatedAgent(agent);
 
-      if (checkedServerIds.length > 0) {
-        await applyServerPermissions(
-          machine.id,
-          agent.id,
-          checkedServerIds,
-          reusing || usedExistingMachine
-        );
-      }
-
-      await fetchSnippets(agent);
-      pushToast(`Created ${machine.display_name} / ${agent.display_name}`);
+      await finalizeAgentSetup(machine, agent, effectiveReusing, false);
     } catch (err) {
       const msg =
         err instanceof ApiClientError
@@ -860,7 +921,7 @@ export function Step3ClientPulse({
             )}
           </div>
 
-          {!createdAgent && (
+          {!createdAgent ? (
             <div className="flex justify-end">
               <Button type="submit" disabled={creating}>
                 {creating
@@ -868,7 +929,17 @@ export function Step3ClientPulse({
                   : "Create machine, agent, and snippet"}
               </Button>
             </div>
-          )}
+          ) : !snippetsRes ? (
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                disabled={creating}
+                onClick={() => void handleRetrySetup()}
+              >
+                {creating ? "Retrying…" : "Retry permissions & snippet"}
+              </Button>
+            </div>
+          ) : null}
         </form>
 
         {errorMsg && (
@@ -938,10 +1009,9 @@ export function Step3ClientPulse({
                         selectedServers: checkedServers,
                         allowedCidrs:
                           createdMachine?.allowed_cidrs ??
-                          (allowedCidrs
-                            .split(",")
-                            .map((s) => s.trim())
-                            .filter(Boolean) || null),
+                          (parsedDraftCidrs.length > 0
+                            ? parsedDraftCidrs
+                            : null),
                         clientIds: mappedClientId ? [mappedClientId] : undefined,
                         machine: createdMachine
                           ? {

@@ -155,6 +155,8 @@ export function Step1Network({
         setCurrentPassword("");
         setNewPassword("");
         setConfirmPassword("");
+        setChangePassword(false);
+        setSetLocalPassword(false);
         onPasswordSet();
         pushToast("Admin password saved");
       }
@@ -234,7 +236,13 @@ export function Step1Network({
                   importLocalServers: ctx.importLocalServers,
                   keepOriginals: ctx.keepOriginals,
                   lanMode: ctx.lanMode,
-                  bindHost: ctx.lanMode ? bindHost.trim() || "0.0.0.0" : "127.0.0.1",
+                  bindHost: ctx.lanMode
+                    ? ["127.0.0.1", "::1", "localhost"].includes(
+                        bindHost.trim().toLowerCase()
+                      ) || !bindHost.trim()
+                      ? "0.0.0.0"
+                      : bindHost.trim()
+                    : "127.0.0.1",
                   bindPort: ctx.bindPort,
                   allowedHosts: parsedAllowedHosts,
                   allowedOrigins: settings.allowed_origins,

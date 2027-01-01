@@ -835,4 +835,27 @@ describe("SettingsPage (Screen 9)", () => {
     )) as HTMLInputElement;
     expect(secReopened.value).toBe("");
   });
+
+  it("fails closed and disables Remove password when /api/v1/settings cannot be loaded", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/auth/status") {
+        return jsonResponse(
+          makeAuthStatus({ password_set: true, lan_mode_enabled: false })
+        );
+      }
+      if (url === "/api/v1/settings") {
+        return jsonResponse({ error: { code: "SERVER_ERROR", message: "down" } }, 500);
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderSettings("/settings/password");
+    expect(
+      await screen.findByText(/Unable to verify active bind host/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove password" })
+    ).toBeDisabled();
+  });
 });

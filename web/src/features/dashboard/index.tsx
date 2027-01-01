@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
+import { pushToast } from "@/components/ui/toast";
 import { useSseEvent } from "@/lib/sse";
 import { cn } from "@/lib/utils";
 import { AccessMap } from "./AccessMap";
@@ -61,6 +62,7 @@ export function DashboardPage() {
       api.patch("/api/v1/settings", { setup_completed: true }),
     onSuccess: () => {
       setSetupDismissed(true);
+      pushToast("Setup banner dismissed — re-run anytime from Settings");
       void queryClient.invalidateQueries({ queryKey: ["auth", "status"] });
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
     },
