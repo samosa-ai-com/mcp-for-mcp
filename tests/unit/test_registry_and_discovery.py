@@ -1000,3 +1000,96 @@ async def test_registry_boot_applies_stored_max_sessions(backend: str, cap: int)
     finally:
         await registry.close()
         await pool.close_all()
+
+
+async def test_drainable_provider_deduplicates_inflight_loads_and_warns_on_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(registry_mod, "LIST_WAIT_S", 0.05)
+
+    class _CountingSlowProvider(Provider):
+        def __init__(self) -> None:
+            super().__init__()
+            self.calls = 0
+            self.gate = asyncio.Event()
+            self.fail = False
+
+        async def _list_tools(self) -> Any:
+            self.calls += 1
+            await self.gate.wait()
+            if self.fail:
+                raise RuntimeError("boom-secret-detail")
+            return [Tool.from_function(lambda: "ok", name="srv__ok")]
+
+    warnings: list[tuple[str, dict[str, Any]]] = []
+
+    class _FakeLogger:
+        def warning(self, event: str, **kwargs: Any) -> None:
+            warnings.append((event, kwargs))
+
+        def debug(self, *_args: Any, **_kwargs: Any) -> None:
+            pass
+
+    monkeypatch.setattr(registry_mod, "logger", _FakeLogger())
+
+    inner = _CountingSlowProvider()
+    provider = DrainableProvider(inner, slug="srv")
+
+    # Repeated polling while slow reuses one in-flight load task.
+    assert await provider.list_tools() == []
+    assert await provider.list_tools() == []
+    assert await provider.list_tools() == []
+    assert inner.calls == 1
+
+    # When the late load fails, it warns without leaking exception details and retries next call.
+    inner.fail = True
+    inner.gate.set()
+    await asyncio.sleep(0.05)
+    assert warnings == [
+        (
+            "upstream.load_failed",
+            {"server_slug": "srv", "capability": "tools", "error": "RuntimeError"},
+        )
+    ]
+
+    inner.fail = False
+    inner.gate.clear()
+    assert await provider.list_tools() == []
+    assert inner.calls == 2
+    inner.gate.set()
+    await asyncio.sleep(0.05)
+    assert {t.name for t in await provider.list_tools()} == {"srv__ok"}
+
+
+async def test_cancel_late_loads_awaits_cancellation_before_returning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(registry_mod, "LIST_WAIT_S", 0.05)
+    cleanup_finished = False
+    started = asyncio.Event()
+
+    class _CleanupSlowProvider(Provider):
+        async def _list_tools(self) -> Any:
+            nonlocal cleanup_finished
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                await asyncio.sleep(0.05)
+                cleanup_finished = True
+                raise
+            return []
+
+    registry = UpstreamRegistry(provider_factory=lambda _spec, _aliases: _CleanupSlowProvider())
+    await registry.add_upstream(
+        UpstreamSpec(slug="slow", transport="streamable_http", url="http://127.0.0.1:1/mcp"),
+        sync_catalog=False,
+        broadcast=False,
+    )
+    assert await registry.aggregate.list_tools() == []
+    await asyncio.wait_for(started.wait(), timeout=1.0)
+    assert not cleanup_finished
+
+    await registry.cancel_late_loads()
+    assert cleanup_finished is True
+    await registry.close()

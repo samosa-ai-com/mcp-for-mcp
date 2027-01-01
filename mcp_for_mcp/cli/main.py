@@ -852,7 +852,7 @@ def _run_serve(args: argparse.Namespace) -> int:
                         task.cancel()
                         with suppress(asyncio.CancelledError, Exception):
                             await task
-                registry.cancel_late_loads()
+                await registry.cancel_late_loads()
                 await supervisor.close()
                 await health_adapter.close_all()
 

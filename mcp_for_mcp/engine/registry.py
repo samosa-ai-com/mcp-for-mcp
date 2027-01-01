@@ -46,12 +46,14 @@ from fastmcp import FastMCP
 from fastmcp.prompts.base import Prompt
 from fastmcp.resources.base import Resource
 from fastmcp.resources.template import ResourceTemplate
+from fastmcp.server.dependencies import get_context
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.server.providers.aggregate import AggregateProvider
 from fastmcp.server.providers.base import Provider
 from fastmcp.server.providers.proxy import ProxyClient, ProxyProvider, StatefulProxyClient
 from fastmcp.tools.base import Tool, ToolResult
 from fastmcp.utilities.versions import VersionSpec
+from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
 from mcp_for_mcp.db.repositories import UpstreamHealthState, utc_now_iso
 from mcp_for_mcp.engine.namespace import (
@@ -61,7 +63,12 @@ from mcp_for_mcp.engine.namespace import (
     parse_namespaced_uri,
     validate_server_slug,
 )
-from mcp_for_mcp.engine.transports import UpstreamSpec, build_upstream_provider
+from mcp_for_mcp.engine.transports import (
+    SessionModeKind,
+    UpstreamSpec,
+    _caller_id,
+    build_upstream_provider,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -190,16 +197,22 @@ class DrainableProvider(Provider):
         *,
         slug: str,
         on_first_list: Callable[[str], Awaitable[Any]] | None = None,
+        session_mode: SessionModeKind = "shared_pool",
     ) -> None:
         super().__init__()
         self.inner = inner
         self.slug = slug
         self.on_first_list = on_first_list
+        self.session_mode = session_mode
         self._known: dict[CapabilityKind, Sequence[Any]] = {}
         # Kinds an app asked for before this upstream had ever answered.
         self._missed: set[CapabilityKind] = set()
         # Requests that go on after the app that asked got its answer.
         self._late_loads: set[asyncio.Task[Sequence[Any]]] = set()
+        # Active list tasks keyed by (capability kind, session scope) to avoid piling up loads.
+        self._in_flight_loads: dict[
+            tuple[CapabilityKind, str | None], asyncio.Task[Sequence[Any]]
+        ] = {}
         self._in_flight = 0
         self._drained = asyncio.Event()
         self._drained.set()
@@ -268,21 +281,61 @@ class DrainableProvider(Provider):
                     await self.on_first_list(self.slug)
         return items
 
-    def cancel_late_loads(self) -> None:
-        """Stop requests nobody waits for; a process cannot be closed while one starts it."""
-        for task in list(self._late_loads):
-            task.cancel()
+    def _load_key(self, kind: CapabilityKind) -> tuple[CapabilityKind, str | None]:
+        if self.session_mode != "per_session":
+            return (kind, None)
+        try:
+            session = get_context().session
+            connection = getattr(session, "_connection", None)
+        except RuntimeError:
+            connection = None
+        if getattr(connection, "protocol_version", None) in MODERN_PROTOCOL_VERSIONS:
+            return (kind, _caller_id())
+        if connection is not None:
+            return (kind, f"conn-{id(connection)}")
+        return (kind, None)
 
-    def _finish_load(self, task: asyncio.Task[Sequence[Any]]) -> None:
+    async def cancel_late_loads(self) -> None:
+        """Cancel and await requests nobody waits for before closing their process."""
+        tasks = list(self._late_loads)
+        if not tasks:
+            return
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        task_set = set(tasks)
+        self._late_loads.difference_update(task_set)
+        for key, active in list(self._in_flight_loads.items()):
+            if active in task_set:
+                self._in_flight_loads.pop(key, None)
+
+    def _finish_load(
+        self,
+        key: tuple[CapabilityKind, str | None],
+        task: asyncio.Task[Sequence[Any]],
+    ) -> None:
         self._late_loads.discard(task)
+        if self._in_flight_loads.get(key) is task:
+            self._in_flight_loads.pop(key, None)
         if not task.cancelled() and (exc := task.exception()) is not None:
-            logger.debug("upstream.load_failed", server_slug=self.slug, error=type(exc).__name__)
+            logger.warning(
+                "upstream.load_failed",
+                server_slug=self.slug,
+                capability=key[0],
+                error=type(exc).__name__,
+            )
 
     async def _list(self, kind: CapabilityKind) -> Sequence[Any]:
         """Return the current list, or the last known one if the upstream is slow."""
-        # A task of its own, so that a slow start still completes and helps the next request.
-        task = asyncio.create_task(self.load(kind), name=f"mfm-load-{self.slug}-{kind}")
-        task.add_done_callback(self._finish_load)
+        key = self._load_key(kind)
+        task = self._in_flight_loads.get(key)
+        if task is None or task.done():
+            # A task of its own, so that a slow start still completes and helps the next request.
+            task = asyncio.create_task(self.load(kind), name=f"mfm-load-{self.slug}-{kind}")
+            self._in_flight_loads[key] = task
+            task.add_done_callback(
+                lambda done_task, load_key=key: self._finish_load(load_key, done_task)
+            )
         try:
             await asyncio.wait({task}, timeout=LIST_WAIT_S)
         finally:
@@ -623,7 +676,7 @@ class UpstreamRegistry:
                 process_pool=self._process_pool,
             )
         if not isinstance(built, DrainableProvider):
-            built = DrainableProvider(built, slug=spec.slug)
+            built = DrainableProvider(built, slug=spec.slug, session_mode=spec.session_mode)
         if built.on_first_list is None:
             built.on_first_list = self._announce_first_list
         return built
@@ -718,7 +771,7 @@ class UpstreamRegistry:
 
         if old_provider is not None:
             if isinstance(old_provider, DrainableProvider):
-                old_provider.cancel_late_loads()
+                await old_provider.cancel_late_loads()
             self._schedule_drain(spec.slug, old_provider)
 
         if sync_catalog:
@@ -764,7 +817,7 @@ class UpstreamRegistry:
             self._health_trackers.pop(slug, None)
 
         if isinstance(removed, DrainableProvider):
-            removed.cancel_late_loads()
+            await removed.cancel_late_loads()
         if self._pool_health_adapter is not None:
             with suppress(Exception):
                 await self._pool_health_adapter.close_server(slug)
@@ -1083,12 +1136,18 @@ class UpstreamRegistry:
         """Broadcast ``tools/list_changed`` when policy rules or discovery modes reload."""
         return await self.broadcast_tools_changed(reason="policy_changed")
 
-    def cancel_late_loads(self) -> None:
-        """Stop list requests that outlived the app that asked. Call before closing processes."""
-        for slug in self.list_upstreams():
-            provider = self._aggregate.get_upstream(slug)
-            if isinstance(provider, DrainableProvider):
-                provider.cancel_late_loads()
+    async def cancel_late_loads(self) -> None:
+        """Cancel and await list requests that outlived the app that asked."""
+        providers = [
+            provider
+            for slug in self.list_upstreams()
+            if isinstance((provider := self._aggregate.get_upstream(slug)), DrainableProvider)
+        ]
+        if providers:
+            await asyncio.gather(
+                *(provider.cancel_late_loads() for provider in providers),
+                return_exceptions=True,
+            )
 
     async def wait_for_pending_drains(self) -> None:
         """Await all in-flight background drain+teardown tasks."""
