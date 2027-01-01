@@ -425,8 +425,8 @@ export function Step3ClientPulse({
     setActiveSnippetIdx(
       matchSnippetIndexForClient(snippets.snippets ?? [], agent.client_type)
     );
-    if (!baseUrl && snippets.selected_base_url) {
-      setSelectedBaseUrl(snippets.selected_base_url);
+    if (!baseUrl && snippets.base_url) {
+      setSelectedBaseUrl(snippets.base_url);
     }
   };
 
@@ -921,7 +921,7 @@ export function Step3ClientPulse({
                     showClientTokenField
                     initialClientToken={oneTimeToken}
                     defaultGatewayUrl={
-                      selectedBaseUrl || snippetsRes.selected_base_url
+                      selectedBaseUrl || snippetsRes.base_url
                     }
                     buildPrompt={({
                       gatewayUrl,
@@ -1005,7 +1005,7 @@ export function Step3ClientPulse({
                     <Select
                       id="step3-base-url"
                       controlSize="sm"
-                      value={selectedBaseUrl || snippetsRes.selected_base_url}
+                      value={selectedBaseUrl || snippetsRes.base_url}
                       onChange={(e) => {
                         const nextUrl = e.target.value;
                         setSelectedBaseUrl(nextUrl);
@@ -1027,7 +1027,7 @@ export function Step3ClientPulse({
                     setRouteStyle(nextStyle);
                     void fetchSnippets(
                       createdAgent,
-                      selectedBaseUrl || snippetsRes.selected_base_url,
+                      selectedBaseUrl || snippetsRes.base_url,
                       nextStyle
                     );
                   }}

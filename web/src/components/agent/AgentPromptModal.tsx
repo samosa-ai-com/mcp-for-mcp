@@ -518,7 +518,7 @@ export function AgentPromptModal({
                       setBindPort(getDefaultPort(c.url));
                     }}
                     className={cn(
-                      "rounded-full border px-2.5 py-0.5 font-mono text-[11px] transition-colors",
+                      "rounded-full border px-2.5 py-0.5 font-mono text-xs transition-colors",
                       gatewayUrl === c.url
                         ? "border-primary bg-accent text-foreground"
                         : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
@@ -652,7 +652,7 @@ export function AgentPromptModal({
                             aria-pressed={active}
                             onClick={() => toggleClientId(cid)}
                             className={cn(
-                              "rounded-md border px-2 py-1 font-mono text-[11px] transition-colors",
+                              "rounded-md border px-2 py-1 font-mono text-xs transition-colors",
                               active
                                 ? "border-primary bg-primary-action text-primary-foreground"
                                 : "border-border bg-card text-muted-foreground hover:text-foreground"
@@ -954,7 +954,7 @@ export function AgentPromptModal({
               <Label htmlFor={previewId}>Prompt preview</Label>
               <div className="flex flex-wrap items-center gap-1.5">
                 {summaryPills.map((pill) => (
-                  <Badge key={pill} variant="outline" className="text-[11px]">
+                  <Badge key={pill} variant="outline" className="text-xs">
                     {pill}
                   </Badge>
                 ))}

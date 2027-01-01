@@ -816,7 +816,7 @@ describe("SetupPage wizard", () => {
         }
         if (url === "/api/v1/importers/parse" && method === "POST") {
           return jsonResponse({
-            detected_format: "json_mcp_servers",
+            detected_format: "mcp_servers_json",
             candidates: [
               {
                 source_key: "gh-inline",
