@@ -933,6 +933,12 @@ describe("SetupPage wizard", () => {
     await waitFor(() => {
       expect(commitBody).toMatchObject({
         create_secrets: [{ name: "github_token", value: rawSecret }],
+        items: [
+          {
+            slug: "gh-inline",
+            env_refs: { GITHUB_TOKEN: "${secret:github_token}" },
+          },
+        ],
       });
     });
     expect(document.body.textContent).not.toContain(rawSecret);
@@ -946,5 +952,83 @@ describe("SetupPage wizard", () => {
     await waitFor(() => {
       expect(rulePuts.some((p) => p.url.includes("m-existing") && p.body.server_id === "srv-1")).toBe(true);
     });
+  });
+
+  it("surfaces per-item failures from /api/v1/importers/commit in Step 2 instead of clearing preview", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "loopback_unlocked",
+            authenticated: true,
+            lan_mode_enabled: false,
+            password_set: false,
+            password_updated_at: null,
+            session: null,
+            setup_completed: false,
+          });
+        }
+        if (url === "/api/v1/settings") return jsonResponse(createMockSettings());
+        if (url === "/api/v1/servers") return jsonResponse({ items: [], total: 0 });
+        if (url === "/api/v1/servers/templates") return jsonResponse({ items: [] });
+        if (url === "/api/v1/importers/parse" && method === "POST") {
+          return jsonResponse({
+            detected_format: "mcp_servers_json",
+            candidates: [
+              {
+                source_key: "broken",
+                slug: "broken",
+                display_name: "Broken Server",
+                transport: "stdio",
+                command: "npx",
+                args: ["bad"],
+                env_refs: {},
+                headers_refs: {},
+                session_mode: "shared_pool",
+                startup_mode: "eager",
+                collision_status: "none",
+                default_action: "create",
+                detected_secrets: [],
+              },
+            ],
+            warnings: [],
+          });
+        }
+        if (url === "/api/v1/importers/commit" && method === "POST") {
+          return jsonResponse({
+            imported_count: 0,
+            skipped_count: 0,
+            failed_count: 1,
+            results: [
+              {
+                slug: "broken",
+                action: "create",
+                status: "failed",
+                error: "INVALID_SECRET_REF",
+              },
+            ],
+          });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+    fireEvent.click(screen.getByRole("button", { name: /Servers/i }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Import config" }));
+    fireEvent.change(screen.getByLabelText(/Or paste a config/i), {
+      target: { value: '{"mcpServers":{"broken":{"command":"npx","args":["bad"]}}}' },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Parse config" }));
+    expect(await screen.findByText("Broken Server")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Import selected servers" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /broken \(INVALID_SECRET_REF\)/i
+    );
+    expect(screen.getByText("Broken Server")).toBeInTheDocument();
   });
 });

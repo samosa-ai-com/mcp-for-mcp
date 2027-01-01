@@ -402,6 +402,26 @@ export function Step2Servers({
           commit_on_test_failure: true,
         }
       );
+      const failedItems = (res.results ?? []).filter(
+        (r) => r.status === "failed"
+      );
+      const failedCount = Math.max(res.failed_count ?? 0, failedItems.length);
+
+      if (failedCount > 0) {
+        const details = failedItems
+          .map((r) => `${r.slug}${r.error ? ` (${r.error})` : ""}`)
+          .join(", ");
+        const summary = details
+          ? `Failed to import ${failedCount} ${failedCount === 1 ? "server" : "servers"}: ${details}`
+          : `Failed to import ${failedCount} ${failedCount === 1 ? "server" : "servers"}.`;
+        setErrorMsg(summary);
+        pushToast(summary, "destructive");
+        if (res.imported_count > 0) {
+          await onServersChanged();
+        }
+        return;
+      }
+
       pushToast(
         `Imported ${res.imported_count} ${res.imported_count === 1 ? "server" : "servers"}`
       );

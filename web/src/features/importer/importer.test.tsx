@@ -64,7 +64,7 @@ describe("ImporterPage (Screen 4)", () => {
           args: ["-y", "@modelcontextprotocol/server-github"],
           cwd: null,
           env_refs: {
-            GITHUB_PERSONAL_ACCESS_TOKEN: "${SECRET:GITHUB_TOKEN}",
+            GITHUB_PERSONAL_ACCESS_TOKEN: "${secret:GITHUB_TOKEN}",
           },
           url: null,
           headers_refs: {},
@@ -456,7 +456,7 @@ describe("ImporterPage (Screen 4)", () => {
               command: "npx",
               args: ["-y", "existing-mcp"],
               cwd: null,
-              env_refs: { API_KEY: "${SECRET:EXISTING_API_KEY}" },
+              env_refs: { API_KEY: "${secret:EXISTING_API_KEY}" },
               url: null,
               headers_refs: {},
               session_mode: "shared_pool",
@@ -535,6 +535,6 @@ describe("ImporterPage (Screen 4)", () => {
     expect(sentBody.create_secrets).toEqual([
       { name: "CUSTOM_API_KEY", value: rawKey },
     ]);
-    expect(sentBody.items[0].env_refs.API_KEY).toBe("${SECRET:CUSTOM_API_KEY}");
+    expect(sentBody.items[0].env_refs.API_KEY).toBe("${secret:CUSTOM_API_KEY}");
   });
 });

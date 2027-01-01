@@ -159,7 +159,13 @@ export function rewriteSecretRef(
 ): Record<string, string> {
   const next = { ...(refs ?? {}) };
   if (key in next) {
-    next[key] = `\${SECRET:${newSecretName}}`;
+    const existing = next[key];
+    const replaced = existing.replace(
+      /\$\{secret:[^}]+\}/gi,
+      `\${secret:${newSecretName}}`
+    );
+    next[key] =
+      replaced !== existing ? replaced : `\${secret:${newSecretName}}`;
   }
   return next;
 }
