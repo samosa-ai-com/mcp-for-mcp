@@ -16,6 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Label, Select, Textarea } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import type { ImportFormat } from "./types";
 import { detectFormatHint } from "./utils";
@@ -95,34 +96,30 @@ export function ConfigInputZone({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <FileCode2 className="h-4 w-4 text-primary" />
-            <CardTitle>Paste or Drop Config</CardTitle>
+            <CardTitle>Paste or drop a config</CardTitle>
           </div>
           <CardDescription>
             Supports Claude Desktop, Cursor, VS Code (<code>mcpServers</code>{" "}
-            JSON), OpenCode JSON, and Codex TOML. Files are read client-side
-            only.
+            JSON), OpenCode JSON, and Codex TOML. Files are read in
+            your browser, then checked by your gateway.
           </CardDescription>
         </div>
 
         <div className="flex items-center gap-2">
-          <label
-            htmlFor="importer-format-select"
-            className="text-xs font-medium text-muted-foreground"
-          >
-            Format
-          </label>
-          <select
+          <Label htmlFor="importer-format-select">Format</Label>
+          <Select
             id="importer-format-select"
             aria-label="Config format"
             value={format}
             onChange={(e) => onFormatChange(e.target.value as ImportFormat)}
-            className="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            controlSize="sm"
+            className="w-auto"
           >
             <option value="auto">Auto-detect</option>
             <option value="mcp_servers_json">MCP Servers JSON</option>
             <option value="opencode_json">OpenCode JSON</option>
             <option value="codex_toml">Codex TOML</option>
-          </select>
+          </Select>
         </div>
       </CardHeader>
 
@@ -146,10 +143,10 @@ export function ConfigInputZone({
               <span>
                 {isDragOver
                   ? "Drop config file to load client-side…"
-                  : "Drag & drop a .json / .toml file here, or paste config below"}
+                  : "Drag and drop a .json or .toml file here, or paste a config below"}
               </span>
               {droppedFileName && (
-                <Badge variant="secondary" className="font-mono text-[11px]">
+                <Badge variant="secondary" className="font-mono text-xs">
                   {droppedFileName}
                 </Badge>
               )}
@@ -170,19 +167,19 @@ export function ConfigInputZone({
                 variant="outline"
                 onClick={() => fileInputRef.current?.click()}
               >
-                Choose File
+                Choose file
               </Button>
             </div>
           </div>
 
-          <textarea
+          <Textarea
             aria-label="Config content"
             value={content}
             onChange={(e) => onContentChange(e.target.value, null)}
             rows={7}
             spellCheck={false}
             placeholder={`{\n  "mcpServers": {\n    "github": {\n      "command": "npx",\n      "args": ["-y", "@modelcontextprotocol/server-github"],\n      "env": { "GITHUB_TOKEN": "ghp_..." }\n    }\n  }\n}`}
-            className="w-full resize-y rounded-md border border-input bg-background p-3 font-mono text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-ring"
+            mono
           />
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -216,7 +213,7 @@ export function ConfigInputZone({
                     Parsing…
                   </>
                 ) : (
-                  "Parse Config"
+                  "Parse config"
                 )}
               </Button>
             </div>
@@ -226,7 +223,7 @@ export function ConfigInputZone({
         {(fileReadError || parseError) && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+            className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-sm text-status-failed"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="space-y-0.5">

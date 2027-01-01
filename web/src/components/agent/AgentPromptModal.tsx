@@ -21,6 +21,8 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { cn } from "@/lib/utils";
 import { Button, type ButtonProps } from "@/components/ui/button";
+import { Input, Label, Select, Textarea } from "@/components/ui/field";
+import { Tabs } from "@/components/ui/tabs";
 import { pushToast } from "@/components/ui/toast";
 
 type AdminPatCreateResponse = ApiSchemas["AdminPatCreateResponse"];
@@ -203,7 +205,7 @@ export function AgentPromptModal({
       }, 2000);
     } else {
       pushToast(
-        result.error ?? "Copy failed — please copy manually",
+        result.error ?? "Copy failed. Copy it manually.",
         "destructive"
       );
     }
@@ -224,7 +226,7 @@ export function AgentPromptModal({
         }
       }}
     >
-      <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3 sm:px-5 sm:py-4">
           <div className="flex min-w-0 items-start gap-2.5">
@@ -257,113 +259,62 @@ export function AgentPromptModal({
               <span className="block text-xs font-medium text-muted-foreground">
                 Setup mode
               </span>
-            <div
-              role="tablist"
-              aria-label="Bootstrap setup mode"
-              className="grid grid-cols-1 gap-1 rounded-lg border border-border bg-muted p-1 sm:grid-cols-3"
-                onKeyDown={(e) => {
-                  const idx = BOOTSTRAP_MODE_OPTIONS.findIndex(
-                    (o) => o.value === bootstrapMode
-                  );
-                  if (idx === -1) return;
-                  let nextIdx = -1;
-                  if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-                    nextIdx = (idx + 1) % BOOTSTRAP_MODE_OPTIONS.length;
-                  } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-                    nextIdx =
-                      (idx - 1 + BOOTSTRAP_MODE_OPTIONS.length) %
-                      BOOTSTRAP_MODE_OPTIONS.length;
-                  } else if (e.key === "Home") {
-                    nextIdx = 0;
-                  } else if (e.key === "End") {
-                    nextIdx = BOOTSTRAP_MODE_OPTIONS.length - 1;
-                  }
-                  if (nextIdx !== -1) {
-                    e.preventDefault();
-                    const nextOpt = BOOTSTRAP_MODE_OPTIONS[nextIdx];
-                    setBootstrapMode(nextOpt.value);
-                    const tabs =
-                      e.currentTarget.querySelectorAll<HTMLButtonElement>(
-                        '[role="tab"]'
-                      );
-                    tabs[nextIdx]?.focus();
-                  }
-                }}
-              >
-                {BOOTSTRAP_MODE_OPTIONS.map((opt) => {
-                  const active = bootstrapMode === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      tabIndex={active ? 0 : -1}
-                      onClick={() => setBootstrapMode(opt.value)}
-                      className={cn(
-                        "min-h-10 rounded-md px-3 py-1 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:px-2.5 sm:py-1.5 sm:text-center",
-                        active
-                          ? "bg-background text-foreground shadow-xs ring-1 ring-border"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <Tabs
+                label="Bootstrap setup mode"
+                value={bootstrapMode}
+                onValueChange={setBootstrapMode}
+                items={BOOTSTRAP_MODE_OPTIONS.map((opt) => ({
+                  value: opt.value,
+                  label: opt.label,
+                }))}
+              />
             </div>
           )}
 
           {/* Gateway URL */}
           <div className="space-y-1.5">
-            <label
-              htmlFor={gatewayUrlId}
-              className="block text-xs font-medium text-foreground"
-            >
+            <Label htmlFor={gatewayUrlId} className="block">
               Gateway URL
-            </label>
-            <input
+            </Label>
+            <Input
               id={gatewayUrlId}
               type="url"
               value={gatewayUrl}
               onChange={(e) => setGatewayUrl(e.target.value)}
               placeholder="http://127.0.0.1:8765"
-              className="h-10 w-full rounded-md border border-input bg-background px-3 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9"
+              mono
             />
           </div>
 
           {/* Admin PAT controls */}
           <div className="space-y-2 rounded-lg border border-border bg-muted/25 p-3 sm:p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor={patInputId}
-                className="text-xs font-medium text-foreground"
-              >
+              <Label htmlFor={patInputId}>
                 Admin PAT{" "}
                 <span className="font-normal text-muted-foreground">
-                  (optional — memory only, cleared when closed)
+                  (optional, kept in memory only, cleared when closed)
                 </span>
-              </label>
+              </Label>
 
               <div className="flex flex-wrap items-center gap-2">
-                <label htmlFor={ttlSelectId} className="sr-only">
+                <Label htmlFor={ttlSelectId} className="sr-only">
                   PAT expiration
-                </label>
-                <select
+                </Label>
+                <Select
                   id={ttlSelectId}
                   value={ttlHours}
                   onChange={(e) => setTtlHours(Number(e.target.value))}
                   disabled={creatingPat}
                   aria-label="PAT expiration"
-                  className="h-10 rounded-md border border-input bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8"
+                  controlSize="sm"
+                  className="w-auto"
                 >
                   {TTL_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <Button
                   type="button"
                   size="sm"
@@ -387,7 +338,7 @@ export function AgentPromptModal({
             </div>
 
             <div className="flex items-center gap-2">
-              <input
+              <Input
                 id={patInputId}
                 type={showPat ? "text" : "password"}
                 value={adminPat}
@@ -395,10 +346,11 @@ export function AgentPromptModal({
                   setAdminPat(e.target.value);
                   if (!e.target.value) setCreatedPatMeta(null);
                 }}
-                placeholder={`Optional — keeps ${ADMIN_PAT_PLACEHOLDER}`}
+                placeholder={`Optional, keeps ${ADMIN_PAT_PLACEHOLDER}`}
                 autoComplete="off"
                 spellCheck={false}
-                className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9"
+                mono
+                className="min-w-0 flex-1"
               />
               <Button
                 type="button"
@@ -429,18 +381,18 @@ export function AgentPromptModal({
               )}
             </div>
 
-            <div className="flex items-start gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-300">
+            <div className="flex items-start gap-2 rounded-md border border-status-degraded/35 bg-status-degraded/10 px-3 py-2 text-xs text-status-degraded">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <div className="space-y-0.5">
                 {createdPatMeta ? (
                   <>
                     <p className="font-semibold">
-                      PAT created ({createdPatMeta.prefix}) — shown once only.
+                      PAT created ({createdPatMeta.prefix}). Shown once only.
                     </p>
                     <p>
                       This token grants admin API access and is never stored in
                       browser storage. Revoke it anytime under{" "}
-                      <strong>Settings → Admin API Tokens (PATs)</strong>.
+                      <strong>Settings → API tokens</strong>.
                     </p>
                   </>
                 ) : (
@@ -455,7 +407,7 @@ export function AgentPromptModal({
             </div>
 
             {patError && (
-              <p role="alert" className="text-xs text-destructive">
+              <p role="alert" className="text-xs text-status-failed">
                 {patError}
               </p>
             )}
@@ -464,34 +416,30 @@ export function AgentPromptModal({
           {/* Preview */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor={previewId}
-                className="text-xs font-medium text-foreground"
-              >
-                Prompt preview
-              </label>
+              <Label htmlFor={previewId}>Prompt preview</Label>
               {!hasPat && (
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   Uses <code className="font-mono">{ADMIN_PAT_PLACEHOLDER}</code>{" "}
                   placeholder
                 </span>
               )}
             </div>
-            <textarea
+            <Textarea
               id={previewId}
               readOnly
               value={promptText}
               aria-label="Generated AI agent prompt"
               rows={11}
               onFocus={(e) => e.currentTarget.select()}
-              className="min-h-[190px] w-full resize-y rounded-md border border-input bg-muted/40 p-3 font-mono text-xs leading-relaxed text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[220px]"
+              mono
+              className="leading-relaxed"
             />
           </div>
         </div>
 
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/20 px-4 py-3 sm:px-5">
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             PAT stays in memory only and clears on close.
           </p>
           <div className="flex items-center gap-2">

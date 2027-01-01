@@ -5,6 +5,7 @@ import { KeyRound, Plus, Search, ShieldCheck, X, Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/field";
 import { pushToast } from "@/components/ui/toast";
 import {
   extractApiValidationErrors,
@@ -19,7 +20,7 @@ interface SecretVaultPickerProps {
 
 export function SecretVaultPicker({
   onSelectRef,
-  buttonLabel = "Vault",
+  buttonLabel = "Secrets",
 }: SecretVaultPickerProps) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -65,8 +66,8 @@ export function SecretVaultPicker({
         size="sm"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        aria-label="Pick secret from vault"
-        title="Insert secret reference from Vault"
+        aria-label="Pick a secret"
+        title="Insert a secret reference"
         className="h-8 gap-1.5 px-2.5 text-xs"
       >
         <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
@@ -77,18 +78,19 @@ export function SecretVaultPicker({
         <div
           ref={popoverRef}
           role="dialog"
-          aria-label="Secret Vault Picker"
+          aria-label="Secret picker"
           className="absolute right-0 z-50 mt-1.5 w-72 rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-xl"
         >
-          <div className="mb-2 flex items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1">
-            <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <input
+          <div className="relative mb-2">
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
               type="text"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Filter secret names..."
               aria-label="Filter secrets"
-              className="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+              controlSize="sm"
+              className="pl-7"
             />
           </div>
 
@@ -96,7 +98,7 @@ export function SecretVaultPicker({
             {secretsQuery.isLoading ? (
               <div className="flex items-center justify-center py-4 text-xs text-muted-foreground">
                 <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                Loading vault...
+                Loading secrets…
               </div>
             ) : secretsQuery.isError ? (
               <div className="px-2 py-3 text-xs text-status-failed">
@@ -105,11 +107,11 @@ export function SecretVaultPicker({
             ) : filtered.length === 0 ? (
               <div className="px-2 py-3 text-center text-xs text-muted-foreground">
                 {items.length === 0
-                  ? "No secrets stored in vault yet."
+                  ? "No secrets saved yet."
                   : "No matching secret names."}
               </div>
             ) : (
-              <ul className="space-y-0.5" role="listbox" aria-label="Vault secrets">
+              <ul className="space-y-0.5" role="listbox" aria-label="Secrets">
                 {filtered.map((secret) => (
                   <li key={secret.name}>
                     <button
@@ -125,12 +127,12 @@ export function SecretVaultPicker({
                           {secret.name}
                         </div>
                         {secret.description && (
-                          <div className="truncate text-[11px] text-muted-foreground">
+                          <div className="truncate text-xs text-muted-foreground">
                             {secret.description}
                           </div>
                         )}
                       </div>
-                      <span className="ml-2 shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                      <span className="ml-2 shrink-0 font-mono text-xs text-muted-foreground">
                         {secret.backend}
                       </span>
                     </button>
@@ -152,7 +154,7 @@ export function SecretVaultPicker({
               className="h-7 w-full justify-start gap-1.5 text-xs"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Create Secret...</span>
+              <span>Add secret…</span>
             </Button>
           </div>
         </div>
@@ -234,7 +236,7 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
       ref={modalRef}
       role="dialog"
       aria-modal="true"
-      aria-label="Create Secret"
+      aria-label="Add a secret"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
@@ -242,16 +244,16 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
         }
       }}
     >
-      <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl">
+      <div className="w-full max-w-md rounded-lg border border-border bg-card p-5 text-card-foreground shadow-2xl">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <ShieldCheck className="h-4 w-4" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold">Create Vault Secret</h3>
+              <h3 className="text-sm font-semibold">Add a secret</h3>
               <p className="text-xs text-muted-foreground">
-                Write-only: encrypted at rest, never displayed again.
+                Saving an existing name replaces it. Values cannot be shown again.
               </p>
             </div>
           </div>
@@ -269,55 +271,45 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label
-              htmlFor="vault-secret-name"
-              className="mb-1 block text-xs font-medium"
-            >
-              Secret Name
-            </label>
-            <input
+            <Label htmlFor="vault-secret-name" className="mb-1 block">
+              Secret name
+            </Label>
+            <Input
               id="vault-secret-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="GITHUB_TOKEN"
               autoComplete="off"
-              className="w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+              mono
             />
           </div>
 
           <div>
-            <label
-              htmlFor="vault-secret-value"
-              className="mb-1 block text-xs font-medium"
-            >
-              Secret Value
-            </label>
-            <input
+            <Label htmlFor="vault-secret-value" className="mb-1 block">
+              Secret value
+            </Label>
+            <Input
               id="vault-secret-value"
               type="password"
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              placeholder="Paste secret value..."
+              placeholder="Paste secret value…"
               autoComplete="new-password"
-              className="w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+              mono
             />
           </div>
 
           <div>
-            <label
-              htmlFor="vault-secret-desc"
-              className="mb-1 block text-xs font-medium"
-            >
+            <Label htmlFor="vault-secret-desc" className="mb-1 block">
               Description <span className="text-muted-foreground">(optional)</span>
-            </label>
-            <input
+            </Label>
+            <Input
               id="vault-secret-desc"
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Used by GitHub MCP upstream"
-              className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+              placeholder="Used by GitHub MCP server"
             />
           </div>
 
@@ -348,7 +340,7 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
                   Saving...
                 </>
               ) : (
-                "Save & Insert Ref"
+                "Save and insert reference"
               )}
             </Button>
           </div>

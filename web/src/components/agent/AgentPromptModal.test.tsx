@@ -173,9 +173,9 @@ describe("AgentPromptButton & AgentPromptModal", () => {
       );
       expect(changedHandler).toHaveBeenCalledTimes(1);
       expect(
-        screen.getByText(/PAT created \(mfm_adm_99887766\) — shown once only/i)
+        screen.getByText(/PAT created \(mfm_adm_99887766\)\. Shown once only/i)
       ).toBeInTheDocument();
-      expect(screen.getByText(/Admin API Tokens \(PATs\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/Settings → API tokens/i)).toBeInTheDocument();
 
       // Toggle show/hide
       fireEvent.click(screen.getByRole("button", { name: "Show admin PAT" }));
@@ -218,16 +218,16 @@ describe("AgentPromptButton & AgentPromptModal", () => {
       </QueryClientProvider>
     );
 
-    fireEvent.change(screen.getByLabelText("Display Name"), {
+    fireEvent.change(screen.getByLabelText("Display name"), {
       target: { value: "My Fetch Server" },
     });
-    fireEvent.change(screen.getByLabelText("Command (Executable)"), {
+    fireEvent.change(screen.getByLabelText("Command (executable)"), {
       target: { value: "uvx" },
     });
     fireEvent.change(screen.getByPlaceholderText("Add argument..."), {
       target: { value: "mcp-server-fetch" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add Arg" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add argument" }));
 
     fireEvent.click(
       screen.getByRole("button", { name: "Copy prompt for AI" })
@@ -243,7 +243,7 @@ describe("AgentPromptButton & AgentPromptModal", () => {
     expect(preview.value).toContain('"mcp-server-fetch"');
     // Same default and range as the API.
     expect(preview.value).toContain('"max_sessions": 3');
-    expect(screen.getByLabelText("Max Sessions")).toHaveAttribute("max", "64");
+    expect(screen.getByLabelText("Max sessions")).toHaveAttribute("max", "64");
   });
 
   it("supports arrow-key navigation across bootstrap mode tabs", async () => {

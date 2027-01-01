@@ -13,7 +13,8 @@ Phases:
    the deny-by-default ACL audit path.
 2. 20 sequential ``per_session`` connect/disconnect cycles against ``stateful``
    (``per_session``), verifying isolated counter state (= 1 each cycle) and
-   that each cycle's child PID exits on disconnect teardown.
+   that each cycle's child PID exits on disconnect teardown. Clients on a protocol
+   version without sessions must instead reuse one process for the same app.
 3. Forced stdio crashes against ``chaos`` (``shared_pool``) via
    ``chaos__crash_on_call``: verifies single-crash recovery (``chaos__ping``
    -> ``pong``), then trips the 5-in-60s circuit breaker and verifies
@@ -69,6 +70,7 @@ from tests.integration.conftest import (
     seed_gateway_entities,
     terminate_process,
     wait_for_healthz,
+    wait_for_servers,
     wait_for_zero_fixture_children,
 )
 
@@ -317,6 +319,7 @@ async def test_gateway_soak_load_concurrency_crashes_and_leaks(tmp_path: Path) -
 
         try:
             wait_for_healthz(gw_url, proc, timeout_s=20.0)
+            wait_for_servers(gw_url)
 
             # Warmup shared_pool upstreams so baseline RSS reflects steady-state processes.
             async with Client(StreamableHttpTransport(f"{gw_url}/mcp", auth=token)) as warm_client:
@@ -393,8 +396,9 @@ async def test_gateway_soak_load_concurrency_crashes_and_leaks(tmp_path: Path) -
             # ---------------------------------------------------------------
             seen_stateful_pids: list[int] = []
             for _cycle in range(PER_SESSION_CYCLES):
+                # Only protocol versions with sessions tell the gateway about a disconnect.
                 async with Client(
-                    StreamableHttpTransport(f"{gw_url}/mcp", auth=token)
+                    StreamableHttpTransport(f"{gw_url}/mcp", auth=token), mode="legacy"
                 ) as session_client:
                     pid_res = await asyncio.wait_for(
                         session_client.call_tool("stateful__get_pid", {}),
@@ -417,6 +421,25 @@ async def test_gateway_soak_load_concurrency_crashes_and_leaks(tmp_path: Path) -
                     )
 
             assert len(set(seen_stateful_pids)) >= 2
+
+            # Without sessions, one app keeps a single process however often it connects.
+            sessionless_pids: set[int] = set()
+            for cycle in range(1, PER_SESSION_CYCLES + 1):
+                async with Client(
+                    StreamableHttpTransport(f"{gw_url}/mcp", auth=token), mode="2026-07-28"
+                ) as sessionless_client:
+                    pid_res = await asyncio.wait_for(
+                        sessionless_client.call_tool("stateful__get_pid", {}),
+                        timeout=CALL_TIMEOUT_S,
+                    )
+                    ctr_res = await asyncio.wait_for(
+                        sessionless_client.call_tool("stateful__counter", {"increment": 1}),
+                        timeout=CALL_TIMEOUT_S,
+                    )
+                    attempted_calls += 2
+                    sessionless_pids.add(int(pid_res.data))
+                    assert int(ctr_res.data) == cycle
+            assert len(sessionless_pids) == 1
 
             # ---------------------------------------------------------------
             # Phase 3: Forced stdio crashes + recovery + circuit breaker trip
@@ -565,7 +588,7 @@ async def test_gateway_soak_load_concurrency_crashes_and_leaks(tmp_path: Path) -
         f"error={error_count} + timeout={timeout_count} = {total_audited} "
         f"!= attempted={attempted_calls}"
     )
-    assert ok_count >= concurrent_ok + (2 * PER_SESSION_CYCLES) + 2
+    assert ok_count >= concurrent_ok + (4 * PER_SESSION_CYCLES) + 2
     assert denied_count == DENIED_SAMPLE_CALLS
     assert error_count >= concurrent_cap_err + 2
 

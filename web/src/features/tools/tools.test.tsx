@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastViewport } from "@/components/ui/toast";
 import type { ApiSchemas } from "@/lib/api";
@@ -274,8 +275,8 @@ describe("ToolsPage (Screen 5)", () => {
     expect(
       screen.getByText("linear__very_long_linear_operation_na_1a2b3c")
     ).toBeInTheDocument();
-    expect(screen.getByText(">64-char aliased")).toBeInTheDocument();
-    expect(screen.getByText("destructiveHint")).toBeInTheDocument();
+    expect(screen.getByText("Name shortened")).toBeInTheDocument();
+    expect(screen.getByText("Destructive")).toBeInTheDocument();
 
     // Filter by server
     fireEvent.change(screen.getByLabelText("Filter by server"), {
@@ -415,7 +416,7 @@ describe("ToolsPage (Screen 5)", () => {
       expect(screen.getByText("github__create_issue")).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByLabelText("Preview as Agent"), {
+    fireEvent.change(screen.getByLabelText("Preview as agent"), {
       target: { value: "agent-cursor" },
     });
 
@@ -428,7 +429,7 @@ describe("ToolsPage (Screen 5)", () => {
 
     // Switch to second agent where preview_summary is null -> honest em-dash
     returnNullSummary = true;
-    fireEvent.change(screen.getByLabelText("Preview as Agent"), {
+    fireEvent.change(screen.getByLabelText("Preview as agent"), {
       target: { value: "agent-codex" },
     });
 
@@ -502,8 +503,8 @@ describe("ToolsPage (Screen 5)", () => {
     fireEvent.click(row);
 
     // Detail panel shows readOnlyHint badge and inputSchema summary
-    expect(screen.getByText("inputSchema Summary")).toBeInTheDocument();
-    expect(screen.getAllByText("readOnlyHint").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Input fields")).toBeInTheDocument();
+    expect(screen.getAllByText("Read-only").length).toBeGreaterThanOrEqual(1);
 
     // Fill typed schema form fields
     fireEvent.change(screen.getByLabelText(/repo/), {
@@ -520,7 +521,7 @@ describe("ToolsPage (Screen 5)", () => {
       target: { value: '{"env":"prod"}' },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Run Tool/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Run tool/i }));
 
     await waitFor(() => {
       expect(screen.getByText("142 ms")).toBeInTheDocument();
@@ -546,7 +547,7 @@ describe("ToolsPage (Screen 5)", () => {
     });
 
     shouldFailInvoke = true;
-    fireEvent.click(screen.getByRole("button", { name: /Run Tool/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Run tool/i }));
 
     await waitFor(() => {
       expect(screen.getByText("SERVER_DISABLED")).toBeInTheDocument();
@@ -659,7 +660,7 @@ describe("ToolsPage (Screen 5)", () => {
       expect(screen.getByText("github__create_issue")).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByLabelText("Preview as Agent"), {
+    fireEvent.change(screen.getByLabelText("Preview as agent"), {
       target: { value: "agent-cursor" },
     });
 
@@ -708,5 +709,257 @@ describe("ToolsPage (Screen 5)", () => {
     expect(
       screen.getByRole("button", { name: "Deny github__create_issue" })
     ).toBeInTheDocument();
+  });
+
+  describe("bringing the details to the reader", () => {
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    const originalMatchMedia = window.matchMedia;
+
+    afterEach(() => {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+      window.matchMedia = originalMatchMedia;
+    });
+
+    async function renderAtWidth(width: "desktop" | "phone") {
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      window.matchMedia = vi.fn((query: string) => ({
+        matches: query.includes("min-width") && width === "desktop",
+        media: query,
+      })) as unknown as typeof window.matchMedia;
+      vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.startsWith("/api/v1/tools")) {
+          return Promise.resolve(
+            jsonResponse({
+              items: [makeTool()],
+              total: 1,
+              limit: 200,
+              offset: 0,
+              has_more: false,
+              preview_summary: null,
+            })
+          );
+        }
+        return Promise.resolve(jsonResponse({ items: [], total: 0 }));
+      });
+      renderWithQuery(<ToolsPage />);
+      const row = await screen.findByText("github__create_issue");
+      return { row, scrollIntoView };
+    }
+
+    it("scrolls to the details on a narrow screen and offers a way back", async () => {
+      const { row, scrollIntoView } = await renderAtWidth("phone");
+      const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole("button", { name: "Back to list" })
+      ).not.toBeInTheDocument();
+
+      Object.defineProperty(window, "scrollY", { value: 840, configurable: true });
+      fireEvent.click(row);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView.mock.contexts[0]).toBe(
+        screen.getByTestId("catalog-details")
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Back to list" }));
+      expect(scrollTo).toHaveBeenCalledWith(
+        expect.objectContaining({ top: 840 })
+      );
+      Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+    });
+
+    it("keeps the page still on a wide screen, where the details stay in view", async () => {
+      const { row, scrollIntoView } = await renderAtWidth("desktop");
+      const details = screen.getByTestId("catalog-details");
+      expect(details).toHaveClass("lg:sticky");
+
+      details.scrollTop = 300;
+      fireEvent.click(row);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(details.scrollTop).toBe(0);
+    });
+  });
+
+  it("shows input fields as a list and toggles the raw JSON schema", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/v1/servers")) {
+        return jsonResponse({ items: [makeServer()], total: 1 });
+      }
+      if (url.startsWith("/api/v1/agents")) {
+        return jsonResponse({ items: [], total: 0 });
+      }
+      if (url.startsWith("/api/v1/tools")) {
+        return jsonResponse({
+          items: [makeTool()],
+          total: 1,
+          limit: 200,
+          offset: 0,
+          has_more: false,
+          preview_summary: null,
+        });
+      }
+      return jsonResponse({});
+    });
+
+    renderWithQuery(<ToolsPage />);
+
+    fireEvent.click(await screen.findByText("github__create_issue"));
+
+    expect(screen.getByText("Input fields")).toBeInTheDocument();
+    const fields = screen.getByTestId("tool-input-fields");
+    expect(within(fields).getByText("repo")).toBeInTheDocument();
+    expect(within(fields).getByText("owner/repo")).toBeInTheDocument();
+    expect(within(fields).getByText("Issue count")).toBeInTheDocument();
+    expect(within(fields).getAllByText("required").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText(/"type": "object"/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show JSON" }));
+    expect(screen.getByRole("button", { name: "Hide JSON" })).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
+    expect(screen.getByText(/"type": "object"/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide JSON" }));
+    expect(screen.queryByText(/"type": "object"/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the tab and filters in the address and applies the visibility filter", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.startsWith("/api/v1/servers")) {
+          return jsonResponse({ items: [makeServer()], total: 1 });
+        }
+        if (url.startsWith("/api/v1/agents")) {
+          return jsonResponse({ items: [makeAgent()], total: 1 });
+        }
+        if (url.startsWith("/api/v1/rules")) {
+          return jsonResponse({ items: [], policy_version: 13, total: 0 });
+        }
+        if (url.startsWith("/api/v1/tools")) {
+          return jsonResponse({
+            items: [makeTool()],
+            total: 1,
+            limit: 200,
+            offset: 0,
+            has_more: false,
+            preview_summary: {
+              agent_id: "agent-cursor",
+              agent_display_name: "Cursor",
+              machine_id: "mach-1",
+              machine_display_name: "MacBook Pro",
+              discovery_mode: "direct",
+              visible_tools_count: 1,
+              total_tools_count: 1,
+              estimated_schema_tokens: 120,
+              direct_mode_estimated_tokens: 120,
+              lazy_bm25_recommended: false,
+              policy_version: 13,
+            },
+          });
+        }
+        if (url.startsWith("/api/v1/resources")) {
+          return jsonResponse({
+            items: [],
+            total: 0,
+            limit: 200,
+            offset: 0,
+            has_more: false,
+            preview_summary: null,
+          });
+        }
+        if (url.startsWith("/api/v1/prompts")) {
+          return jsonResponse({
+            items: [],
+            total: 0,
+            limit: 200,
+            offset: 0,
+            has_more: false,
+            preview_summary: null,
+          });
+        }
+        return jsonResponse({});
+      }
+    );
+
+    function LocationProbe() {
+      const location = useLocation();
+      return <div data-testid="location-search">{location.search}</div>;
+    }
+
+    renderWithQuery(
+      <MemoryRouter initialEntries={["/tools"]}>
+        <Routes>
+          <Route
+            path="/tools"
+            element={
+              <>
+                <ToolsPage />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await screen.findByText("github__create_issue");
+
+    fireEvent.change(screen.getByLabelText("Filter by server"), {
+      target: { value: "srv-github" },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("location-search")).toHaveTextContent(
+        "server=srv-github"
+      );
+    });
+
+    fireEvent.change(screen.getByLabelText("Search catalog"), {
+      target: { value: "issue" },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("location-search")).toHaveTextContent("q=issue");
+    });
+
+    fireEvent.change(screen.getByLabelText("Preview as agent"), {
+      target: { value: "agent-cursor" },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("location-search")).toHaveTextContent(
+        "preview=agent-cursor"
+      );
+    });
+
+    const visibility = await screen.findByLabelText("Filter by visibility");
+    fireEvent.change(visibility, { target: { value: "visible" } });
+    await waitFor(() => {
+      expect(screen.getByTestId("location-search")).toHaveTextContent(
+        "visibility=visible"
+      );
+    });
+
+    await waitFor(() => {
+      const toolCall = fetchMock.mock.calls
+        .map(([input]) => new URL(String(input), "http://localhost"))
+        .filter((url) => url.pathname === "/api/v1/tools")
+        .pop();
+      expect(toolCall?.searchParams.get("visibility")).toBe("visible");
+      expect(toolCall?.searchParams.get("preview_agent_id")).toBe(
+        "agent-cursor"
+      );
+      expect(toolCall?.searchParams.get("q")).toBe("issue");
+      expect(toolCall?.searchParams.get("server_id")).toBe("srv-github");
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Resources" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("location-search")).toHaveTextContent(
+        "tab=resources"
+      );
+    });
   });
 });

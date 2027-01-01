@@ -2,8 +2,8 @@
 name = "mcp-for-mcp"
 version = "1.0.0"
 description = "Single-endpoint LAN MCP proxy/gateway with per-machine and per-agent deny-by-default permissions"
-readme = "README.md"
 requires-python = ">=3.12"
+dynamic = ["readme"]
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md"]
 keywords = [
@@ -24,6 +24,8 @@ classifiers = [
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Internet :: Proxy Servers",
     "Topic :: Security",
     "Topic :: Software Development :: Libraries :: Application Frameworks",
@@ -64,17 +66,36 @@ Changelog = "https://github.com/samosa-ai-com/mcp-for-mcp/blob/main/CHANGELOG.md
 Documentation = "https://github.com/samosa-ai-com/mcp-for-mcp/tree/main/docs"
 
 [build-system]
-requires = ["hatchling>=1.26.0"]
+requires = ["hatchling>=1.26.0", "hatch-fancy-pypi-readme>=25.1.0"]
 build-backend = "hatchling.build"
 
+# PyPI does not resolve relative links, so the README's links and images are pointed at the release tag.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(\]\(|src=")docs/screenshots/'
+replacement = '\1https://raw.githubusercontent.com/samosa-ai-com/mcp-for-mcp/v$HFPR_VERSION/docs/screenshots/'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\(\./'
+replacement = '](https://github.com/samosa-ai-com/mcp-for-mcp/blob/v$HFPR_VERSION/'
+
 [tool.hatch.build.targets.sdist]
+# The built web UI is git-ignored but ships in the sdist, so installing from source includes it.
+artifacts = [
+    "mcp_for_mcp/ui_dist/**",
+]
 exclude = [
     "/reference",
     "/spike",
     "/.venv",
     "/dist",
     "/build",
-    "/mcp_for_mcp/ui_dist",
+    "/docs/screenshots",
     "/web/node_modules",
     "/tests/e2e/test-results",
     "/tests/e2e/playwright-report",

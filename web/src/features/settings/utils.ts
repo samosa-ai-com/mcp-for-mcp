@@ -26,6 +26,32 @@ export interface DotenvPreview {
   invalidLines: number;
 }
 
+export interface NetworkDraft {
+  bindHost: string;
+  bindPort: string;
+  lanMode: boolean;
+  allowedHosts: string[];
+  allowedOrigins: string[];
+  tlsEnabled: boolean;
+  tlsCertPath: string;
+  tlsKeyPath: string;
+}
+
+export function networkDraftFromSettings(
+  data: SettingsResponseDTO
+): NetworkDraft {
+  return {
+    bindHost: data.bind_host,
+    bindPort: String(data.bind_port),
+    lanMode: data.lan_mode_enabled,
+    allowedHosts: data.allowed_hosts,
+    allowedOrigins: data.allowed_origins,
+    tlsEnabled: data.tls_enabled,
+    tlsCertPath: data.tls_cert_path ?? "",
+    tlsKeyPath: data.tls_key_path ?? "",
+  };
+}
+
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export function parseDotenvPreview(text: string): DotenvPreview {

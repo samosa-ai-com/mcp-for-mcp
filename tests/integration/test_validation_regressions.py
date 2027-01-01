@@ -66,6 +66,7 @@ from mcp_for_mcp.vault.redactor import SecretRedactor
 from mcp_for_mcp.vault.resolver import VaultResolver
 from tests.fixtures.servers.legacy_sse import mcp as legacy_sse_mcp
 from tests.fixtures.servers.remote_http import build_app as build_remote_http_app
+from tests.integration.conftest import wait_for_servers
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ECHO_STDIO_SCRIPT = REPO_ROOT / "tests" / "fixtures" / "servers" / "echo_stdio.py"
@@ -373,6 +374,7 @@ async def test_serve_restart_resolves_vault_secrets_and_isolates_missing_secret(
             )
             try:
                 _wait_for_healthz(base_url, proc)
+                wait_for_servers(base_url)
 
                 async with Client(
                     StreamableHttpTransport(
@@ -1079,6 +1081,7 @@ async def test_readyz_upstream_totals_consistent_across_restart(tmp_path: Path) 
     )
     try:
         _wait_for_healthz(base2, proc2)
+        wait_for_servers(base2)
         async with httpx.AsyncClient(base_url=base2, timeout=15.0) as http:
             rz_after_resp = await http.get("/readyz")
             assert rz_after_resp.status_code == 200

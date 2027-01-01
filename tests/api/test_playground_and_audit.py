@@ -167,3 +167,37 @@ async def test_playground_invoke_allowed_and_denied_audit_plus_overview(tmp_path
         assert ov["kpis"]["denied_24h"] >= 1
         assert len(ov["sparkline_24h"]) == 24
         assert len(ov["recent_calls"]) >= 2
+
+
+async def test_overview_active_sessions_matches_servers_page(tmp_path: Path) -> None:
+    """Overview's session KPI is the sum of the per-server counts on the Servers page."""
+    async with _wired_gateway_client(tmp_path) as (_app, client):
+        for slug, enabled in (("echo-one", True), ("echo-two", True), ("echo-off", False)):
+            created = await client.post(
+                "/api/v1/servers",
+                json={
+                    "slug": slug,
+                    "display_name": slug,
+                    "transport": "stdio",
+                    "command": sys.executable,
+                    "args": [str(ECHO_STDIO_SCRIPT)],
+                    "enabled": enabled,
+                },
+            )
+            assert created.status_code == 201, created.text
+
+        for slug in ("echo-one", "echo-two"):
+            invoked = await client.post(
+                "/api/v1/tools/invoke",
+                json={"exposed_name": f"{slug}__echo", "arguments": {"text": "hi"}},
+            )
+            assert invoked.status_code == 200, invoked.text
+
+        servers = (await client.get("/api/v1/servers")).json()["items"]
+        per_server = {s["slug"]: s["runtime"]["active_sessions"] for s in servers}
+        assert per_server["echo-one"] >= 1
+        assert per_server["echo-two"] >= 1
+        assert per_server["echo-off"] == 0
+
+        overview = (await client.get("/api/v1/overview")).json()
+        assert overview["kpis"]["active_sessions"] == sum(per_server.values())

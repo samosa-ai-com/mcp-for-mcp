@@ -25,7 +25,7 @@ describe("agentPrompts", () => {
       expect(prompt).toContain("install.ps1");
       expect(prompt).toContain("mcp-for-mcp serve");
       expect(prompt).toContain(
-        "mcp-for-mcp onboard --url http://127.0.0.1:8765 --grant-all"
+        "mcp-for-mcp onboard --url 'http://127.0.0.1:8765' --grant-all"
       );
       expect(prompt).toContain('export MFM_ADMIN_PAT="<ADMIN_PAT>"');
       expect(prompt).not.toContain("--admin-pat");
@@ -58,11 +58,11 @@ describe("agentPrompts", () => {
       expect(prompt).toContain("https://mcp.lan.local:8765");
       expect(prompt).toContain(`export MFM_ADMIN_PAT="${pat}"`);
       expect(prompt).toContain(
-        "mcp-for-mcp onboard --url https://mcp.lan.local:8765 --grant-all --client cursor --client claude-code"
+        "mcp-for-mcp onboard --url 'https://mcp.lan.local:8765' --grant-all --client 'cursor' --client 'claude-code'"
       );
       expect(prompt).toContain('export MFM_TOKEN="<CLIENT_TOKEN>"');
       expect(prompt).toContain(
-        'export MFM_TOKEN="<CLIENT_TOKEN>"\n     mcp-for-mcp onboard --url https://mcp.lan.local:8765 --client cursor --client claude-code'
+        "export MFM_TOKEN=\"<CLIENT_TOKEN>\"\n     mcp-for-mcp onboard --url 'https://mcp.lan.local:8765' --client 'cursor' --client 'claude-code'"
       );
       expect(prompt).not.toContain("--admin-pat");
       expect(prompt).not.toContain("--token");
@@ -91,11 +91,11 @@ describe("agentPrompts", () => {
       expect(prompt).toContain("http://192.168.1.24:8765/healthz");
       expect(prompt).toContain('export MFM_ADMIN_PAT="<ADMIN_PAT>"');
       expect(prompt).toContain(
-        "mcp-for-mcp onboard --url http://192.168.1.24:8765 --grant-all"
+        "mcp-for-mcp onboard --url 'http://192.168.1.24:8765' --grant-all"
       );
       expect(prompt).toContain('export MFM_TOKEN="<CLIENT_TOKEN>"');
       expect(prompt).toContain(
-        'export MFM_TOKEN="<CLIENT_TOKEN>"\n       mcp-for-mcp onboard --url http://192.168.1.24:8765\n'
+        "export MFM_TOKEN=\"<CLIENT_TOKEN>\"\n       mcp-for-mcp onboard --url 'http://192.168.1.24:8765'\n"
       );
       expect(prompt).not.toContain("--admin-pat");
       expect(prompt).not.toContain("--token");
@@ -273,10 +273,10 @@ describe("agentPrompts", () => {
 
       expect(prompt).toContain('export MFM_ADMIN_PAT="<ADMIN_PAT>"');
       expect(prompt).toContain(
-        "mcp-for-mcp onboard --url http://10.0.0.5:8765 --grant-all"
+        "mcp-for-mcp onboard --url 'http://10.0.0.5:8765' --grant-all"
       );
       expect(prompt).toContain(
-        'export MFM_TOKEN="<CLIENT_TOKEN>"\nmcp-for-mcp onboard --url http://10.0.0.5:8765\n'
+        "export MFM_TOKEN=\"<CLIENT_TOKEN>\"\nmcp-for-mcp onboard --url 'http://10.0.0.5:8765'\n"
       );
       expect(prompt).not.toContain("--admin-pat");
       expect(prompt).not.toContain("--token");
@@ -290,6 +290,69 @@ describe("agentPrompts", () => {
       expect(prompt).toContain("mcp-for-mcp doctor");
       expect(prompt).toContain("never a remote gateway");
       expect(prompt).toContain("write-only");
+    });
+
+    it("shell-quotes gateway URL, client IDs, and curl arguments safely", () => {
+      const evilUrl = "https://gw.example.com/$(id)'`whoami`;echo pwned";
+      const evilClient = "cursor; rm -rf / 'quoted' $(evil)";
+      const evilPat = "mfm_adm_$(id)'`x`\"\\";
+
+      const bootstrap = buildBootstrapPrompt({
+        gatewayUrl: evilUrl,
+        adminPat: evilPat,
+        mode: "connect-existing",
+        clientIds: [evilClient],
+      });
+      expect(bootstrap).toContain(
+        "mcp-for-mcp onboard --url 'https://gw.example.com/$(id)'\\''`whoami`;echo pwned' --grant-all --client 'cursor; rm -rf / '\\''quoted'\\'' $(evil)'"
+      );
+      expect(bootstrap).toContain(
+        'export MFM_ADMIN_PAT="mfm_adm_\\$(id)\'\\`x\\`\\"\\\\"'
+      );
+
+      const connect = buildClientConnectPrompt({
+        gatewayUrl: evilUrl,
+        adminPat: evilPat,
+        clientIds: [evilClient],
+      });
+      expect(connect).toContain(
+        "mcp-for-mcp onboard --url 'https://gw.example.com/$(id)'\\''`whoami`;echo pwned' --client 'cursor; rm -rf / '\\''quoted'\\'' $(evil)'"
+      );
+
+      const addServer = buildAddServerPrompt({
+        gatewayUrl: evilUrl,
+        adminPat: evilPat,
+      });
+      expect(addServer).toContain(
+        "curl -fsS -X POST 'https://gw.example.com/$(id)'\\''`whoami`;echo pwned/api/v1/servers'"
+      );
+      expect(addServer).toContain(
+        "-H 'Authorization: Bearer mfm_adm_$(id)'\\''`x`\"\\'"
+      );
+
+      const perms = buildPermissionsPrompt({
+        gatewayUrl: evilUrl,
+        adminPat: evilPat,
+        scopeType: "agent",
+        agent: { id: "a-1'$(id)" },
+      });
+      expect(perms).toContain(
+        "curl -fsS -X PUT 'https://gw.example.com/$(id)'\\''`whoami`;echo pwned/api/v1/rules/agent/a-1'\\''$(id)'"
+      );
+      expect(perms).toContain(
+        "-H 'Authorization: Bearer mfm_adm_$(id)'\\''`x`\"\\'"
+      );
+
+      const tool = buildToolPrompt({
+        gatewayUrl: evilUrl,
+        adminPat: evilPat,
+      });
+      expect(tool).toContain(
+        "curl -fsS -X POST 'https://gw.example.com/$(id)'\\''`whoami`;echo pwned/api/v1/tools/invoke'"
+      );
+      expect(tool).toContain(
+        "-H 'Authorization: Bearer mfm_adm_$(id)'\\''`x`\"\\'"
+      );
     });
   });
 });

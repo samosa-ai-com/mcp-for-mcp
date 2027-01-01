@@ -31,7 +31,7 @@ result via MCP `initialize` + `tools/list`.
 ## TL;DR — paste one prompt
 
 Replace `<ADMIN_PAT>`, `<CLIENT_TOKEN>` and the URL before pasting. The same prompts are
-generated for you in the UI (Settings → **Admin API Tokens (PATs)** → **Agent setup prompt**,
+generated for you in the UI (Settings → **API tokens** → **Agent setup prompt**,
 **Setup**, **Snippets**, **Servers**, **Tools**, **Clients**).
 
 **Install the gateway on this machine and configure every detected coding agent:**
@@ -112,8 +112,11 @@ The prompts above collapse to these commands. Run them in order if you are doing
 | Step | Command | Notes |
 |---|---|---|
 | Install | `MFM_WHEEL=/path/to/mcp_for_mcp-1.0.0-py3-none-any.whl ./install/install.sh` | Linux/macOS; `install.ps1 -WheelPath …` on Windows |
-| Start | `mcp-for-mcp serve` | binds `127.0.0.1:8765`; service install with `--service` |
-| Admin PAT | UI → Settings → **Admin API Tokens (PATs)** → Create | shown once; `mfm_adm_…` |
+| Set up | `mcp-for-mcp setup --yes` | starts the background service, moves servers from local apps into the gateway, connects the apps; preview with `--dry-run` |
+| Check | `mcp-for-mcp status` | gateway, servers and connected apps; `--json` for scripts |
+| Undo | `mcp-for-mcp uninstall --yes` | restores the apps' own servers and removes the service; data is kept unless `--purge` |
+| Start | `mcp-for-mcp serve` | foreground; binds `127.0.0.1:8765` |
+| Admin PAT | UI → Settings → **API tokens** → Create | shown once; `mfm_adm_…` |
 | Onboard | `export MFM_ADMIN_PAT="<ADMIN_PAT>"` then `mcp-for-mcp onboard --url … --grant-all` | detects, provisions, merges, verifies (use `MFM_TOKEN` without `--grant-all` for connect-only) |
 | Verify | Onboarding report + `GET <url>/healthz` (`/readyz`); `mcp-for-mcp doctor` for local host only | `0` tools is valid when no servers are granted yet |
 
@@ -256,6 +259,14 @@ Never print, log or commit tokens. Secret values stay write-only; use ${secret:N
 
 ### 1. Install
 
+If `uv` is already there, this is the shortest way on every system:
+
+```bash
+uv tool install mcp-for-mcp
+```
+
+Otherwise use the installers, which also install `uv`.
+
 Pick the source you have. The installers resolve in this order and stop at the first hit:
 
 1. `MFM_WHEEL` (Linux/macOS) or `-WheelPath` (Windows) — explicit local wheel.
@@ -328,7 +339,7 @@ a separate, deliberate step (`serve --lan` requires an admin password; put TLS i
 An admin PAT is a bearer credential for `/api/v1/*`. It can configure servers, machines,
 agents, tokens and rules, and write secrets — it can never read secret values back.
 
-**UI (recommended):** open the gateway → **Settings** → **Admin API Tokens (PATs)** → enter a
+**UI (recommended):** open the gateway → **Settings** → **API tokens** → enter a
 label and optional TTL (1–87600 hours; leave empty for no expiry) → **Create PAT** → copy the
 plaintext once. The table lists label, prefix, status, last used and expiry; **Revoke** takes
 effect immediately. The same card has an **Agent setup prompt** button that can mint a PAT and
@@ -558,12 +569,12 @@ PAT; stored secret values are never available to it.
 
 | Screen | Button label(s) | Prompt it builds |
 |---|---|---|
-| **Setup** wizard header | **Open AI agent prompt** | bootstrap prompt with the three modes (install-local, connect-existing, both) |
-| **Snippets** | **Bootstrap prompt**, **Connect this agent with AI** | bootstrap prompt; per-agent connect/provision prompt |
-| **Servers** | **Ask AI to add a server**, **Copy AI prompt**, **Copy prompt for AI** (form drawer) | add/update upstream server via `POST/PATCH /api/v1/servers` + sync/test |
+| **Setup** wizard header | **Open AI prompt** | bootstrap prompt with the three modes (install-local, connect-existing, both) |
+| **Snippets** | **Setup prompt**, **Connect this agent with AI** | bootstrap prompt; per-agent connect/provision prompt |
+| **Servers** | **Ask AI to add a server**, **Copy prompt for AI** (empty state and form drawer) | add/update upstream server via `POST/PATCH /api/v1/servers` + sync/test |
 | **Tools** | **Copy prompt for AI** (tool detail) | inspect visibility, grant/deny via rules, test-invoke |
-| **Clients** | **Connect client with AI**, **Copy prompt for AI** (machine ceiling, agent permissions) | provision machine/agent/token; replace rules atomically |
-| **Settings → Admin API Tokens (PATs)** | **Agent setup prompt** | bootstrap prompt with mode tabs and an in-modal PAT creator |
+| **Clients** | **Connect a client with AI**, **Copy prompt for AI** (machine limits, agent permissions) | provision machine/agent/token; replace rules atomically |
+| **Settings → API tokens** | **Agent setup prompt** | bootstrap prompt with mode tabs and an in-modal PAT creator |
 
 Modal behaviour:
 
@@ -582,7 +593,7 @@ Admin PAT security notes:
 - Treat a PAT like a password: it grants admin API access to this gateway. Do not commit it, paste
   it into public chats/issues, or leave it in shell history/CI logs.
 - Every PAT is stored hashed, expires if you set a TTL, records last use, and can be revoked
-  immediately in **Settings → Admin API Tokens (PATs)** (or `DELETE /api/v1/auth/pats/{id}`).
+  immediately in **Settings → API tokens** (or `DELETE /api/v1/auth/pats/{id}`).
 - Use one PAT per agent/task with a short TTL, and revoke it when the task is done. If a PAT may
   have leaked, revoke it first, then review **Logs & Audit** for MCP calls made by the affected
   agent (admin configuration changes are not recorded in that audit table in v1).
@@ -651,7 +662,7 @@ endpoint URL in the config. Re-run onboarding to re-provision; revoke the supers
 ### Token leakage
 
 If a token was printed, committed or pasted publicly: revoke the client token in **Clients** or
-the admin PAT in **Settings → Admin API Tokens (PATs)** immediately. Rotating is cheap;
+the admin PAT in **Settings → API tokens** immediately. Rotating is cheap;
 `onboard` will issue and write a replacement on the next run. Audit entries record usage
 (redacted, without token values).
 

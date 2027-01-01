@@ -20,6 +20,7 @@ from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.exceptions import ToolError
 from fastmcp.server.providers.base import Provider
 from fastmcp.server.providers.fastmcp_provider import FastMCPProvider
+from fastmcp.tools.base import Tool
 
 from mcp_for_mcp.auth.models import Principal
 from mcp_for_mcp.auth.policy import PolicyEngine, build_policy_snapshot
@@ -54,6 +55,7 @@ from mcp_for_mcp.engine import (
     UpstreamRegistry,
     UpstreamSpec,
 )
+from mcp_for_mcp.engine import registry as registry_mod
 from mcp_for_mcp.supervisor.health import PoolHealthAdapter, UpstreamHealthState
 from mcp_for_mcp.supervisor.pool import StdioProcessPool
 from tests.fixtures.servers.remote_http import build_app as build_remote_http_app
@@ -362,6 +364,72 @@ async def test_graceful_drain_waits_for_inflight_call_and_respects_timeout() -> 
     assert torn_down == ["svc"]
     assert fake_now >= 110.0
     assert sum(sleep_calls) >= 10.0
+    await registry.close()
+
+
+class _SlowProvider(Provider):
+    """Upstream that answers list requests only once ``ready`` is set."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.ready = asyncio.Event()
+
+    async def _list_tools(self) -> Any:
+        await self.ready.wait()
+        return [Tool.from_function(lambda: "late", name="slow__late")]
+
+
+async def test_slow_upstream_does_not_hold_up_the_others(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(registry_mod, "LIST_WAIT_S", 0.1)
+    slow, fast = _SlowProvider(), FastMCPProvider(_make_inmemory_upstream("fast"))
+    providers: dict[str, Provider] = {"slow": slow, "fast": fast}
+    registry = UpstreamRegistry(provider_factory=lambda spec, _aliases: providers[spec.slug])
+    reports: list[BroadcastEraReport] = []
+    registry.add_broadcast_listener(reports.append)
+    await registry.boot(
+        [
+            UpstreamSpec(slug=slug, transport="streamable_http", url="http://127.0.0.1:1/mcp")
+            for slug in providers
+        ],
+        sync_catalog=False,
+    )
+
+    async def tool_names() -> set[str]:
+        tools = await asyncio.wait_for(registry.aggregate.list_tools(), timeout=2.0)
+        return {tool.name for tool in tools}
+
+    fast_names = {tool.name for tool in await fast.list_tools()}
+    assert fast_names
+    assert await tool_names() == fast_names
+    assert reports == []
+
+    # Once the slow one has answered, apps are told once and see its tools.
+    slow.ready.set()
+    async with asyncio.timeout(2.0):
+        while not reports:
+            await asyncio.sleep(0.01)
+    assert await tool_names() == fast_names | {"slow__late"}
+    assert [report.reason for report in reports] == ["upstream_ready:slow"]
+
+    # When it is slow again, apps keep seeing the tools it had, without another notice.
+    slow.ready.clear()
+    assert await tool_names() == fast_names | {"slow__late"}
+    assert len(reports) == 1
+
+    # The request that is still waiting must not hold up a shutdown.
+    await asyncio.wait_for(registry.close(), timeout=2.0)
+
+
+async def test_catalog_sync_gives_up_on_a_server_that_never_answers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(registry_mod, "LOAD_TIMEOUT_S", 0.1)
+    registry = UpstreamRegistry(provider_factory=lambda _spec, _aliases: _SlowProvider())
+    spec = UpstreamSpec(slug="slow", transport="streamable_http", url="http://127.0.0.1:1/mcp")
+    await registry.add_upstream(spec, sync_catalog=False)
+    result = await asyncio.wait_for(registry.sync_server_catalog("slow"), timeout=2.0)
+    assert not result.ok
+    assert result.errors[0].startswith("tools: no answer within")
     await registry.close()
 
 
@@ -932,3 +1000,96 @@ async def test_registry_boot_applies_stored_max_sessions(backend: str, cap: int)
     finally:
         await registry.close()
         await pool.close_all()
+
+
+async def test_drainable_provider_deduplicates_inflight_loads_and_warns_on_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(registry_mod, "LIST_WAIT_S", 0.05)
+
+    class _CountingSlowProvider(Provider):
+        def __init__(self) -> None:
+            super().__init__()
+            self.calls = 0
+            self.gate = asyncio.Event()
+            self.fail = False
+
+        async def _list_tools(self) -> Any:
+            self.calls += 1
+            await self.gate.wait()
+            if self.fail:
+                raise RuntimeError("boom-secret-detail")
+            return [Tool.from_function(lambda: "ok", name="srv__ok")]
+
+    warnings: list[tuple[str, dict[str, Any]]] = []
+
+    class _FakeLogger:
+        def warning(self, event: str, **kwargs: Any) -> None:
+            warnings.append((event, kwargs))
+
+        def debug(self, *_args: Any, **_kwargs: Any) -> None:
+            pass
+
+    monkeypatch.setattr(registry_mod, "logger", _FakeLogger())
+
+    inner = _CountingSlowProvider()
+    provider = DrainableProvider(inner, slug="srv")
+
+    # Repeated polling while slow reuses one in-flight load task.
+    assert await provider.list_tools() == []
+    assert await provider.list_tools() == []
+    assert await provider.list_tools() == []
+    assert inner.calls == 1
+
+    # When the late load fails, it warns without leaking exception details and retries next call.
+    inner.fail = True
+    inner.gate.set()
+    await asyncio.sleep(0.05)
+    assert warnings == [
+        (
+            "upstream.load_failed",
+            {"server_slug": "srv", "capability": "tools", "error": "RuntimeError"},
+        )
+    ]
+
+    inner.fail = False
+    inner.gate.clear()
+    assert await provider.list_tools() == []
+    assert inner.calls == 2
+    inner.gate.set()
+    await asyncio.sleep(0.05)
+    assert {t.name for t in await provider.list_tools()} == {"srv__ok"}
+
+
+async def test_cancel_late_loads_awaits_cancellation_before_returning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(registry_mod, "LIST_WAIT_S", 0.05)
+    cleanup_finished = False
+    started = asyncio.Event()
+
+    class _CleanupSlowProvider(Provider):
+        async def _list_tools(self) -> Any:
+            nonlocal cleanup_finished
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                await asyncio.sleep(0.05)
+                cleanup_finished = True
+                raise
+            return []
+
+    registry = UpstreamRegistry(provider_factory=lambda _spec, _aliases: _CleanupSlowProvider())
+    await registry.add_upstream(
+        UpstreamSpec(slug="slow", transport="streamable_http", url="http://127.0.0.1:1/mcp"),
+        sync_catalog=False,
+        broadcast=False,
+    )
+    assert await registry.aggregate.list_tools() == []
+    await asyncio.wait_for(started.wait(), timeout=1.0)
+    assert not cleanup_finished
+
+    await registry.cancel_late_loads()
+    assert cleanup_finished is True
+    await registry.close()

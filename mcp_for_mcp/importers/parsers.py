@@ -183,6 +183,8 @@ def _build_draft(
                 headers_refs["Authorization"] = f"Bearer ${{env:{bearer_env.strip()}}}"
 
     enabled = bool(entry["enabled"]) if isinstance(entry.get("enabled"), bool) else True
+    if entry.get("disabled") is True:
+        enabled = False
 
     if transport == UpstreamTransport.STDIO:
         if not command:
@@ -213,6 +215,12 @@ def _build_draft(
         env_refs=env_refs,
         url=url,
         headers_refs=headers_refs,
+        # Each app ran its own process before, and servers such as browser automation rely on it.
+        session_mode=(
+            SessionMode.PER_SESSION
+            if transport == UpstreamTransport.STDIO
+            else SessionMode.SHARED_POOL
+        ),
         enabled=enabled,
     )
 
@@ -240,14 +248,38 @@ def _parse_mcp_servers_json(data: Mapping[str, Any]) -> ParseResult:
     )
 
 
+def _is_opencode_1_entry(raw: Any) -> bool:
+    return isinstance(raw, Mapping) and (
+        isinstance(raw.get("type"), str) or isinstance(raw.get("enabled"), bool)
+    )
+
+
+def uses_opencode_2_layout(mcp: Mapping[str, Any]) -> bool:
+    """True when servers belong in ``mcp.servers``; OpenCode 1 lists them directly in ``mcp``."""
+    return any(key in mcp and not _is_opencode_1_entry(mcp[key]) for key in ("servers", "timeout"))
+
+
+def opencode_1_entries(mcp: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the servers listed directly in ``mcp``, which OpenCode 2 still reads."""
+    return {
+        key: raw
+        for key, raw in mcp.items()
+        if key not in ("servers", "timeout") or _is_opencode_1_entry(raw)
+    }
+
+
 def _parse_opencode_json(data: Mapping[str, Any]) -> ParseResult:
     warnings: list[str] = []
     mcp_obj = data.get("mcp")
     if not isinstance(mcp_obj, Mapping):
         raise ConfigParseError("OpenCode JSON config must contain a 'mcp' object")
 
+    entries = opencode_1_entries(mcp_obj)
+    if uses_opencode_2_layout(mcp_obj) and isinstance(mcp_obj.get("servers"), Mapping):
+        entries.update(mcp_obj["servers"])
+
     candidates: list[ServerSpecDraft] = []
-    for key, raw_entry in mcp_obj.items():
+    for key, raw_entry in entries.items():
         if not isinstance(raw_entry, Mapping):
             warnings.append(f"Skipping {key!r}: OpenCode mcp entry must be an object")
             continue

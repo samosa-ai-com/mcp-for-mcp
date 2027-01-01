@@ -31,6 +31,9 @@ from mcp_for_mcp.cli.connect import (
 )
 from mcp_for_mcp.cli.doctor import run_doctor
 from mcp_for_mcp.cli.onboard import DEFAULT_SERVER_NAME, run_onboard
+from mcp_for_mcp.cli.setup import run_setup
+from mcp_for_mcp.cli.status import run_status
+from mcp_for_mcp.cli.uninstall import run_uninstall
 from mcp_for_mcp.cli.update_check import check_for_update
 from mcp_for_mcp.cli.upgrade import run_rollback, run_upgrade
 from mcp_for_mcp.config import EnvConfig, ensure_data_dir
@@ -63,6 +66,10 @@ _LOG_LEVEL_MAP: dict[str, int] = {
     "WARNING": logging.WARNING,
     "ERROR": logging.ERROR,
 }
+
+# How long running requests get to finish on shutdown. Without a limit, one app with an open
+# stream or a slow tool call keeps the gateway from ever stopping.
+SHUTDOWN_GRACE_S = 5
 
 
 def _configure_logging(log_level: str) -> structlog.stdlib.BoundLogger:
@@ -111,6 +118,111 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     subparsers = parser.add_subparsers(dest="command", required=True)
+
+    setup_parser = subparsers.add_parser(
+        "setup",
+        help="Start here: run the gateway in the background and connect your apps.",
+        description=(
+            "Start the gateway in the background, move the MCP servers already configured in "
+            "your apps into it, connect those apps, and check that their tools show up. "
+            "Shows what it will do and asks first. Safe to run again."
+        ),
+        epilog=(
+            "If the gateway has an admin password, set MFM_ADMIN_PAT. "
+            "To connect a machine to a gateway that runs elsewhere, use `onboard`. "
+            "Exit codes: 0 = ok, 1 = setup failed, 2 = usage error."
+        ),
+    )
+    setup_parser.add_argument(
+        "-y", "--yes", action="store_true", help="Accept every step without asking."
+    )
+    setup_parser.add_argument(
+        "--dry-run", action="store_true", help="Show what would happen without changing anything."
+    )
+    setup_parser.add_argument(
+        "--keep-originals",
+        action="store_true",
+        help="Keep the original server entries in your apps after moving them.",
+    )
+    setup_parser.add_argument(
+        "--client",
+        dest="clients",
+        action="extend",
+        nargs="+",
+        metavar="ID",
+        default=None,
+        help="Only set up specific apps (see `onboard --list-clients`).",
+    )
+    setup_parser.add_argument(
+        "--machine-slug",
+        default=None,
+        help="Name for this machine in the gateway (default: from the hostname).",
+    )
+    setup_parser.add_argument(
+        "--port",
+        type=_valid_port,
+        default=None,
+        help="Port for the gateway (default: saved setting or 8765).",
+    )
+    service_group = setup_parser.add_mutually_exclusive_group()
+    service_group.add_argument(
+        "--no-service",
+        action="store_true",
+        help="Use a gateway you started yourself instead of a background service.",
+    )
+    service_group.add_argument(
+        "--refresh-service",
+        action="store_true",
+        help="Rewrite and restart the background service, for example after Node moved.",
+    )
+    service_group.add_argument(
+        "--service-only",
+        action="store_true",
+        help="Only install the background service; do not touch any app.",
+    )
+    setup_parser.add_argument(
+        "--no-start",
+        action="store_true",
+        help="With --service-only: install the service without starting it.",
+    )
+
+    status_parser = subparsers.add_parser(
+        "status",
+        help="Show whether the gateway, its servers and your apps are working.",
+        description="Check the gateway, its background service, its servers and connected apps.",
+        epilog="Exit codes: 0 = all good, 1 = something needs attention, 2 = config error.",
+    )
+    status_parser.add_argument(
+        "--port", type=_valid_port, default=None, help="Gateway port (default: saved setting)."
+    )
+    status_parser.add_argument(
+        "--json", dest="json_output", action="store_true", help="Machine-readable output."
+    )
+
+    uninstall_parser = subparsers.add_parser(
+        "uninstall",
+        help="Undo setup: restore your apps' own servers and remove the background service.",
+        description=(
+            "Put the original server entries back into your apps, disconnect them from this "
+            "gateway, and remove the background service. Shows what it will do and asks first. "
+            "The gateway's data is kept unless --purge is given."
+        ),
+        epilog="Exit codes: 0 = ok, 1 = something could not be undone, 2 = usage error.",
+    )
+    uninstall_parser.add_argument(
+        "-y", "--yes", action="store_true", help="Accept without asking."
+    )
+    uninstall_parser.add_argument(
+        "--dry-run", action="store_true", help="Show what would happen without changing anything."
+    )
+    uninstall_parser.add_argument(
+        "--purge",
+        action="store_true",
+        help="Also delete the gateway's servers, permissions, keys and history. Permanent.",
+    )
+    uninstall_parser.add_argument(
+        "--port", type=_valid_port, default=None, help="Gateway port (default: saved setting)."
+    )
 
     serve_parser = subparsers.add_parser(
         "serve",
@@ -558,6 +670,7 @@ def _run_serve(args: argparse.Namespace) -> int:
             supervisor = UpstreamSupervisor()
             ping_task: asyncio.Task[None] | None = None
             evict_task: asyncio.Task[None] | None = None
+            load_task: asyncio.Task[None] | None = None
 
             def _make_stdio_ping_fn(slug: str) -> Any:
                 async def _ping() -> bool:
@@ -566,8 +679,36 @@ def _run_serve(args: argparse.Namespace) -> int:
 
                 return _ping
 
+            async def _load_catalog(slug: str) -> None:
+                result = await registry.sync_server_catalog(slug)
+                if result.stale or not supervisor.has_upstream(slug):
+                    return
+                tracker = supervisor.get_tracker(slug)
+                if tracker.state not in (
+                    UpstreamHealthState.UNKNOWN,
+                    UpstreamHealthState.STARTING,
+                ):
+                    return
+                if result.ok:
+                    tracker.record_success("catalog_sync_ok")
+                else:
+                    tracker.record_transient_error(redactor.scrub_str("; ".join(result.errors)))
+
+            async def _load_catalogs(slugs: list[str]) -> None:
+                results = await asyncio.gather(
+                    *(_load_catalog(slug) for slug in slugs), return_exceptions=True
+                )
+                for slug, result in zip(slugs, results, strict=True):
+                    if isinstance(result, Exception):
+                        logger.error(
+                            "upstream.load_failed",
+                            server_slug=slug,
+                            error=redactor.scrub_str(str(result)),
+                        )
+                logger.info("gateway.servers_loaded", upstreams_count=len(slugs))
+
             async def _on_startup(fastapi_app: Any) -> None:
-                nonlocal ping_task, evict_task
+                nonlocal ping_task, evict_task, load_task
                 active_conn = fastapi_app.state.db_conn
                 all_servers = await UpstreamServerRepository(active_conn).list_all()
                 servers = [srv for srv in all_servers if srv.enabled]
@@ -676,23 +817,13 @@ def _run_serve(args: argparse.Namespace) -> int:
                             ping_interval_s=float(srv.ping_interval_s),
                         )
                         registry.set_health_tracker(spec.slug, tracker)
+                        tracker.mark_starting("startup")
 
-                if loaded:
-                    sync_results = await registry.sync_all_catalogs()
-                    for sync_res in sync_results:
-                        if not supervisor.has_upstream(sync_res.slug):
-                            continue
-                        tracker = supervisor.get_tracker(sync_res.slug)
-                        if tracker.state not in (
-                            UpstreamHealthState.UNKNOWN,
-                            UpstreamHealthState.STARTING,
-                        ):
-                            continue
-                        if sync_res.ok:
-                            tracker.record_success("catalog_sync_ok")
-                        else:
-                            err_summary = redactor.scrub_str("; ".join(sync_res.errors))
-                            tracker.record_transient_error(err_summary)
+                # Not awaited: a server that is slow to start must not keep the others offline.
+                load_task = asyncio.create_task(
+                    _load_catalogs([spec.slug for _srv, spec in loaded]),
+                    name="mfm-load-catalogs",
+                )
 
                 ping_task = asyncio.create_task(
                     supervisor.run_ping_loop(),
@@ -716,11 +847,12 @@ def _run_serve(args: argparse.Namespace) -> int:
 
             async def _on_shutdown(_fastapi_app: Any) -> None:
                 logger.info("gateway.stopping", host=bind_host, port=bind_port)
-                for task in (ping_task, evict_task):
+                for task in (load_task, ping_task, evict_task):
                     if task is not None:
                         task.cancel()
                         with suppress(asyncio.CancelledError, Exception):
                             await task
+                await registry.cancel_late_loads()
                 await supervisor.close()
                 await health_adapter.close_all()
 
@@ -746,6 +878,7 @@ def _run_serve(args: argparse.Namespace) -> int:
                 "port": bind_port,
                 "log_level": log_level.lower(),
                 "access_log": False,
+                "timeout_graceful_shutdown": SHUTDOWN_GRACE_S,
             }
             if ssl_certfile is not None and ssl_keyfile is not None:
                 uvicorn_kwargs["ssl_certfile"] = ssl_certfile
@@ -795,6 +928,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
 
+    if args.command == "setup":
+        return run_setup(args)
+    if args.command == "status":
+        return run_status(args)
+    if args.command == "uninstall":
+        return run_uninstall(args)
     if args.command == "serve":
         return _run_serve(args)
     if args.command == "connect":

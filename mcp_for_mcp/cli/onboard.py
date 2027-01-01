@@ -37,7 +37,9 @@ from mcp_for_mcp.cli.onboard_clients import (
     ConfigMergeError,
     DetectedClient,
     detect_clients,
+    gateway_entry_key,
     read_existing_config,
+    read_server_entries,
     render_merged_config,
     validate_existing_config,
     write_client_config,
@@ -450,8 +452,12 @@ async def verify_mcp_endpoint(
     token: str,
     timeout_s: float = DEFAULT_VERIFY_TIMEOUT_S,
     secrets_to_scrub: Iterable[str | None] = (),
+    tool_names: list[str] | None = None,
 ) -> tuple[bool, int | None, str | None]:
-    """Verify MCP `initialize` + `tools/list` using Streamable HTTP transport."""
+    """Verify MCP `initialize` + `tools/list` using Streamable HTTP transport.
+
+    When ``tool_names`` is given, the names of the visible tools are added to it.
+    """
     scrub_list = [token, *secrets_to_scrub]
     transport = StreamableHttpTransport(
         endpoint_url,
@@ -461,7 +467,11 @@ async def verify_mcp_endpoint(
         async with asyncio.timeout(timeout_s):
             async with Client(transport, timeout=timeout_s) as client:
                 tools = await client.list_tools()
+                if tool_names is not None:
+                    tool_names.extend(tool.name for tool in tools)
                 return True, len(tools), None
+    except TimeoutError:
+        return False, None, f"no answer within {timeout_s:.0f} seconds"
     except Exception as exc:
         detail = scrub_secrets(f"{type(exc).__name__}: {exc}", scrub_list)
         return False, None, detail
@@ -486,6 +496,7 @@ class ClientResult:
     token_prefix: str | None = None
     verification_status: VerificationStatus = "skipped"
     verification_tool_count: int | None = None
+    tool_names: list[str] = field(default_factory=list)
     verification_error: str | None = None
     config_preview: str | None = None
     error: str | None = None
@@ -729,6 +740,38 @@ async def _run_connect_async(
     return report
 
 
+async def _find_working_token(
+    client: DetectedClient,
+    *,
+    server_name: str,
+    endpoint_url: str,
+    secrets_to_scrub: list[str],
+) -> str | None:
+    """Return the token in the client's config when that entry is current and still works."""
+    text = read_existing_config(client.config_path)
+    entry = read_server_entries(client).get(gateway_entry_key(client, server_name))
+    match = _MFM_TOKEN_PATTERN_RE.search(json.dumps(entry)) if entry is not None else None
+    if text is None or match is None:
+        return None
+    token = match.group(0)
+    secrets_to_scrub.append(token)
+    expected = render_merged_config(
+        client,
+        existing_text=text,
+        server_name=server_name,
+        endpoint_url=endpoint_url,
+        token=token,
+    )
+    if expected != text:
+        return None
+    ok, _, _ = await verify_mcp_endpoint(
+        endpoint_url=endpoint_url,
+        token=token,
+        secrets_to_scrub=secrets_to_scrub,
+    )
+    return token if ok else None
+
+
 async def _run_provision_async(
     *,
     base_url: str,
@@ -740,7 +783,15 @@ async def _run_provision_async(
     grant_all: bool,
     targets: list[DetectedClient],
     secrets_to_scrub: list[str],
+    grant_new_server_ids: frozenset[str] | None = None,
+    reuse_working_tokens: bool = False,
 ) -> OnboardReport:
+    """Provision machine, agents, tokens and (optionally) rules, then write client configs.
+
+    ``grant_new_server_ids`` is the narrower alternative to ``grant_all`` used by ``setup``:
+    a machine or agent created in this run may use every server, while one that already existed
+    only gains the listed servers, so access somebody removed is never handed back.
+    """
     report = OnboardReport(
         mode="provision",
         dry_run=False,
@@ -805,13 +856,18 @@ async def _run_provision_async(
                 res.agent_created = agent_created
                 provisioned_agents.append((client, res, agent))
 
-            if grant_all:
+            def may_grant(server_id: str, *, scope_created: bool) -> bool:
+                return grant_all or scope_created or server_id in (grant_new_server_ids or ())
+
+            if grant_all or grant_new_server_ids is not None:
                 servers = await api.list_servers()
                 for srv in servers:
                     srv_id = str(srv["id"])
                     srv_slug = str(srv.get("slug", srv_id))
 
-                    m_added = await api.ensure_wildcard_allow_rule(
+                    m_added = may_grant(
+                        srv_id, scope_created=machine_created
+                    ) and await api.ensure_wildcard_allow_rule(
                         scope_type="machine",
                         scope_id=machine_id,
                         server_id=srv_id,
@@ -829,10 +885,12 @@ async def _run_provision_async(
                     else:
                         report.rules_skipped.append(m_rec)
 
-                    for _client, _res, agent in provisioned_agents:
+                    for _client, agent_res, agent in provisioned_agents:
                         ag_id = str(agent["id"])
                         ag_slug = str(agent["slug"])
-                        a_added = await api.ensure_wildcard_allow_rule(
+                        a_added = may_grant(
+                            srv_id, scope_created=bool(agent_res.agent_created)
+                        ) and await api.ensure_wildcard_allow_rule(
                             scope_type="agent",
                             scope_id=ag_id,
                             server_id=srv_id,
@@ -855,6 +913,18 @@ async def _run_provision_async(
                 agent_slug = str(agent["slug"])
                 endpoint_url = f"{base_url}/p/{resolved_machine_slug}/{agent_slug}/mcp"
                 res.endpoint_url = endpoint_url
+
+                if reuse_working_tokens:
+                    working_token = await _find_working_token(
+                        client,
+                        server_name=server_name,
+                        endpoint_url=endpoint_url,
+                        secrets_to_scrub=secrets_to_scrub,
+                    )
+                    if working_token is not None:
+                        res.status = "configured"
+                        verify_queue.append((res, endpoint_url, working_token))
+                        continue
 
                 raw_token, token_prefix = await api.issue_client_token(
                     agent_id=agent_id,
@@ -889,6 +959,7 @@ async def _run_provision_async(
             endpoint_url=endpoint_url,
             token=raw_token,
             secrets_to_scrub=secrets_to_scrub,
+            tool_names=res.tool_names,
         )
         if ok:
             res.verification_status = "ok"

@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SnippetsPage, { SnippetDrawer } from "./index";
 import * as clipboardLib from "@/lib/clipboard";
@@ -487,11 +488,25 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     expect(screen.getByRole("tab", { name: "Zed" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Codex TOML" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "OpenCode JSON" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "curl Verify" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "curl verify" })).toBeInTheDocument();
 
     const codePre = screen.getByLabelText("Cursor config snippet");
     expect(codePre.textContent).toContain("http://127.0.0.1:8765/mcp");
     expect(codePre.textContent).toContain("<YOUR_MFM_TOKEN>");
+  });
+
+  it("opens on the app the agent uses", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      jsonResponse(
+        String(input).includes("/snippets")
+          ? { ...makeSnippetsResponse(), client_type: "claude_code" }
+          : makeAgentsResponse()
+      )
+    );
+    renderWithQuery(<SnippetsPage />);
+    expect(
+      await screen.findByRole("tab", { name: "Claude Code CLI" })
+    ).toHaveAttribute("aria-selected", "true");
   });
 
   it("changes rendered URL when selecting a gateway address preset or explicit route style", async () => {
@@ -609,14 +624,14 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       />
     );
 
-    const curlTab = await screen.findByRole("tab", { name: "curl Verify" });
+    const curlTab = await screen.findByRole("tab", { name: "curl verify" });
     fireEvent.click(curlTab);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Verify Handshake" })
+      screen.getByRole("button", { name: "Run test" })
     );
 
-    await screen.findByText("Handshake Passed");
+    await screen.findByText("Test passed");
     expect(screen.getByText("Discovered 8 tools")).toBeInTheDocument();
 
     fireEvent.click(
@@ -655,6 +670,48 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     const opencodePre = screen.getByLabelText("OpenCode config snippet");
     expect(opencodePre.textContent).toContain('"type": "remote"');
     expect(opencodePre.textContent).toContain('"enabled": true');
+  });
+
+  it("shows Connect an app, agent choice, app tabs, snippet, connection status and Address and token in order", async () => {
+    installSnippetsFetchMock();
+    renderWithQuery(<SnippetsPage />);
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Connect an app" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Pick your app and paste this into its settings.")
+    ).toBeInTheDocument();
+
+    const tablist = await screen.findByRole("tablist", {
+      name: "Client config formats",
+    });
+    const agentSelect = screen.getByLabelText("Select agent");
+    expect(
+      agentSelect.compareDocumentPosition(tablist) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    const codePre = screen.getByLabelText("Cursor config snippet");
+    const copyButton = screen.getByRole("button", { name: "Copy" });
+    expect(copyButton).toHaveClass("bg-primary-action");
+    expect(
+      screen.getByText("Waiting for the client to connect…")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Connect this agent with AI" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Setup prompt" })
+    ).toBeInTheDocument();
+
+    const addressHeading = screen.getByRole("heading", {
+      name: "Address and token",
+    });
+    expect(
+      codePre.compareDocumentPosition(addressHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
   it("renders Windsurf, VS Code / Copilot, Cline / Roo Code sub-tabs, Gemini CLI, and Zed snippets", async () => {
@@ -700,6 +757,99 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       expect(screen.getByLabelText("Zed config snippet").textContent).toContain(
         "http://127.0.0.1:8765/p/macbook-pro/cursor/mcp"
       );
+    });
+  });
+
+  it("syncs selected agent with URL agent_id search param in both directions", async () => {
+    const twoAgents: AgentListResponse = {
+      total: 2,
+      items: [
+        makeAgentsResponse().items[0],
+        {
+          ...makeAgentsResponse().items[0],
+          id: "agent-2",
+          slug: "claude-code",
+          display_name: "Claude Code",
+          client_type: "claude_code",
+        },
+      ],
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const urlStr = typeof input === "string" ? input : input.toString();
+      const parsed = new URL(urlStr, "http://localhost");
+      if (parsed.pathname === "/api/v1/agents") {
+        return jsonResponse(twoAgents);
+      }
+      if (parsed.pathname === "/api/v1/agents/agent-1/snippets") {
+        return jsonResponse(makeSnippetsResponse());
+      }
+      if (parsed.pathname === "/api/v1/agents/agent-2/snippets") {
+        return jsonResponse({
+          ...makeSnippetsResponse(),
+          agent_id: "agent-2",
+          agent_slug: "claude-code",
+          agent_display_name: "Claude Code",
+          client_type: "claude_code",
+        });
+      }
+      return jsonResponse(
+        { error: { code: "NOT_FOUND", message: "Not found" } },
+        404
+      );
+    });
+
+    function RouterHarness() {
+      const location = useLocation();
+      const navigate = useNavigate();
+      return (
+        <>
+          <div data-testid="current-search">{location.search}</div>
+          <button
+            type="button"
+            onClick={() => navigate("/snippets?agent_id=agent-1&keep=1")}
+          >
+            Go agent-1
+          </button>
+          <SnippetsPage />
+        </>
+      );
+    }
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/snippets?agent_id=agent-2&keep=1"]}>
+          <RouterHarness />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    const select = await screen.findByLabelText("Select agent");
+    expect(select).toHaveValue("agent-2");
+    expect(
+      await screen.findByRole("tab", { name: "Claude Code CLI" })
+    ).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Go agent-1" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Select agent")).toHaveValue("agent-1");
+    });
+    expect(
+      await screen.findByRole("tab", { name: "Cursor" })
+    ).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.change(screen.getByLabelText("Select agent"), {
+      target: { value: "agent-2" },
+    });
+    await waitFor(() => {
+      const params = new URLSearchParams(
+        screen.getByTestId("current-search").textContent ?? ""
+      );
+      expect(params.get("agent_id")).toBe("agent-2");
+      expect(params.get("keep")).toBe("1");
     });
   });
 });

@@ -3,6 +3,7 @@ import { AlertTriangle, Check, Copy, KeyRound, X } from "lucide-react";
 import { copyToClipboard } from "@/lib/clipboard";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/field";
 
 export interface OneTimeTokenPayload {
   mode: "create" | "rotate";
@@ -50,7 +51,7 @@ export function TokenOneTimeModal({
         }
       }}
     >
-      <div className="w-full max-w-lg rounded-xl border border-border bg-card p-5 shadow-2xl">
+      <div className="w-full max-w-lg rounded-lg border border-border bg-card p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-secondary">
@@ -62,8 +63,8 @@ export function TokenOneTimeModal({
                 className="text-base font-semibold tracking-tight"
               >
                 {payload.mode === "rotate"
-                  ? "New Rotated Token Issued"
-                  : "Client Token Created"}
+                  ? "New rotated token issued"
+                  : "Client token created"}
               </h3>
               <p className="text-xs text-muted-foreground">
                 Label: <span className="font-medium text-foreground">{payload.label}</span>{" "}
@@ -83,7 +84,7 @@ export function TokenOneTimeModal({
           </button>
         </div>
 
-        <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+        <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-status-degraded/40 bg-status-degraded/10 p-3 text-xs text-status-degraded">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="space-y-1">
             <p className="font-semibold">This token is only shown once.</p>
@@ -92,21 +93,19 @@ export function TokenOneTimeModal({
         </div>
 
         <div className="mt-4 space-y-2">
-          <label
-            htmlFor="one-time-token-value"
-            className="text-xs font-medium text-muted-foreground"
-          >
-            Plaintext Bearer Token
-          </label>
+          <Label htmlFor="one-time-token-value">
+            Plaintext bearer token
+          </Label>
           <div className="flex items-center gap-2">
-            <input
+            <Input
               id="one-time-token-value"
               type="text"
               readOnly
               value={payload.token}
               aria-label="Plaintext bearer token"
               onFocus={(e) => e.currentTarget.select()}
-              className="h-9 flex-1 rounded-md border border-input bg-muted/60 px-3 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              mono
+              className="flex-1"
             />
             <Button
               type="button"
@@ -152,7 +151,7 @@ export function TokenOneTimeModal({
 
         <div className="mt-5 flex justify-end">
           <Button type="button" onClick={onClose}>
-            Done — I saved this token
+            Done, I saved this token
           </Button>
         </div>
       </div>

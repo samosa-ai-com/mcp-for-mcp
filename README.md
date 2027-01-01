@@ -20,6 +20,18 @@ shell commands. It installs MCP for MCP (or connects to an existing gateway) and
 MCP server into every supported CLI it detects on that machine. Three ready-made prompt modes
 are in that file: install on this machine, connect to an existing gateway, or both.
 
+### With uv (Linux, macOS, Windows)
+
+```bash
+uv tool install mcp-for-mcp
+mcp-for-mcp setup
+```
+
+Works with Python 3.12, 3.13 and 3.14. Without [uv](https://docs.astral.sh/uv/), use the one-line
+installer below, which installs it for you. What `setup` does is described
+[further down](#set-it-up). On Windows it cannot start the gateway, so first run
+`mcp-for-mcp serve` and leave it open, or use the installer's `-Service` option.
+
 ### One-line install (Linux / macOS)
 
 ```bash
@@ -45,16 +57,48 @@ MFM_WHEEL=dist/mcp_for_mcp-1.0.0-py3-none-any.whl ./install/install.sh
 
 ```bash
 export MFM_ADMIN_PASSWORD='choose-a-strong-password'   # seeding only, first boot
-docker compose up -d --build
+docker compose up -d
 curl -fsS http://127.0.0.1:8765/healthz
 ```
 
-The Compose file publishes **`127.0.0.1:8765`** on purpose: the container binds `0.0.0.0`
+The Compose file downloads the published image, or builds it from your checkout if the image is not
+available. It publishes **`127.0.0.1:8765`** on purpose: the container binds `0.0.0.0`
 internally while the host only exposes loopback. State lives in the `mfm-data` named volume
 (`/data`). Full walkthrough — first-boot seeding, host mounts for filesystem/git MCP servers,
 backup/restore, upgrades — in [`docs/DOCKER_GUIDE.md`](./docs/DOCKER_GUIDE.md).
 
-### Start the gateway and open the UI
+### Set it up
+
+```bash
+mcp-for-mcp setup
+```
+
+It shows what it found, asks before changing anything, and then:
+
+1. runs the gateway in the background (systemd on Linux, launchd on macOS);
+2. tests the MCP servers already configured in your apps and moves the working ones into the
+   gateway, with their keys encrypted in the vault;
+3. connects your apps and checks that the tools show up;
+4. offers to remove the original entries, keeping a backup, so tools are not listed twice.
+
+Every app connected this way can use all of the moved servers; limit that later under **Clients**.
+Each app gets its own process of a moved local server, so two apps never share, say, one browser
+page. Idle processes close after 15 minutes.
+Servers that cannot be moved faithfully (app-specific variables, tool limits, OAuth logins,
+project-only entries) stay where they are, and setup says why. Preview with `--dry-run`; running
+it again is safe. On Windows, start the gateway first with `install.ps1 -Service`.
+
+Check on it, or undo it, at any time:
+
+```bash
+mcp-for-mcp status       # gateway, servers and connected apps
+mcp-for-mcp uninstall    # put your apps' own servers back and remove the background service
+```
+
+`uninstall` restores exactly the entries setup moved and leaves later edits to your app configs
+alone. The gateway's data is kept unless you add `--purge`.
+
+### Or start it by hand and use the web wizard
 
 ```bash
 mcp-for-mcp serve            # binds 127.0.0.1:8765 by default
@@ -62,12 +106,12 @@ mcp-for-mcp serve            # binds 127.0.0.1:8765 by default
 
 Open <http://127.0.0.1:8765> and finish the three-step wizard:
 
-1. **Network & Security** — keep loopback, or enable LAN mode (`0.0.0.0`) which *refuses to
+1. **Network and security** — keep loopback, or enable LAN mode (`0.0.0.0`) which *refuses to
    start without an admin password*. Put HTTPS in front of it before real LAN use:
    [`docs/LAN_HTTPS_GUIDE.md`](./docs/LAN_HTTPS_GUIDE.md).
-2. **Upstream Servers** — add your servers (stdio command, Streamable HTTP URL, or legacy SSE
+2. **Servers** — add your servers (stdio command, Streamable HTTP URL, or legacy SSE
    URL). Each one is validated in stages: resolve → connect → initialize → discover.
-3. **Client & Live Pulse** — create a machine, an agent, a token and permissions, copy the
+3. **Client and connection** — create a machine, an agent, a token and permissions, copy the
    snippet with that token already filled in, then watch a live `tools/list` round-trip.
 
 Then open **Snippets**, paste the block for your client, and replace `<YOUR_MFM_TOKEN>`:
@@ -92,16 +136,16 @@ expected to be **always-on** — see [Filesystem locality](#filesystem-locality)
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/dashboard-dark-desktop.png" alt="MCP for MCP Overview dashboard showing gateway health, upstream servers, topology ribbon and recent audit activity" width="100%">
+  <img src="docs/screenshots/dashboard-dark-desktop.png" alt="MCP for MCP Overview showing server health, servers that need attention, which agent can reach which server, and the calls of the last 24 hours" width="100%">
 </p>
 
 | Machines, agents &amp; permissions | Copy-paste client configs |
 |---|---|
 | ![Machines, agents and permissions matrix](docs/screenshots/clients-dark-desktop.png) | ![Client config snippets for Cursor, Claude Code, Claude Desktop, Codex, OpenCode, Windsurf, VS Code, Cline/Roo Code, Gemini CLI and Zed](docs/screenshots/snippets-dark-desktop.png) |
 
-| Tools browser &amp; playground | Upstream servers &amp; 4-stage live test |
+| Tools browser &amp; playground | Upstream servers &amp; connection test |
 |---|---|
-| ![Tools browser and playground](docs/screenshots/tools-dark-desktop.png) | ![4-stage live connection test for an upstream server](docs/screenshots/servers-dark-desktop.png) |
+| ![Tools browser and playground](docs/screenshots/tools-dark-desktop.png) | ![Four-stage connection test for an upstream server](docs/screenshots/servers-dark-desktop.png) |
 
 <p align="center">
   <img src="docs/screenshots/snippets-dark-mobile.png" alt="MCP for MCP snippets page on a phone" width="260">
@@ -174,15 +218,15 @@ endpoint (no separate frontend server, no CORS setup).
 
 | Screen | Route | What it does |
 |---|---|---|
-| Setup Wizard | `/setup` | Three steps — **Network & Security** (bind host, LAN mode, admin password) → **Upstream Servers** (add the first servers) → **Client & Live Pulse** (create the machine, agent and token, copy a snippet with that token already filled in, and verify the gateway answers `tools/list`) |
-| Overview | `/` | Gateway health, upstream health tiles, tool/client counts, recent audit activity |
-| Servers | `/servers` | Upstream CRUD per transport (stdio/HTTP/SSE), staged validation, enable/disable, restart, stderr viewer, live runtime status |
-| Import | `/import` | Import existing client configs (Claude Desktop, Cursor, Codex, OpenCode, VS Code…) and scan for local MCP servers; secret values are detected and routed to the vault |
-| Tools | `/tools` | Aggregated tool catalogue with per-agent visibility, schema token estimates, an admin playground for direct `tools/call`, and a Preview-as-Agent mode |
-| Clients | `/clients` | Machines and agents, the visual permission matrix (tools/resources/prompts), and client-token create/rotate/revoke |
+| Setup Wizard | `/setup` | Three steps — **Network and security** (bind host, LAN mode, admin password) → **Servers** (add the first servers) → **Client and connection** (create the machine, agent and token, copy a snippet with that token already filled in, and verify the gateway answers `tools/list`). Linked from Settings after the first run |
+| Overview | `/` | Server health in one sentence, servers that need attention, which agent can reach which server, and the calls of the last 24 hours |
+| Servers | `/servers` | Add, edit and delete upstream servers per transport (stdio/HTTP/SSE), run the four-stage connection test, turn them on or off, restart them, read their stderr log, and see their live status |
+| Import | `/import` | Opened from Servers. Import existing client configs (Claude Desktop, Cursor, Codex, OpenCode, VS Code…) and scan for local MCP servers; secret values are detected and routed to the vault |
+| Tools | `/tools` | All tools, resources and prompts in one list, with input fields and token estimates, a form to try a tool as admin, and **Preview as agent** to see what one agent gets |
+| Clients | `/clients` | Add, edit and delete machines and their agents, set permissions per server (tools/resources/prompts), machine limits, allowed IP addresses, and client-token create/rotate/revoke |
 | Snippets | `/snippets` | Ready-to-paste configs for Cursor, Claude Code CLI, Claude Desktop (remote HTTP / stdio bridge / zero-install `uvx mcp-proxy`), Codex CLI (URL and header variants), OpenCode, Windsurf, VS Code / GitHub Copilot, Cline / Roo Code, Gemini CLI and Zed, plus a `curl` verification command |
-| Logs & Audit | `/logs` | Filterable audit log with redacted arguments, plus the live SSE event stream (server health, stderr, tool-call outcomes) |
-| Settings | `/settings` | Bind host/port, LAN mode, allowed hosts/origins, vault backend and health, admin password, admin API tokens (PATs), backup/restore and declarative export/import |
+| Logs & Audit | `/logs` | **Calls**: the filterable audit log with redacted arguments and an export. **Live output**: the live event stream (server health, stderr, tool-call outcomes) |
+| Settings | `/settings` | Five sections: **Secrets**, **Network** (bind host/port, LAN mode, allowed hosts/origins), **Admin password**, **API tokens** (admin PATs) and **Backup** (config export/import without secret values, SQLite backup download) |
 
 ## Architecture
 
@@ -295,6 +339,9 @@ runtime/check failure, `2` usage or configuration error.
 
 | Command | Purpose | Key options |
 |---|---|---|
+| `mcp-for-mcp setup` | Start here: run the gateway in the background, move servers from your apps into it, connect the apps, verify | `--yes`, `--dry-run`, `--keep-originals`, `--client <id>`, `--port`, `--no-service`, `--refresh-service` (rewrite and restart the service, e.g. after Node moved), `--service-only` |
+| `mcp-for-mcp status` | Show whether the gateway, its service, its servers and connected apps work (exit `1` when something needs attention) | `--json`, `--port` |
+| `mcp-for-mcp uninstall` | Undo setup: put the original servers back into your apps, disconnect them, remove the background service | `--yes`, `--dry-run`, `--purge` (also delete the gateway's data, permanently), `--port` |
 | `mcp-for-mcp serve` | Run the gateway (HTTP + MCP + SPA) | `--host`, `--port`, `--lan`, `--log-level {DEBUG,INFO,WARNING,ERROR}` |
 | `mcp-for-mcp connect` | Bridge local stdio JSON-RPC → gateway Streamable HTTP (Bearer auth) | `--url` (default `http://127.0.0.1:8765/mcp`), `--token` or `MFM_TOKEN`, `--timeout` |
 | `mcp-for-mcp onboard` | Detect + configure every installed coding-agent CLI: provision machine/agents/tokens/rules via the Admin API, merge configs with backups + `0600`, verify via MCP | `--url`, `--token`/`MFM_TOKEN`, `--admin-pat`/`MFM_ADMIN_PAT`, `--machine-slug`, `--client <id>` (repeatable), `--grant-all`, `--server-name`, `--dry-run`, `--list-clients`, `--json` |
@@ -310,7 +357,12 @@ runtime/check failure, `2` usage or configuration error.
 installs the new version or migrates the live database; `rollback` verifies the sidecar of the
 backup it is about to restore and refuses to proceed when it does not match. `doctor` checks
 Python ≥ 3.12, `uv`, optional `node`/`npx`, vault health, SQLite integrity + migration currency,
-and whether the configured port is free.
+and whether the configured port is free or held by the running gateway.
+
+**Vault and the background service.** On Linux, `setup` stores secrets in the encrypted file
+(`MFM_VAULT_BACKEND=encrypted_file`) so the gateway can start before you log in, when the desktop
+keychain is still locked. If your secrets are already in the keychain it keeps using that, and the
+gateway starts at login instead.
 
 `onboard` runs in **provision** mode when an admin PAT is supplied (or when no credential is
 supplied at all, which only works against a loopback gateway whose admin password is unset)
@@ -351,6 +403,7 @@ Data directory contents (POSIX permissions `0700` dir / `0600` files):
                             # %LOCALAPPDATA%\mcp-for-mcp, or /data in the container
 ├── state.db                # SQLite (WAL): servers, clients, rules, tokens, audit, settings
 ├── backups/                # state.db.pre-*.bak; `upgrade`/`rollback` add matching .sha256 sidecars
+├── moved-entries.json      # which app entries `setup` moved and where their backups are (no keys)
 ├── secrets.enc             # AES-256-GCM vault (only when MFM_VAULT_BACKEND != keychain)
 ├── master.key              # vault master key, 0600 (never committed, never exported)
 └── .env                    # scoped env refs for ${env:VAR}
@@ -398,6 +451,7 @@ coverage are [`ci.yml`](./.github/workflows/ci.yml) and
 | [`SECURITY.md`](./SECURITY.md) | Threat model, reporting, hardening checklist |
 | [`CHANGELOG.md`](./CHANGELOG.md) | Release history |
 | [`CONTRIBUTING.md`](./CONTRIBUTING.md) | Dev setup, required checks, PR process |
+| [`docs/RELEASING.md`](./docs/RELEASING.md) | For maintainers: publishing to PyPI, GHCR and GitHub Releases |
 | [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) | Contributor Covenant 2.1 |
 | [`docs/openapi.json`](./docs/openapi.json) | Generated admin API OpenAPI schema |
 | [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md) / [`NOTICE`](./NOTICE) | Third-party attribution |
@@ -422,6 +476,6 @@ accepted under the same licence; no DCO or CLA signature is required.
 **`v1.0.0` · Apache-2.0.** Core build complete and verified locally on Linux plus a fresh
 Debian 13 VM end-to-end run with real MCP servers, OpenCode, Codex, Claude Code, the MCP
 Inspector CLI and Docker Compose; automated suites cover unit, security, API, integration,
-conformance, soak, browser E2E and packaging/licence checks. Real Windows and macOS runner
-execution is deferred until those runners are exercised — treat Windows/macOS as
-documented-but-unverified until you run the installer yourself on that OS.
+conformance, soak, browser E2E and packaging/licence checks. The backend suites and installer
+checks also pass on macOS and Windows. The macOS background service has only been tested with
+simulated commands so far.

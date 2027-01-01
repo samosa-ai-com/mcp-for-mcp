@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ServersPage from "./index";
+import { DEFAULT_HOST_LOCALITY_NOTICE } from "./utils";
 import { splitCommandLine } from "./utils";
 import type { ApiSchemas } from "@/lib/api";
 
@@ -77,10 +79,32 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+const originalMatchMedia = window.matchMedia;
+
+function setDesktopViewport(desktop: boolean) {
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: desktop ? query.includes("min-width: 768px") : false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+}
+
 describe("ServersPage (Screen 3)", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    if (typeof window.matchMedia === "undefined") {
+      // jsdom has no matchMedia by default
+    } else if (originalMatchMedia === undefined) {
+      delete (window as { matchMedia?: unknown }).matchMedia;
+    } else {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 
   it("splits stdio command lines while respecting single quotes, double quotes, and escapes", () => {
@@ -99,7 +123,7 @@ describe("ServersPage (Screen 3)", () => {
     ]);
   });
 
-  it("renders servers table from mocked list with namespace prefix, pills, counts, and honest dashes", async () => {
+  it("renders servers table from mocked list with names, slugs, custom prefixes, counts, and honest dashes", async () => {
     const servers: UpstreamServerDTO[] = [
       makeServer(),
       makeServer({
@@ -120,12 +144,25 @@ describe("ServersPage (Screen 3)", () => {
           p95_latency_ms: null,
         },
       }),
+      makeServer({
+        id: "srv-3",
+        slug: "custom",
+        display_name: "Custom Prefix",
+        namespace_prefix: "customp__",
+        session_mode: "per_session",
+        runtime: {
+          ...makeServer().runtime,
+          tool_count: 7,
+          active_sessions: 1,
+          p95_latency_ms: 1200,
+        },
+      }),
     ];
 
     const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/v1/servers") {
-        return Promise.resolve(jsonResponse({ items: servers, total: 2 }));
+        return Promise.resolve(jsonResponse({ items: servers, total: 3 }));
       }
       return Promise.resolve(jsonResponse({}, 404));
     });
@@ -134,15 +171,22 @@ describe("ServersPage (Screen 3)", () => {
     renderWithQuery(<ServersPage />);
 
     expect(await screen.findByText("GitHub MCP")).toBeInTheDocument();
-    expect(screen.getByText("github__")).toBeInTheDocument();
+    expect(screen.getByText("github")).toBeInTheDocument();
+    expect(screen.queryByText("github__")).not.toBeInTheDocument();
     expect(screen.getByText("42 ms")).toBeInTheDocument();
     expect(screen.getByText("14")).toBeInTheDocument();
+    expect(screen.getByText("Local command, shared")).toBeInTheDocument();
 
     expect(screen.getByText("Legacy Docs")).toBeInTheDocument();
-    expect(screen.getByText("remote_sse__")).toBeInTheDocument();
+    expect(screen.getByText("remote_sse")).toBeInTheDocument();
     expect(screen.getByText("Legacy SSE")).toBeInTheDocument();
-    expect(screen.getByText("Per-session")).toBeInTheDocument();
+    expect(screen.getByText("Remote, SSE, per session")).toBeInTheDocument();
     expect(screen.getByText("—")).toBeInTheDocument();
+
+    expect(screen.getByText("Custom Prefix")).toBeInTheDocument();
+    expect(screen.getByText("customp__")).toBeInTheDocument();
+    expect(screen.getByText("1.20 s")).toBeInTheDocument();
+    expect(screen.getByText("7")).toBeInTheDocument();
   });
 
   it("sends PATCH /api/v1/servers/{id} when toggling server enabled switch", async () => {
@@ -190,16 +234,76 @@ describe("ServersPage (Screen 3)", () => {
     });
   });
 
+  it("shows the local files notice in the server form only for stdio", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ items: [], total: 0 }))
+    );
+
+    renderWithQuery(<ServersPage />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Add server/i })
+    );
+    const note = screen.getByRole("note", { name: "Local files notice" });
+    expect(note).toHaveTextContent(DEFAULT_HOST_LOCALITY_NOTICE);
+    expect(note).toHaveTextContent(
+      "Local servers use the gateway computer's files"
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Add server" });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Streamable HTTP" })
+    );
+    expect(
+      screen.queryByRole("note", { name: "Local files notice" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens the add server form from the add=1 query param and removes it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ items: [], total: 0 }))
+    );
+    function LocationProbe() {
+      const location = useLocation();
+      return <div data-testid="location-search">{location.search}</div>;
+    }
+
+    renderWithQuery(
+      <MemoryRouter initialEntries={["/servers?add=1"]}>
+        <Routes>
+          <Route
+            path="/servers"
+            element={
+              <>
+                <ServersPage />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByRole("dialog", { name: "Add server" })
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("location-search")).toHaveTextContent("");
+    });
+  });
+
   it("splits quoted stdio commands inside Add Server drawer into executable and arg chips", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ items: [], total: 0 }));
     vi.stubGlobal("fetch", fetchMock);
 
     renderWithQuery(<ServersPage />);
 
-    const addBtn = await screen.findByRole("button", { name: /Add First Server/i });
+    const addBtn = await screen.findByRole("button", { name: /Add server/i });
     fireEvent.click(addBtn);
 
-    const quickInput = screen.getByLabelText(/Smart Command Paste/i);
+    const quickInput = screen.getByLabelText(/Paste a full command/i);
     fireEvent.change(quickInput, {
       target: {
         value:
@@ -208,7 +312,7 @@ describe("ServersPage (Screen 3)", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Split" }));
 
-    const cmdInput = screen.getByLabelText(/Command \(Executable\)/i) as HTMLInputElement;
+    const cmdInput = screen.getByLabelText(/Command \(executable\)/i) as HTMLInputElement;
     expect(cmdInput.value).toBe("uvx");
 
     expect(screen.getByDisplayValue("mcp-server-git")).toBeInTheDocument();
@@ -360,10 +464,10 @@ describe("ServersPage (Screen 3)", () => {
 
     renderWithQuery(<ServersPage />);
 
-    fireEvent.click(await screen.findByRole("button", { name: /Add First Server/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Add Env/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Add server/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Add env/i }));
 
-    const pickerBtn = screen.getByRole("button", { name: "Pick secret from vault" });
+    const pickerBtn = screen.getByRole("button", { name: "Pick a secret" });
     fireEvent.click(pickerBtn);
 
     expect(await screen.findByText("GITHUB_TOKEN")).toBeInTheDocument();
@@ -376,22 +480,22 @@ describe("ServersPage (Screen 3)", () => {
 
     // Also verify inline Create Secret modal inserts ${secret:NEW_SECRET}
     fireEvent.click(pickerBtn);
-    fireEvent.click(screen.getByRole("button", { name: /Create Secret/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Add secret/i }));
 
-    fireEvent.change(screen.getByLabelText("Secret Name"), {
+    fireEvent.change(screen.getByLabelText("Secret name"), {
       target: { value: "NEW_SECRET" },
     });
-    fireEvent.change(screen.getByLabelText("Secret Value"), {
+    fireEvent.change(screen.getByLabelText("Secret value"), {
       target: { value: "super-secret-value" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Save & Insert Ref/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Save and insert reference/i }));
 
     await waitFor(() => {
       expect(envValueInput.value).toBe("${secret:NEW_SECRET}");
     });
   });
 
-  it("prevents namespace prefix badge and slug from wrapping mid-token on narrow screens", async () => {
+  it("prevents namespace prefix and slug from wrapping mid-token while showing a custom prefix", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockImplementation((input: string) => {
@@ -403,7 +507,7 @@ describe("ServersPage (Screen 3)", () => {
                   id: "srv-remote",
                   slug: "remote-http",
                   display_name: "Remote HTTP",
-                  namespace_prefix: "remote-http__",
+                  namespace_prefix: "remote-custom__",
                   transport: "streamable_http",
                   command: null,
                   args: [],
@@ -420,10 +524,265 @@ describe("ServersPage (Screen 3)", () => {
 
     renderWithQuery(<ServersPage />);
 
-    const prefixBadge = await screen.findByText("remote-http__");
+    const prefixBadge = await screen.findByText("remote-custom__");
     expect(prefixBadge).toHaveClass("whitespace-nowrap", "truncate");
     expect(prefixBadge.parentElement).toHaveClass("shrink-0", "max-w-full");
     const slugSpan = screen.getByText("remote-http");
-    expect(slugSpan).toHaveClass("whitespace-nowrap", "hidden", "sm:inline");
+    expect(slugSpan).toHaveClass("whitespace-nowrap");
+  });
+
+  it("renders only the desktop table by default with one copy of each server name", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ items: [makeServer()], total: 1 }))
+    );
+
+    renderWithQuery(<ServersPage />);
+
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Servers" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("GitHub MCP")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Test GitHub MCP" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "View log for GitHub MCP" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "More actions for GitHub MCP" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: "Enable GitHub MCP" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("95% of calls under")).toBeInTheDocument();
+    expect(screen.getByText("Runs as")).toBeInTheDocument();
+  });
+
+  it("moves Test and View log into the row menu on narrow tables", async () => {
+    setDesktopViewport(true);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ items: [makeServer()], total: 1 }))
+    );
+
+    renderWithQuery(<ServersPage />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "More actions for GitHub MCP" })
+    );
+    expect(screen.queryByRole("button", { name: "Test GitHub MCP" })).toBeNull();
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent)
+    ).toEqual(["Test", "View log", "Restart", "Edit", "Delete"]);
+  });
+
+  it("renders a stacked list instead of a table below md with no scroll hint", async () => {
+    setDesktopViewport(false);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ items: [makeServer()], total: 1 }))
+    );
+
+    renderWithQuery(<ServersPage />);
+
+    const list = await screen.findByRole("list", { name: "Servers" });
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(within(list).getByText("GitHub MCP")).toBeInTheDocument();
+    expect(within(list).getByText("Healthy")).toBeInTheDocument();
+    expect(within(list).getByText("14 tools")).toBeInTheDocument();
+    expect(
+      within(list).getByRole("button", { name: "Test GitHub MCP" })
+    ).toBeInTheDocument();
+    expect(
+      within(list).getByRole("button", { name: "View log for GitHub MCP" })
+    ).toBeInTheDocument();
+    expect(
+      within(list).getByRole("button", { name: "More actions for GitHub MCP" })
+    ).toBeInTheDocument();
+    expect(
+      within(list).getByRole("switch", { name: "Enable GitHub MCP" })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Scroll table/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText("GitHub MCP")).toHaveLength(1);
+  });
+
+  it("shows the page header summary, Import link, Add server and no Refresh button", async () => {
+    const servers: UpstreamServerDTO[] = [
+      ...Array.from({ length: 5 }, (_, index) =>
+        makeServer({
+          id: `healthy-${index}`,
+          slug: `healthy-${index}`,
+          display_name: `Healthy ${index}`,
+          namespace_prefix: `healthy-${index}__`,
+        })
+      ),
+      makeServer({
+        id: "restarting-1",
+        slug: "restarting",
+        display_name: "Restarting One",
+        namespace_prefix: "restarting__",
+        runtime: {
+          ...makeServer().runtime,
+          health_state: "restarting",
+        },
+      }),
+      makeServer({
+        id: "off-1",
+        slug: "off",
+        display_name: "Off One",
+        namespace_prefix: "off__",
+        enabled: false,
+        runtime: {
+          ...makeServer().runtime,
+          health_state: "disabled",
+        },
+      }),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({ items: servers, total: servers.length })
+      )
+    );
+
+    renderWithQuery(<ServersPage />);
+
+    expect(
+      await screen.findByText("5 healthy, 1 restarting, 1 off")
+    ).toBeInTheDocument();
+    const importLink = screen.getByRole("link", { name: "Import" });
+    expect(importLink).toHaveAttribute("href", "/import");
+    expect(screen.getByRole("button", { name: /Add server/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Ask AI to add a server/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Refresh/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it("restarts a server from the row actions menu and disables restart when off", async () => {
+    const onlineServer = makeServer({
+      id: "srv-online",
+      slug: "online",
+      display_name: "Online Server",
+      namespace_prefix: "online__",
+    });
+    const offServer = makeServer({
+      id: "srv-off",
+      slug: "off",
+      display_name: "Off Server",
+      namespace_prefix: "off__",
+      enabled: false,
+      runtime: {
+        ...makeServer().runtime,
+        health_state: "disabled",
+      },
+    });
+    const fetchMock = vi
+      .fn()
+      .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/v1/servers") {
+          return Promise.resolve(
+            jsonResponse({ items: [onlineServer, offServer], total: 2 })
+          );
+        }
+        if (url === "/api/v1/servers/srv-online/restart" && init?.method === "POST") {
+          return Promise.resolve(jsonResponse(onlineServer));
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithQuery(<ServersPage />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "More actions for Off Server" })
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Restart" })
+    ).toBeDisabled();
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    const trigger = screen.getByRole("button", {
+      name: "More actions for Online Server",
+    });
+    fireEvent.click(trigger);
+    const restart = await screen.findByRole("menuitem", { name: "Restart" });
+    expect(restart).toBeEnabled();
+    fireEvent.click(restart);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/v1/servers/srv-online/restart",
+        expect.objectContaining({ method: "POST" })
+      );
+    });
+  });
+
+  it("asks before deleting, focuses Cancel, and handles Escape, cancel and confirm", async () => {
+    const server = makeServer();
+    const fetchMock = vi
+      .fn()
+      .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/v1/servers") {
+          return Promise.resolve(jsonResponse({ items: [server], total: 1 }));
+        }
+        if (url === "/api/v1/servers/srv-1" && init?.method === "DELETE") {
+          return Promise.resolve(
+            jsonResponse({
+              id: "srv-1",
+              slug: "github",
+              deleted: true,
+              draining: true,
+            })
+          );
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithQuery(<ServersPage />);
+
+    const trigger = await screen.findByRole("button", {
+      name: "More actions for GitHub MCP",
+    });
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Delete GitHub MCP?",
+    });
+    expect(within(dialog).getByText(/access rules/i)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Delete GitHub MCP?" })
+      ).not.toBeInTheDocument();
+    });
+    expect(trigger).toHaveFocus();
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      "/api/v1/servers/srv-1",
+      expect.objectContaining({ method: "DELETE" })
+    );
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete server" }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/v1/servers/srv-1",
+        expect.objectContaining({ method: "DELETE" })
+      );
+    });
   });
 });

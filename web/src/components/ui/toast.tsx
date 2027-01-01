@@ -41,7 +41,7 @@ export function ToastViewport() {
         pushToast(res.label ? `Copied ${res.label}` : "Copied to clipboard");
       } else {
         pushToast(
-          res.error ?? "Copy failed — please copy manually",
+          res.error ?? "Copy failed. Copy it manually.",
           "destructive"
         );
       }

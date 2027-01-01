@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { useInRouterContext, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, Bot, FileCode2, Laptop, RefreshCw } from "lucide-react";
+import { AlertCircle, FileCode2, Laptop, RefreshCw } from "lucide-react";
 import { api, ApiClientError, type ApiSchemas } from "@/lib/api";
 import {
   buildBootstrapPrompt,
@@ -8,7 +9,8 @@ import {
 } from "@/lib/agentPrompts";
 import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { Label, Select } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SnippetViewer } from "./SnippetViewer";
 
@@ -27,10 +29,59 @@ function getInitialAgentIdFromUrl(): string | null {
   return params.get("agent_id");
 }
 
-export default function SnippetsPage() {
+function SnippetsPageWithRouter() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedAgentId = searchParams.get("agent_id");
+
+  const handleSelectAgent = useCallback(
+    (agentId: string) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("agent_id", agentId);
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
+
+  return (
+    <SnippetsPageView
+      selectedAgentId={selectedAgentId}
+      onSelectAgent={handleSelectAgent}
+    />
+  );
+}
+
+function SnippetsPageWithoutRouter() {
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(
     getInitialAgentIdFromUrl
   );
+
+  return (
+    <SnippetsPageView
+      selectedAgentId={selectedAgentId}
+      onSelectAgent={setSelectedAgentId}
+    />
+  );
+}
+
+export default function SnippetsPage() {
+  const inRouter = useInRouterContext();
+  return inRouter ? <SnippetsPageWithRouter /> : <SnippetsPageWithoutRouter />;
+}
+
+interface SnippetsPageViewProps {
+  selectedAgentId: string | null;
+  onSelectAgent: (agentId: string) => void;
+}
+
+function SnippetsPageView({
+  selectedAgentId,
+  onSelectAgent,
+}: SnippetsPageViewProps) {
 
   const agentsQuery = useQuery({
     queryKey: ["agents", "snippets-page"],
@@ -56,50 +107,23 @@ export default function SnippetsPage() {
   );
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 flex-1">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">
-            Client Config Snippets
+            Connect an app
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Generate copy-paste configurations for Cursor, Claude Code, Claude
-            Desktop, Windsurf, VS Code / Copilot, Cline / Roo Code, Gemini CLI,
-            Zed, Codex, OpenCode, and curl verification.
+          <p className="mt-1 text-sm text-muted-foreground">
+            Pick your app and paste this into its settings.
           </p>
         </div>
 
-        <div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row sm:items-center">
-          {agents.length > 0 && effectiveAgentId && (
-            <div className="flex min-w-0 items-center gap-2">
-              <label
-                htmlFor="snippets-agent-select"
-                className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground"
-              >
-                <Laptop className="h-3.5 w-3.5" aria-hidden="true" />
-                Agent
-              </label>
-              <select
-                id="snippets-agent-select"
-                aria-label="Select agent"
-                value={effectiveAgentId}
-                onChange={(e) => setSelectedAgentId(e.target.value)}
-                className="h-10 w-full min-w-0 flex-1 truncate rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9 sm:w-[260px] sm:flex-none"
-              >
-                {agents.map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    {agent.machine_display_name} / {agent.display_name} (
-                    {agent.client_type})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+        <div className="flex flex-wrap items-center gap-2">
           <AgentPromptButton
-            label="Bootstrap prompt"
+            label="Setup prompt"
             variant="outline"
-            modalTitle="AI agent bootstrap setup"
-            modalDescription="Install a local gateway, connect to an existing gateway, or auto-detect both."
+            modalTitle="Set up with your AI agent"
+            modalDescription="Install a local gateway, connect to an existing gateway, or decide automatically."
             showBootstrapModes
             initialBootstrapMode="both"
             buildPrompt={({ gatewayUrl, adminPat, bootstrapMode }) =>
@@ -110,6 +134,32 @@ export default function SnippetsPage() {
               })
             }
           />
+          {effectiveAgent && (
+            <AgentPromptButton
+              label="Connect this agent with AI"
+              variant="outline"
+              modalTitle={`Connect ${effectiveAgent.display_name} with AI`}
+              modalDescription="Generate a prompt to provision/verify access and connect this specific agent."
+              buildPrompt={({ gatewayUrl, adminPat }) =>
+                buildClientConnectPrompt({
+                  gatewayUrl,
+                  adminPat,
+                  machine: {
+                    id: effectiveAgent.machine_id,
+                    slug: effectiveAgent.machine_slug,
+                    display_name: effectiveAgent.machine_display_name,
+                  },
+                  agent: {
+                    id: effectiveAgent.id,
+                    slug: effectiveAgent.slug,
+                    display_name: effectiveAgent.display_name,
+                    client_type: effectiveAgent.client_type,
+                    discovery_mode: effectiveAgent.discovery_mode,
+                  },
+                })
+              }
+            />
+          )}
         </div>
       </div>
 
@@ -121,9 +171,12 @@ export default function SnippetsPage() {
       )}
 
       {agentsQuery.isError && (
-        <Card className="border-destructive/40">
-          <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-2.5 text-sm text-destructive">
+        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 text-sm text-status-failed"
+            >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 {agentsQuery.error instanceof ApiClientError
@@ -140,76 +193,54 @@ export default function SnippetsPage() {
               <RefreshCw className="h-3.5 w-3.5" />
               Retry
             </Button>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
 
       {!agentsQuery.isLoading &&
         !agentsQuery.isError &&
         agents.length === 0 && (
-          <Card>
-            <CardContent className="flex flex-col items-center justify-center gap-2 py-12 text-center">
-              <FileCode2 className="h-8 w-8 text-muted-foreground" />
-              <p className="text-sm font-medium">No agents configured yet</p>
-              <p className="max-w-md text-xs text-muted-foreground">
-                Create a machine and agent in Clients or run the Setup Wizard to
-                generate client configuration snippets.
-              </p>
-            </CardContent>
-          </Card>
+          <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border p-10 text-center">
+            <FileCode2 className="h-8 w-8 text-muted-foreground" />
+            <p className="text-sm font-medium">No agents configured yet</p>
+            <p className="max-w-md text-xs text-muted-foreground">
+              Create a machine and agent in Clients or run the Setup Wizard to
+              generate client configuration snippets.
+            </p>
+          </div>
         )}
 
-      {effectiveAgentId && <SnippetViewer agentId={effectiveAgentId} />}
-
-      {/* Placed after SnippetViewer so the Copy button & code remain above the fold at 390px */}
-      <Card className="border-primary/25 bg-accent/25">
-        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 flex-1 items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-card text-primary">
-              <Bot className="h-4 w-4" aria-hidden="true" />
+      {effectiveAgentId && (
+        <Card>
+          <div className="space-y-5 p-4 md:p-5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+              <Label
+                htmlFor="snippets-agent-select"
+                className="flex shrink-0 items-center gap-1.5"
+              >
+                <Laptop className="h-3.5 w-3.5" aria-hidden="true" />
+                Agent
+              </Label>
+              <Select
+                id="snippets-agent-select"
+                aria-label="Select agent"
+                value={effectiveAgentId}
+                onChange={(e) => onSelectAgent(e.target.value)}
+                className="min-w-0 truncate sm:max-w-md sm:flex-1"
+              >
+                {agents.map((agent) => (
+                  <option key={agent.id} value={agent.id}>
+                    {agent.machine_display_name} / {agent.display_name} (
+                    {agent.client_type})
+                  </option>
+                ))}
+              </Select>
             </div>
-            <div className="min-w-0 space-y-0.5">
-              <h2 className="text-sm font-semibold text-foreground">
-                AI agent setup
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Hand a deterministic prompt to your coding agent to run{" "}
-                <code className="font-mono">mcp-for-mcp onboard</code> across
-                every detected CLI without manually editing config files.
-              </p>
-            </div>
-          </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {effectiveAgent && (
-              <AgentPromptButton
-                label="Connect this agent with AI"
-                variant="default"
-                modalTitle={`Connect ${effectiveAgent.display_name} with AI`}
-                modalDescription="Generate a prompt to provision/verify access and connect this specific agent."
-                buildPrompt={({ gatewayUrl, adminPat }) =>
-                  buildClientConnectPrompt({
-                    gatewayUrl,
-                    adminPat,
-                    machine: {
-                      id: effectiveAgent.machine_id,
-                      slug: effectiveAgent.machine_slug,
-                      display_name: effectiveAgent.machine_display_name,
-                    },
-                    agent: {
-                      id: effectiveAgent.id,
-                      slug: effectiveAgent.slug,
-                      display_name: effectiveAgent.display_name,
-                      client_type: effectiveAgent.client_type,
-                      discovery_mode: effectiveAgent.discovery_mode,
-                    },
-                  })
-                }
-              />
-            )}
+            <SnippetViewer agentId={effectiveAgentId} />
           </div>
-        </CardContent>
-      </Card>
+        </Card>
+      )}
     </div>
   );
 }

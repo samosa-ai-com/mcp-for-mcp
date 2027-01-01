@@ -36,28 +36,28 @@ export function getAnnotationBadges(
   if (annotations.destructiveHint === true) {
     badges.push({
       key: "destructiveHint",
-      label: "destructiveHint",
+      label: "Destructive",
       variant: "failed",
     });
   }
   if (annotations.readOnlyHint === true) {
     badges.push({
       key: "readOnlyHint",
-      label: "readOnlyHint",
+      label: "Read-only",
       variant: "healthy",
     });
   }
   if (annotations.idempotentHint === true) {
     badges.push({
       key: "idempotentHint",
-      label: "idempotentHint",
+      label: "Safe to repeat",
       variant: "secondary",
     });
   }
   if (annotations.openWorldHint === true) {
     badges.push({
       key: "openWorldHint",
-      label: "openWorldHint",
+      label: "Uses outside services",
       variant: "degraded",
     });
   }

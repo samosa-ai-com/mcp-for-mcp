@@ -208,6 +208,10 @@ class DetectedSecretDTO(BaseModel):
     reason: str
 
 
+# Each connected app needs its own process, so the usual limit of 3 would shut some apps out.
+PER_SESSION_IMPORT_LIMIT = 16
+
+
 class ImportCandidateDTO(BaseModel):
     source_key: str
     slug: str
@@ -339,6 +343,19 @@ def _scrub_text(text: str, redactor: SecretRedactor) -> str:
     return _TOKEN_SCRUB_RE.sub("[REDACTED]", scrubbed)
 
 
+def _failure_text(exc: BaseException, redactor: SecretRedactor, *, timeout_s: int) -> str:
+    """Say why a test stage failed, also for exceptions that carry no text of their own."""
+    text = _scrub_text(str(exc), redactor).strip()
+    if text:
+        return text
+    if isinstance(exc, TimeoutError):
+        return (
+            f"No answer within {timeout_s} seconds. "
+            "It may still be downloading or starting, so try again"
+        )
+    return f"Stopped with {type(exc).__name__} and no further details"
+
+
 async def _run_preflight_test(
     *,
     item: ImportCommitItemDTO,
@@ -461,7 +478,7 @@ async def _run_preflight_test(
                     status="failed",
                     duration_ms=int((time.monotonic() - s2_t0) * 1000),
                     summary="Transport construction failed",
-                    error=_scrub_text(str(exc), redactor),
+                    error=_failure_text(exc, redactor, timeout_s=timeout_s),
                 )
             )
             for skipped in ("initialize", "discover"):
@@ -509,7 +526,7 @@ async def _run_preflight_test(
                     status="failed",
                     duration_ms=int((time.monotonic() - s3_t0) * 1000),
                     summary="MCP initialize handshake failed",
-                    error=_scrub_text(str(exc), redactor),
+                    error=_failure_text(exc, redactor, timeout_s=timeout_s),
                 )
             )
             stages.append(
@@ -569,7 +586,7 @@ async def _run_preflight_test(
                     status="failed",
                     duration_ms=int((time.monotonic() - s4_t0) * 1000),
                     summary="Capability discovery failed",
-                    error=_scrub_text(str(exc), redactor),
+                    error=_failure_text(exc, redactor, timeout_s=timeout_s),
                 )
             )
             return ImporterServerTestResponseDTO(
@@ -985,6 +1002,9 @@ async def commit_importer_configs(
                 headers_refs_json=json.dumps(item.headers_refs),
                 session_mode=item.session_mode,
                 startup_mode=item.startup_mode,
+                max_sessions=(
+                    PER_SESSION_IMPORT_LIMIT if item.session_mode is SessionMode.PER_SESSION else 3
+                ),
             )
             if created.enabled:
                 await _add_to_registry_isolated(

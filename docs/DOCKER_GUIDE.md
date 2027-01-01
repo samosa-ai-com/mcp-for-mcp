@@ -10,14 +10,12 @@ backup/restore, and upgrades.
 
 | Path | What it needs | Status |
 |---|---|---|
-| **A. Build locally** — `docker compose up -d --build` (§1) | this repository checkout + Docker | **available today** |
-| **B. Published image** — `ghcr.io/samosa-ai-com/mcp-for-mcp` (§2) | a published release | available **after** a `v*.*.*` tag is pushed and `.github/workflows/release.yml` publishes the multi-arch image |
+| **A. Build locally** — `docker compose up -d --build` (§1) | this repository checkout + Docker | always available |
+| **B. Published image** — `docker compose up -d` (§2) | `docker-compose.yml` + Docker | available once a release has been published |
 
-The `docker-compose.yml` in this repository is path A: it has a `build:` section and no `image:`.
-The release workflow runs on tag pushes (`workflow_dispatch` runs are dry-run only) and pushes
-`linux/amd64` + `linux/arm64` images to GHCR. **No image exists until that first tag is
-published**, so `docker compose pull` has nothing to fetch before then — use path A. PyPI is not
-involved in either path.
+One `docker-compose.yml` covers both. Without `--build`, Compose downloads
+`ghcr.io/samosa-ai-com/mcp-for-mcp` for `linux/amd64` or `linux/arm64`; if that image is not
+available, it builds from the checkout instead.
 
 ## What the image contains
 
@@ -38,7 +36,7 @@ Runtime facts:
 - **Entrypoint** `docker/entrypoint.sh` runs migrations + first-boot admin seeding, then `exec`s
   the gateway (details in §3).
 
-## 1. Quickstart A — build from source (available now)
+## 1. Quickstart A — build from source
 
 From a checkout of this repository:
 
@@ -59,9 +57,20 @@ docker compose down -v         # deletes state (state.db, vault key, backups) �
 
 To rebuild after pulling new commits, repeat `docker compose up -d --build`.
 
-## 2. Quickstart B — published GHCR image (release tags)
+## 2. Quickstart B — published GHCR image
 
-Only after a `v*.*.*` tag has been published by the release workflow:
+With Compose, no checkout is needed:
+
+```bash
+curl -fsSLO https://github.com/samosa-ai-com/mcp-for-mcp/releases/latest/download/docker-compose.yml
+export MFM_ADMIN_PASSWORD='choose-a-strong-password'    # first boot only
+docker compose up -d
+curl -fsS http://127.0.0.1:8765/healthz
+```
+
+The file names the image version it was released with. Set `MFM_VERSION` to use another one.
+
+Without Compose:
 
 ```bash
 docker pull ghcr.io/samosa-ai-com/mcp-for-mcp:1.0.0
@@ -75,22 +84,9 @@ docker run -d --name mcp-for-mcp --restart unless-stopped \
 curl -fsS http://127.0.0.1:8765/healthz
 ```
 
-Tags published per release are `1.0.0` (semver), `1.0` (major.minor), `sha-<commit>` and, for
-default-branch builds, `latest`. The entrypoint, seeding rules (§3), `/data` layout (§5) and
+Tags published per release are `1.0.0` (semver), `1.0` (major.minor), `sha-<commit>` and `latest`,
+which is always the newest release. The entrypoint, seeding rules (§3), `/data` layout (§5) and
 healthcheck are identical to path A — it is the same image the compose file builds.
-
-To use Compose with the published image instead of building, add the image to the `gateway`
-service and remove its `build:` block — with both set, `docker compose up` can still fall back to
-a local build, which is not what you want here:
-
-```yaml
-services:
-  gateway:
-    image: ghcr.io/samosa-ai-com/mcp-for-mcp:1.0.0
-    # build:            # removed on purpose: this path always pulls the published image
-    #   context: .
-    ...
-```
 
 GHCR package visibility is a GitHub package setting, not a repository file. If the package is
 private, run `docker login ghcr.io` with a token that has `read:packages` first.
@@ -148,7 +144,7 @@ ports:
   Only do that when (a) an admin password is seeded, and (b) you accept unencrypted bearer
   tokens on the wire. Docker's port publishing also bypasses host firewalls in some setups —
   verify with `nmap`/`ss` from another machine.
-- Add the hostname you use in front to **Settings → Gateway → Allowed Hosts**, or the Host guard
+- Add the hostname you use in front to **Settings → Network → Allowed hosts**, or the Host guard
   answers `403 HOST_NOT_ALLOWED`.
 
 ## 5. What is in `/data`
@@ -273,7 +269,7 @@ docker run --rm -v mfm-data:/data -v "$PWD":/backup alpine \
 
 # 2. Move to the new version.
 docker compose build --pull && docker compose up -d     # path A: rebuild from new source
-# or, path B: set image: to the new tag in docker-compose.yml, then
+# or, path B: download the new release's docker-compose.yml (or set MFM_VERSION), then
 docker compose pull && docker compose up -d
 
 # 3. Verify.
@@ -304,7 +300,7 @@ port bind from the container's point of view.
 |---|---|
 | Container exits immediately with `ERROR: No admin password is configured…` | Seed `MFM_ADMIN_PASSWORD` on first boot, or set `MFM_ALLOW_LOOPBACK_ONLY=1` for a loopback-only deployment (§3) |
 | `docker compose ps` shows `unhealthy` | `docker compose logs gateway`; healthcheck probes `/healthz` inside the container. A slow migration on a huge database can exceed the 15 s start period — raise `start_period` |
-| `403 HOST_NOT_ALLOWED` from a browser | The hostname you use is not in **Settings → Gateway → Allowed Hosts** (or the `Host` header is missing/malformed/duplicate); if the proxy rewrites `Host` to `127.0.0.1`, browser requests can instead hit `403 ORIGIN_NOT_ALLOWED` (§4, LAN guide §0.3) |
+| `403 HOST_NOT_ALLOWED` from a browser | The hostname you use is not in **Settings → Network → Allowed hosts** (or the `Host` header is missing/malformed/duplicate); if the proxy rewrites `Host` to `127.0.0.1`, browser requests can instead hit `403 ORIGIN_NOT_ALLOWED` (§4, LAN guide §0.3) |
 | Permission denied on `/data` after restoring a volume | `docker run --rm -v mfm-data:/data alpine chown -R 10001:10001 /data` |
 | A filesystem server reports an empty directory | It sees the container: add the host mount and point the server at the container path (§6) |
 | Python/Node stdio server cannot start | Both runtimes are bundled (`uv`, `node`, `npx`) — check the command resolves inside the container: `docker compose exec gateway sh -c 'command -v uvx node npx'` |

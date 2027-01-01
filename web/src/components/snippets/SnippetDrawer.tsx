@@ -16,7 +16,7 @@ export function SnippetDrawer({
   open,
   onOpenChange,
   initialToken,
-  title = "Client Config Snippets",
+  title = "Client config snippets",
 }: SnippetDrawerProps) {
   const dialogRef = useDialogFocus({
     open: Boolean(open && agentId),
@@ -47,7 +47,7 @@ export function SnippetDrawer({
             <div>
               <h2 className="text-sm font-semibold">{title}</h2>
               <p className="text-xs text-muted-foreground">
-                Copy ready-to-paste client configs or verify connectivity
+                Copy ready-to-paste client configs or test the connection
               </p>
             </div>
           </div>
@@ -75,7 +75,7 @@ export function SnippetModal({
   open,
   onOpenChange,
   initialToken,
-  title = "Client Config Snippets",
+  title = "Client config snippets",
 }: SnippetDrawerProps) {
   const dialogRef = useDialogFocus({
     open: Boolean(open && agentId),
@@ -97,7 +97,7 @@ export function SnippetModal({
         }
       }}
     >
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-xl border border-border bg-background text-foreground shadow-2xl">
+      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-lg border border-border bg-background text-foreground shadow-2xl">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-foreground">
@@ -106,7 +106,7 @@ export function SnippetModal({
             <div>
               <h2 className="text-sm font-semibold">{title}</h2>
               <p className="text-xs text-muted-foreground">
-                Copy ready-to-paste client configs or verify connectivity
+                Copy ready-to-paste client configs or test the connection
               </p>
             </div>
           </div>

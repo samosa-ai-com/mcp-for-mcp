@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  Activity,
   AlertCircle,
   Check,
   CheckCircle2,
@@ -22,12 +21,15 @@ import {
 } from "lucide-react";
 import { api, ApiClientError, type ApiSchemas } from "@/lib/api";
 import { copyToClipboard } from "@/lib/clipboard";
+import { formatDurationMs } from "@/lib/format";
 import { useSseEvent, type ClientConnectedEvent } from "@/lib/sse";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input, Label } from "@/components/ui/field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs } from "@/components/ui/tabs";
 import { CodeBlock } from "./highlight";
 
 type AgentSnippetsResponseDTO = ApiSchemas["AgentSnippetsResponseDTO"];
@@ -70,7 +72,7 @@ const CLIENT_TABS: { id: ClientTabId; label: string }[] = [
   { id: "zed", label: "Zed" },
   { id: "codex", label: "Codex TOML" },
   { id: "opencode", label: "OpenCode JSON" },
-  { id: "curl", label: "curl Verify" },
+  { id: "curl", label: "curl verify" },
 ];
 
 const CLAUDE_DESKTOP_VARIANTS: {
@@ -153,7 +155,8 @@ export function SnippetViewer({
   const [routeStyle, setRouteStyle] = useState<"unified" | "explicit">("unified");
   const [localToken, setLocalToken] = useState(initialToken);
   const [showToken, setShowToken] = useState(false);
-  const [activeTab, setActiveTab] = useState<ClientTabId>("cursor");
+  // Until someone picks an app, show the one this agent uses.
+  const [chosenTab, setChosenTab] = useState<ClientTabId | null>(null);
   const [desktopVariant, setDesktopVariant] =
     useState<ClaudeDesktopVariant>("remote_http");
   const [clineVariant, setClineVariant] = useState<ClineVariant>("cline");
@@ -171,6 +174,7 @@ export function SnippetViewer({
 
   useEffect(() => {
     setPulseEvent(null);
+    setChosenTab(null);
   }, [agentId]);
 
   const handleClientConnected = useCallback(
@@ -227,6 +231,11 @@ export function SnippetViewer({
     }
     return [...knownTabs, ...extras];
   }, [data?.snippets]);
+
+  const activeTab: ClientTabId =
+    chosenTab ??
+    availableTabs.find((tab) => tab.id === data?.client_type)?.id ??
+    availableTabs[0].id;
 
   const activeSnippet: ClientSnippetDTO | null = useMemo(() => {
     if (!data?.snippets?.length) return null;
@@ -360,23 +369,24 @@ export function SnippetViewer({
         ? err.message
         : "Failed to load client config snippets.";
     return (
-      <Card className="border-destructive/40">
-        <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2.5 text-sm text-destructive">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{message}</span>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void snippetsQuery.refetch()}
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry
-          </Button>
-        </CardContent>
-      </Card>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 text-sm text-status-failed"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{message}</span>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void snippetsQuery.refetch()}
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Retry
+        </Button>
+      </div>
     );
   }
 
@@ -388,511 +398,451 @@ export function SnippetViewer({
 
   return (
     <div className={cn("space-y-5", compact && "space-y-4")}>
-      {/* Agent & Endpoint Summary + Live Pulse */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Laptop className="h-4 w-4 text-muted-foreground" />
-          <span className="font-medium">{data.machine_display_name}</span>
-          <span className="text-muted-foreground">/</span>
-          <span className="font-semibold">{data.agent_display_name}</span>
-          <Badge variant="secondary" className="font-mono text-[11px]">
-            {data.client_type}
-          </Badge>
-          {data.active_token_prefix && (
-            <Badge variant="outline" className="font-mono text-[11px]">
-              prefix: {data.active_token_prefix}…
-            </Badge>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="min-w-0 break-all rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-            {data.endpoint_url}
-          </span>
-          {pulseEvent ? (
-            <Badge variant="healthy" className="shrink-0 whitespace-nowrap gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-status-healthy" />
-              Connected ({pulseEvent.client_name || pulseEvent.transport})
-            </Badge>
-          ) : (
-            <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
-              <Activity className="h-3.5 w-3.5" />
-              Waiting for client handshake…
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Client Tabs & Active Snippet (kept first so config + Copy are above the fold at 390px) */}
       <div className="space-y-3">
-        <div
-          role="tablist"
-          aria-label="Client config formats"
-          className="flex flex-wrap gap-1.5 border-b border-border pb-2"
-        >
-          {availableTabs.map((tab) => {
-            const selected = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                role="tab"
-                type="button"
-                aria-selected={selected}
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "min-h-10 shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
-                  selected
-                    ? "bg-primary-action text-primary-foreground"
-                    : "bg-secondary/60 text-secondary-foreground hover:bg-secondary"
-                )}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        <Tabs
+          label="Client config formats"
+          value={activeTab}
+          onValueChange={setChosenTab}
+          items={availableTabs.map((tab) => ({
+            value: tab.id,
+            label: tab.label,
+          }))}
+        />
 
         {/* Claude Desktop Variant Toggle */}
         {activeTab === "claude_desktop" &&
           desktopVariantsAvailable.length > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-medium text-muted-foreground">
-                Claude Desktop transport mode:
+                Claude Desktop transport
               </span>
-              <div
-                role="group"
-                aria-label="Claude Desktop transport variant"
-                className="flex flex-wrap gap-1"
-              >
-                {desktopVariantsAvailable.map((item) => {
-                  const active = desktopVariant === item.variant;
-                  return (
-                    <button
-                      key={item.variant}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setDesktopVariant(item.variant)}
-                      className={cn(
-                        "min-h-10 whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
-                        active
-                          ? "bg-background text-foreground shadow-xs ring-1 ring-border"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <SegmentedControl
+                label="Claude Desktop transport variant"
+                value={desktopVariant}
+                onValueChange={setDesktopVariant}
+                options={desktopVariantsAvailable.map((item) => ({
+                  value: item.variant,
+                  label: item.label,
+                }))}
+              />
             </div>
           )}
 
         {/* Cline / Roo Code Variant Toggle */}
         {activeTab === "cline" && clineVariantsAvailable.length > 1 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-muted-foreground">
-              Cline / Roo Code format:
+              Cline / Roo Code format
             </span>
-            <div
-              role="group"
-              aria-label="Cline / Roo Code format variant"
-              className="flex flex-wrap gap-1"
-            >
-              {clineVariantsAvailable.map((item) => {
-                const active = clineVariant === item.variant;
-                return (
-                  <button
-                    key={item.variant}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setClineVariant(item.variant)}
-                    className={cn(
-                      "whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      active
-                        ? "bg-background text-foreground shadow-xs ring-1 ring-border"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              label="Cline / Roo Code format variant"
+              value={clineVariant}
+              onValueChange={setClineVariant}
+              options={clineVariantsAvailable.map((item) => ({
+                value: item.variant,
+                label: item.label,
+              }))}
+            />
           </div>
         )}
 
         {/* Codex Variant Toggle */}
         {activeTab === "codex" && codexVariantsAvailable.length > 1 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-muted-foreground">
-              Codex auth format:
+              Codex auth format
             </span>
-            <div
-              role="group"
-              aria-label="Codex auth variant"
-              className="flex flex-wrap gap-1"
-            >
-              {codexVariantsAvailable.map((item) => {
-                const active = codexVariant === item.variant;
-                return (
-                  <button
-                    key={item.variant}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setCodexVariant(item.variant)}
-                    className={cn(
-                      "whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      active
-                        ? "bg-background text-foreground shadow-xs ring-1 ring-border"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              label="Codex auth variant"
+              value={codexVariant}
+              onValueChange={setCodexVariant}
+              options={codexVariantsAvailable.map((item) => ({
+                value: item.variant,
+                label: item.label,
+              }))}
+            />
           </div>
         )}
 
-        {/* Active Snippet Card */}
+        {/* Active snippet */}
         {activeSnippet && (
-          <Card>
-            <CardContent className="space-y-3 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <FileCode2 className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  <span className="truncate font-mono text-xs text-muted-foreground">
-                    {activeSnippet.file_path_hint}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="font-mono text-[10px] uppercase">
-                    {activeSnippet.language}
-                  </Badge>
+          <div className="space-y-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-2">
+                <FileCode2 className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <span className="break-all font-mono text-xs text-muted-foreground">
+                  {activeSnippet.file_path_hint}
+                </span>
+              </div>
+              <div className="flex shrink-0 flex-row-reverse items-center justify-end gap-2 sm:flex-row">
+                <Badge variant="outline" className="font-mono">
+                  {activeSnippet.language}
+                </Badge>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="default"
+                  onClick={() => void handleCopy()}
+                >
+                  {copiedSnippetId === activeSnippet.id ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+
+            {activeSnippet.notes && (
+              <p className="flex items-start gap-2 text-xs text-muted-foreground">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{activeSnippet.notes}</span>
+              </p>
+            )}
+
+            <CodeBlock
+              content={renderedContent}
+              language={activeSnippet.language}
+              aria-label={`${activeSnippet.title} config snippet`}
+            />
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "h-2 w-2 shrink-0 rounded-full",
+                    pulseEvent ? "bg-status-healthy" : "bg-status-unknown"
+                  )}
+                />
+                <span>
+                  {pulseEvent
+                    ? `Connected (${pulseEvent.client_name || pulseEvent.transport})`
+                    : "Waiting for the client to connect…"}
+                </span>
+              </span>
+            </div>
+
+            {/* Live Handshake Verify Section on curl tab */}
+            {activeTab === "curl" && (
+              <div className="space-y-2 border-t border-border pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                    <Terminal className="h-3.5 w-3.5 shrink-0" />
+                    <span className="min-w-0">
+                      Run a connection test against{" "}
+                      <code className="break-all font-mono text-foreground">
+                        {data.endpoint_url}
+                      </code>
+                    </span>
+                  </div>
                   <Button
                     type="button"
                     size="sm"
-                    variant="secondary"
-                    onClick={() => void handleCopy()}
+                    disabled={verifyMutation.isPending}
+                    onClick={handleRunVerify}
                   >
-                    {copiedSnippetId === activeSnippet.id ? (
+                    {verifyMutation.isPending ? (
                       <>
-                        <Check className="h-3.5 w-3.5 text-status-healthy" />
-                        Copied
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Testing…
                       </>
                     ) : (
                       <>
-                        <Copy className="h-3.5 w-3.5" />
-                        Copy
+                        <Play className="h-3.5 w-3.5" />
+                        Run test
                       </>
                     )}
                   </Button>
                 </div>
-              </div>
 
-              {activeSnippet.notes && (
-                <div className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>{activeSnippet.notes}</span>
-                </div>
-              )}
+                {!localToken.trim() && (
+                  <p className="text-xs text-muted-foreground">
+                    Tip: Paste a client token below if the gateway requires a
+                    bearer token for{" "}
+                    <code className="font-mono">/mcp</code>.
+                  </p>
+                )}
 
-              <CodeBlock
-                content={renderedContent}
-                language={activeSnippet.language}
-                aria-label={`${activeSnippet.title} config snippet`}
-              />
-
-              {/* Live Handshake Verify Section on curl tab */}
-              {activeTab === "curl" && (
-                <div className="space-y-3 border-t border-border pt-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <Terminal className="h-3.5 w-3.5" />
-                      <span>
-                        Run a live 4-stage MCP handshake check against{" "}
-                        <code className="font-mono text-foreground">
-                          {data.endpoint_url}
-                        </code>
-                      </span>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={verifyMutation.isPending}
-                      onClick={handleRunVerify}
-                    >
-                      {verifyMutation.isPending ? (
-                        <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          Verifying…
-                        </>
-                      ) : (
-                        <>
-                          <Play className="h-3.5 w-3.5" />
-                          Verify Handshake
-                        </>
-                      )}
-                    </Button>
+                {verifyMutation.isError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 text-xs text-status-failed"
+                  >
+                    <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>
+                      {verifyMutation.error instanceof ApiClientError
+                        ? verifyMutation.error.message
+                        : "Connection test failed."}
+                    </span>
                   </div>
+                )}
 
-                  {!localToken.trim() && (
-                    <p className="text-xs text-muted-foreground">
-                      Tip: Paste a valid client token below if your gateway
-                      requires Bearer authentication for{" "}
-                      <code className="font-mono">/mcp</code>.
-                    </p>
-                  )}
-
-                  {verifyMutation.isError && (
-                    <div
-                      role="alert"
-                      className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-                    >
-                      <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <span>
-                        {verifyMutation.error instanceof ApiClientError
-                          ? verifyMutation.error.message
-                          : "Live handshake check failed."}
+                {verifyMutation.data && (
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "h-2 w-2 shrink-0 rounded-full",
+                          verifyMutation.data.ok
+                            ? "bg-status-healthy"
+                            : "bg-status-failed"
+                        )}
+                      />
+                      <span
+                        className={
+                          verifyMutation.data.ok
+                            ? "text-foreground"
+                            : "text-status-failed"
+                        }
+                      >
+                        {verifyMutation.data.ok ? "Test passed" : "Test failed"}
                       </span>
-                    </div>
-                  )}
-
-                  {verifyMutation.data && (
-                    <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          {verifyMutation.data.ok ? (
-                            <Badge variant="healthy">Handshake Passed</Badge>
-                          ) : (
-                            <Badge variant="failed">Handshake Failed</Badge>
-                          )}
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {verifyMutation.data.transport_tested} ·{" "}
-                            {Math.round(verifyMutation.data.total_duration_ms)} ms
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="grid gap-1.5 sm:grid-cols-2">
-                        {verifyMutation.data.stages.map((stage) => (
-                          <div
-                            key={stage.stage}
-                            className="flex items-start justify-between gap-2 rounded border border-border bg-background px-2.5 py-2 text-xs"
-                          >
-                            <div className="flex min-w-0 items-start gap-1.5">
-                              {stage.status === "passed" ? (
-                                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-healthy" />
-                              ) : stage.status === "failed" ? (
-                                <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-failed" />
-                              ) : (
-                                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                              )}
-                              <div className="min-w-0">
-                                <div className="font-medium capitalize">
-                                  {stage.stage}
-                                </div>
-                                <div className="truncate text-muted-foreground">
-                                  {stage.error || stage.summary}
-                                </div>
-                              </div>
-                            </div>
-                            <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                              {Math.round(stage.duration_ms)}ms
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                    </span>
+                    <span className="font-mono">
+                      {verifyMutation.data.transport_tested} ·{" "}
+                      {formatDurationMs(verifyMutation.data.total_duration_ms)}
+                    </span>
+                    {verifyMutation.data.stages.map((stage) => (
+                      <span
+                        key={stage.stage}
+                        className="inline-flex items-center gap-1"
+                      >
+                        {stage.status === "passed" ? (
+                          <CheckCircle2 className="h-3 w-3 shrink-0 text-muted-foreground" />
+                        ) : stage.status === "failed" ? (
+                          <XCircle className="h-3 w-3 shrink-0 text-status-failed" />
+                        ) : (
+                          <AlertCircle className="h-3 w-3 shrink-0 text-muted-foreground" />
+                        )}
+                        <span className="font-medium capitalize">
+                          {stage.stage}
+                        </span>
+                        <span
+                          className={
+                            stage.status === "failed"
+                              ? "text-status-failed"
+                              : undefined
+                          }
+                        >
+                          {stage.error || stage.summary}
+                        </span>
+                        <span className="tabular-nums">
+                          ({formatDurationMs(stage.duration_ms)})
+                        </span>
+                      </span>
+                    ))}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         )}
       </div>
 
-      {/* Gateway Address, Endpoint Variant & Local Token Controls */}
-      <Card>
-        <CardHeader className={cn("pb-3", compact && "p-4 pb-2")}>
-          <CardTitle className="text-sm font-medium">
-            Connection &amp; Token Settings
-          </CardTitle>
-        </CardHeader>
-        <CardContent className={cn("space-y-4", compact && "p-4 pt-0")}>
-          {/* Gateway Address Presets + Custom Input */}
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span
-                id={`gateway-addr-label-${agentId}`}
-                className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
-              >
-                <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-                Gateway Address
+      {/* Address and token controls */}
+      <div className="space-y-4 border-t border-border pt-4">
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold tracking-tight">
+            Address and token
+          </h2>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <Laptop className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {data.machine_display_name} / {data.agent_display_name}
               </span>
-              <span className="min-w-0 break-all font-mono text-xs text-muted-foreground">
-                Endpoint:{" "}
-                <strong className="text-foreground">{data.endpoint_url}</strong>
+            </span>
+            <span>
+              <Badge variant="secondary" className="font-mono">
+                {data.client_type}
+              </Badge>
+            </span>
+            {data.active_token_prefix && (
+              <span>
+                active token prefix{" "}
+                <code className="break-all font-mono">
+                  {data.active_token_prefix}…
+                </code>
               </span>
-            </div>
-
-            {data.candidate_base_urls.length > 0 && (
-              <div
-                className="flex flex-wrap gap-2"
-                role="group"
-                aria-labelledby={`gateway-addr-label-${agentId}`}
-              >
-                {data.candidate_base_urls.map((candidate) => {
-                  const isSelected = activeBaseUrl === candidate.url;
-                  return (
-                    <button
-                      key={`${candidate.kind}-${candidate.url}`}
-                      type="button"
-                      onClick={() => handleSelectPresetUrl(candidate.url)}
-                      aria-pressed={isSelected}
-                      className={cn(
-                        "inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
-                        isSelected
-                          ? "border-primary bg-primary/10 font-medium text-blue-700 dark:text-blue-300"
-                          : "border-border bg-background text-foreground hover:bg-accent"
-                      )}
-                    >
-                      <span className="shrink-0 whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                        {candidateKindBadge(candidate.kind)}
-                      </span>
-                      <span className="min-w-0 break-all font-mono">{candidate.url}</span>
-                    </button>
-                  );
-                })}
-              </div>
             )}
+          </p>
+        </div>
 
-            <form
-              onSubmit={handleApplyCustomUrl}
-              className="flex flex-col gap-2 sm:flex-row sm:items-center"
+        {/* Gateway address Presets + Custom Input */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span
+              id={`gateway-addr-label-${agentId}`}
+              className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
             >
-              <input
-                type="url"
-                aria-label="Custom gateway base URL"
-                value={customUrlInput}
-                onChange={(e) => {
-                  setCustomUrlInput(e.target.value);
-                  if (customUrlError) setCustomUrlError(null);
-                }}
-                placeholder="http://127.0.0.1:8765"
-                className="h-10 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:flex-1"
-              />
-              <Button type="submit" variant="outline" size="sm">
-                Apply URL
-              </Button>
-            </form>
-            {customUrlError && (
-              <p className="text-xs text-destructive" role="alert">
-                {customUrlError}
-              </p>
-            )}
+              <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+              Gateway address
+            </span>
+            <span className="min-w-0 break-all font-mono text-xs text-muted-foreground">
+              Endpoint:{" "}
+              <strong className="text-foreground">{data.endpoint_url}</strong>
+            </span>
           </div>
 
-          {/* Endpoint Variant Toggle (Unified vs Explicit) */}
-          {hasExplicitVariant && (
-            <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-muted-foreground">
-                Endpoint Route Style
-              </span>
-              <div
-                className="inline-flex max-w-full flex-wrap rounded-md border border-border bg-muted/40 p-0.5 sm:flex-nowrap"
-                role="group"
-                aria-label="Endpoint route style"
-              >
-                <button
-                  type="button"
-                  onClick={() => setRouteStyle("unified")}
-                  aria-pressed={routeStyle === "unified"}
-                  className={cn(
-                    "min-h-10 whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
-                    routeStyle === "unified"
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Unified (<span className="font-mono">/mcp</span>)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRouteStyle("explicit")}
-                  aria-pressed={routeStyle === "explicit"}
-                  className={cn(
-                    "min-h-10 max-w-full break-all rounded px-2.5 py-1 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
-                    routeStyle === "explicit"
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Explicit (
-                  <span className="font-mono">
-                    /p/{data.machine_slug}/{data.agent_slug}/mcp
-                  </span>
-                  )
-                </button>
-              </div>
+          {data.candidate_base_urls.length > 0 && (
+            <div
+              className="flex flex-wrap gap-2"
+              role="group"
+              aria-labelledby={`gateway-addr-label-${agentId}`}
+            >
+              {data.candidate_base_urls.map((candidate) => {
+                const isSelected = activeBaseUrl === candidate.url;
+                return (
+                  <button
+                    key={`${candidate.kind}-${candidate.url}`}
+                    type="button"
+                    onClick={() => handleSelectPresetUrl(candidate.url)}
+                    aria-pressed={isSelected}
+                    className={cn(
+                      "inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0",
+                      isSelected
+                        ? "border-primary bg-primary/10 font-medium text-accent-foreground"
+                        : "border-border bg-transparent text-foreground hover:bg-accent"
+                    )}
+                  >
+                    <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">
+                      {candidateKindBadge(candidate.kind)}
+                    </span>
+                    <span className="min-w-0 break-all font-mono">{candidate.url}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
 
-          {/* Local-only Token Input */}
+          <form
+            onSubmit={handleApplyCustomUrl}
+            className="flex flex-col gap-2 sm:flex-row sm:items-center"
+          >
+            <Input
+              type="url"
+              aria-label="Custom gateway base URL"
+              value={customUrlInput}
+              onChange={(e) => {
+                setCustomUrlInput(e.target.value);
+                if (customUrlError) setCustomUrlError(null);
+              }}
+              placeholder="http://127.0.0.1:8765"
+              controlSize="sm"
+              mono
+              aria-invalid={customUrlError ? true : undefined}
+              className="min-w-0 sm:flex-1"
+            />
+            <Button type="submit" variant="outline" size="sm">
+              Apply URL
+            </Button>
+          </form>
+          {customUrlError && (
+            <p className="text-xs text-status-failed" role="alert">
+              {customUrlError}
+            </p>
+          )}
+        </div>
+
+        {/* Endpoint Variant Toggle (Unified vs Explicit) */}
+        {hasExplicitVariant && (
           <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor={`snippet-token-${agentId}`}
-                className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
-              >
-                <KeyRound className="h-3.5 w-3.5" />
-                Client Bearer Token (local browser memory only)
-              </label>
-              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground">
-                <ShieldCheck className="h-3 w-3 text-status-healthy" />
-                Never sent to /snippets
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                id={`snippet-token-${agentId}`}
-                type={showToken ? "text" : "password"}
-                aria-label="Client bearer token"
-                value={localToken}
-                onChange={(e) => setLocalToken(e.target.value)}
-                placeholder="YOUR_MFM_TOKEN"
-                autoComplete="off"
-                spellCheck={false}
-                className="h-10 flex-1 rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8"
-              />
+            <span className="block text-xs font-medium text-muted-foreground">
+              Endpoint route style
+            </span>
+            <SegmentedControl
+              label="Endpoint route style"
+              value={routeStyle}
+              onValueChange={setRouteStyle}
+              options={[
+                {
+                  value: "unified",
+                  label: (
+                    <>
+                      Unified (<span className="font-mono">/mcp</span>)
+                    </>
+                  ),
+                },
+                {
+                  value: "explicit",
+                  label: (
+                    <>
+                      Explicit (
+                      <span className="font-mono">
+                        /p/{data.machine_slug}/{data.agent_slug}/mcp
+                      </span>
+                      )
+                    </>
+                  ),
+                },
+              ]}
+            />
+          </div>
+        )}
+
+        {/* Local-only Token Input */}
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label
+              htmlFor={`snippet-token-${agentId}`}
+              className="flex items-center gap-1.5"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              Client bearer token (kept in this tab only)
+            </Label>
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-muted-foreground">
+              <ShieldCheck className="h-3 w-3" />
+              Not saved anywhere
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Input
+              id={`snippet-token-${agentId}`}
+              type={showToken ? "text" : "password"}
+              aria-label="Client bearer token"
+              value={localToken}
+              onChange={(e) => setLocalToken(e.target.value)}
+              placeholder="YOUR_MFM_TOKEN"
+              autoComplete="off"
+              spellCheck={false}
+              controlSize="sm"
+              mono
+              className="min-w-0 flex-1"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label={showToken ? "Hide token" : "Show token"}
+              onClick={() => setShowToken((v) => !v)}
+            >
+              {showToken ? (
+                <EyeOff className="h-3.5 w-3.5" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" />
+              )}
+            </Button>
+            {localToken.length > 0 && (
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                aria-label={showToken ? "Hide token" : "Show token"}
-                onClick={() => setShowToken((v) => !v)}
+                onClick={() => setLocalToken("")}
               >
-                {showToken ? (
-                  <EyeOff className="h-3.5 w-3.5" />
-                ) : (
-                  <Eye className="h-3.5 w-3.5" />
-                )}
+                Clear
               </Button>
-              {localToken.length > 0 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setLocalToken("")}
-                >
-                  Clear
-                </Button>
-              )}
-            </div>
+            )}
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </div>
   );
 }

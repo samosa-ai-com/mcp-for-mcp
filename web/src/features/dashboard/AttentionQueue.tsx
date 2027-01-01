@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, RotateCw } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Power, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button-variants";
+import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { pushToast } from "@/components/ui/toast";
 import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { formatFreeTextHint } from "./attention";
 
 type AttentionItemDTO = ApiSchemas["AttentionItemDTO"];
 type OverviewServerDTO = ApiSchemas["OverviewServerDTO"];
@@ -18,32 +20,61 @@ export interface AttentionQueueProps {
 
 export function AttentionQueue({ items, servers }: AttentionQueueProps) {
   const queryClient = useQueryClient();
-  const [restartingId, setRestartingId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const disabledServerIds = new Set(
+    servers.filter((server) => !server.enabled).map((server) => server.id)
+  );
+  const isDisabledItem = (item: AttentionItemDTO) =>
+    item.kind === "server_disabled" ||
+    (item.target_type === "server" && disabledServerIds.has(item.target_id));
+
+  const apiProblemItems = items.filter((item) => !isDisabledItem(item));
+  const apiDisabledItems = items.filter(isDisabledItem);
+  const handledDisabledIds = new Set(
+    apiDisabledItems.map((item) => item.target_id)
+  );
 
   const existingTargets = new Set(items.map((item) => item.target_id));
-  const derivedServerAlerts: AttentionItemDTO[] = servers
+  const derivedProblemItems: AttentionItemDTO[] = servers
     .filter(
-      (srv) =>
-        !existingTargets.has(srv.id) &&
-        (!srv.enabled || srv.health_state === "failed" || srv.health_state === "degraded")
+      (server) =>
+        server.enabled &&
+        !existingTargets.has(server.id) &&
+        (server.health_state === "failed" ||
+          server.health_state === "degraded")
     )
-    .map((srv) => ({
-      kind: !srv.enabled ? "server_disabled" : `server_${srv.health_state}`,
-      severity: srv.health_state === "failed" ? "error" : "warning",
-      title: `${srv.display_name} (${srv.slug})`,
-      message: !srv.enabled
-        ? "Upstream server is disabled."
-        : `Upstream server health is ${srv.health_state}.`,
+    .map((server) => ({
+      kind: `server_${server.health_state}`,
+      severity: server.health_state === "failed" ? "error" : "warning",
+      title: `${server.display_name} (${server.slug})`,
+      message: `Server health is ${server.health_state}.`,
       target_type: "server",
-      target_id: srv.id,
-      action_hint: !srv.enabled ? "Enable in Servers" : "Restart or inspect stderr",
+      target_id: server.id,
+      action_hint: "",
     }));
 
-  const combinedItems = [...items, ...derivedServerAlerts];
+  const derivedDisabledItems: AttentionItemDTO[] = servers
+    .filter(
+      (server) => !server.enabled && !handledDisabledIds.has(server.id)
+    )
+    .map((server) => ({
+      kind: "server_disabled",
+      severity: "info",
+      title: server.display_name,
+      message: "This server is turned off.",
+      target_type: "server",
+      target_id: server.id,
+      action_hint: "",
+    }));
+
+  const problemItems = [...apiProblemItems, ...derivedProblemItems];
+  const disabledItems = [...apiDisabledItems, ...derivedDisabledItems];
+  const combinedItems = [...problemItems, ...disabledItems];
 
   async function handleRestart(serverId: string, title: string) {
-    if (restartingId) return;
-    setRestartingId(serverId);
+    if (busyId) return;
+    setBusyId(serverId);
     try {
       await api.post(`/api/v1/servers/${encodeURIComponent(serverId)}/restart`);
       pushToast(`Restart requested for ${title}`);
@@ -53,96 +84,123 @@ export function AttentionQueue({ items, servers }: AttentionQueueProps) {
         err instanceof ApiClientError ? err.message : "Failed to restart server";
       pushToast(msg, "destructive");
     } finally {
-      setRestartingId(null);
+      setBusyId(null);
     }
+  }
+
+  async function handleTurnOn(serverId: string, title: string) {
+    if (busyId) return;
+    setBusyId(serverId);
+    try {
+      await api.patch(`/api/v1/servers/${encodeURIComponent(serverId)}`, {
+        enabled: true,
+      });
+      pushToast(`Turned on ${title}`);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["overview"] }),
+        queryClient.invalidateQueries({ queryKey: ["servers"] }),
+      ]);
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to turn on server";
+      pushToast(msg, "destructive");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  if (combinedItems.length === 0) {
+    return null;
   }
 
   return (
     <Card className="min-w-0">
       <CardHeader className="pb-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <CardTitle>Attention Queue</CardTitle>
-            <CardDescription>
-              Unhealthy upstreams, disabled servers, and policy hints
-            </CardDescription>
-          </div>
-          <Badge variant={combinedItems.length > 0 ? "degraded" : "healthy"}>
-            {combinedItems.length} {combinedItems.length === 1 ? "item" : "items"}
-          </Badge>
-        </div>
+        <CardTitle>Needs attention</CardTitle>
       </CardHeader>
-      <CardContent>
-        {combinedItems.length === 0 ? (
-          <div className="flex items-center gap-2.5 rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-status-healthy" />
-            <span>All upstream servers and agent policies are nominal.</span>
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {combinedItems.map((item, index) => (
-              <div
-                key={`${item.target_type}-${item.target_id}-${index}`}
-                className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-background/60 p-3 sm:flex-row sm:items-center"
-              >
-                <div className="flex min-w-0 items-start gap-2.5">
-                  {item.severity === "error" ? (
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-status-failed" />
-                  ) : item.severity === "warning" ? (
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-degraded" />
-                  ) : (
-                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+      <ul className="divide-y divide-border border-t border-border">
+        {combinedItems.map((item, index) => {
+          const hint = formatFreeTextHint(item.action_hint);
+          const isDisabledServer = isDisabledItem(item);
+          const dotClass = isDisabledServer
+            ? "bg-status-disabled"
+            : item.severity === "error"
+              ? "bg-status-failed"
+              : item.severity === "warning"
+                ? "bg-status-degraded"
+                : "bg-primary";
+
+          return (
+            <li
+              key={`${item.target_type}-${item.target_id}-${index}`}
+              className="flex flex-col gap-3 px-5 py-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="flex min-w-0 items-start gap-2.5">
+                <span
+                  className={cn(
+                    "mt-1.5 h-2 w-2 shrink-0 rounded-full",
+                    dotClass
                   )}
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium">{item.title}</span>
-                      <Badge
-                        variant={
-                          item.severity === "error"
-                            ? "failed"
-                            : item.severity === "warning"
-                              ? "degraded"
-                              : "secondary"
-                        }
-                      >
-                        {item.severity}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground">{item.message}</p>
-                    {item.action_hint && (
-                      <p className="text-[11px] text-muted-foreground/80">
-                        Hint: {item.action_hint}
-                      </p>
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold">{item.title}</span>
+                    {isDisabledServer && (
+                      <span className="text-xs text-muted-foreground">Off</span>
                     )}
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    {item.message}
+                  </p>
+                  {hint && (
+                    <p className="text-xs text-muted-foreground">{hint}</p>
+                  )}
                 </div>
+              </div>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  {item.target_type === "server" && (
+              <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+                {item.target_type === "server" &&
+                  (isDisabledServer ? (
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={restartingId === item.target_id}
-                      onClick={() => handleRestart(item.target_id, item.title)}
+                      disabled={busyId === item.target_id}
+                      onClick={() => handleTurnOn(item.target_id, item.title)}
                     >
-                      <RotateCw className="h-3.5 w-3.5" />
+                      <Power className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>
-                        {restartingId === item.target_id ? "Restarting..." : "Restart"}
+                        {busyId === item.target_id ? "Turning on…" : "Turn on"}
                       </span>
                     </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busyId === item.target_id}
+                      onClick={() => handleRestart(item.target_id, item.title)}
+                    >
+                      <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {busyId === item.target_id ? "Restarting…" : "Restart"}
+                      </span>
+                    </Button>
+                  ))}
+                <Link
+                  to={item.target_type === "agent" ? "/clients" : "/servers"}
+                  className={cn(
+                    buttonVariants({ variant: "outline", size: "sm" })
                   )}
-                  <Link
-                    to={item.target_type === "agent" ? "/clients" : "/servers"}
-                    className="inline-flex h-8 items-center rounded-md border border-border px-2.5 text-xs font-medium hover:bg-accent hover:text-accent-foreground"
-                  >
-                    Inspect
-                  </Link>
-                </div>
+                >
+                  Inspect
+                </Link>
               </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
+            </li>
+          );
+        })}
+      </ul>
     </Card>
   );
 }

@@ -32,8 +32,8 @@ recipes below adds a login of its own.
 
 Set the password before you publish anything:
 
-- **UI:** Settings → **Admin Password** (the badge reads *Loopback Unlocked* until one is set),
-  or the setup wizard's *Network & Security* step.
+- **UI:** Settings → **Admin password** (the badge reads *No password, this computer only* until one is set),
+  or the setup wizard's *Network and security* step.
 - **API:** `POST /api/v1/auth/password` — allowed while the request still comes from loopback.
 
 If you instead bind a non-loopback address (`mcp-for-mcp serve --lan`), the password is
@@ -67,7 +67,7 @@ from admin authentication so the UI can render the login screen.)
 For any hostname you will put in front (a Tailscale MagicDNS name, `mcp.lan`,
 `gateway.home.arpa`, …):
 
-- **UI:** Settings → Gateway → **Allowed Hosts** → add the hostname (no scheme, no port).
+- **UI:** Settings → Network → **Allowed hosts** → add the hostname (no scheme, no port).
 - **API:** `PATCH /api/v1/settings` with `{"allowed_hosts": ["localhost","127.0.0.1","mcp.lan"]}`.
 
 Symptom if you skip it: every proxied request whose `Host` is not in Allowed Hosts (as well as

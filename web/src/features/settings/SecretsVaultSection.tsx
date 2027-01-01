@@ -1,20 +1,15 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  FileText,
-  KeyRound,
-  Plus,
-  ShieldAlert,
-  Trash2,
-} from "lucide-react";
-import { api, ApiClientError } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { AlertTriangle, ShieldAlert, Trash2 } from "lucide-react";
+import { api, ApiClientError, type ApiSchemas } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Checkbox, Input, Label, Textarea } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
+import { useMediaQuery } from "@/lib/useMediaQuery";
+import { useSettingsDraftState } from "./draft";
 import {
   formatErrorMessage,
   parseDotenvPreview,
@@ -24,27 +19,68 @@ import {
   type SecretListResponseDTO,
   type SecretPutRequest,
   type SecretPutResponse,
+  type VaultHealthDTO,
 } from "./utils";
+
+type SecretSummary = ApiSchemas["SecretListResponseDTO"]["items"][number];
+
+const PATH_PATTERN = /(?:~?\/[^\s()]+|[A-Za-z]:\\[^\s()]+)/g;
+
+function extractVaultPaths(vaultHealth: VaultHealthDTO): string[] {
+  const paths = new Set<string>();
+  for (const text of [vaultHealth.detail, vaultHealth.env_file_detail]) {
+    if (!text) continue;
+    for (const match of text.matchAll(PATH_PATTERN)) {
+      const candidate = match[0].replace(/[.,;:]+$/, "");
+      if (candidate) paths.add(candidate);
+    }
+  }
+  return Array.from(paths);
+}
 
 export function SecretsVaultSection() {
   const queryClient = useQueryClient();
   const valueInputRef = useRef<HTMLInputElement | null>(null);
 
   // Single secret write-only form state
-  const [secretName, setSecretName] = useState("");
-  const [secretValue, setSecretValue] = useState("");
-  const [secretDescription, setSecretDescription] = useState("");
+  const [secretName, setSecretName] = useSettingsDraftState(
+    "secrets.name",
+    ""
+  );
+  const [secretValue, setSecretValue] = useSettingsDraftState(
+    "secrets.value",
+    ""
+  );
+  const [secretDescription, setSecretDescription] = useSettingsDraftState(
+    "secrets.description",
+    ""
+  );
   const [putError, setPutError] = useState<string | null>(null);
 
   // Bulk .env paste state
-  const [dotenvText, setDotenvText] = useState("");
-  const [bulkOverwrite, setBulkOverwrite] = useState(false);
+  const [dotenvText, setDotenvText] = useSettingsDraftState(
+    "secrets.dotenv",
+    ""
+  );
+  const [bulkOverwrite, setBulkOverwrite] = useSettingsDraftState(
+    "secrets.overwrite",
+    false
+  );
   const [bulkResult, setBulkResult] = useState<SecretBulkEnvResponse | null>(
     null
   );
   const [bulkError, setBulkError] = useState<string | null>(null);
 
-  // Delete in-use error state
+  const [secretToDelete, setSecretToDelete] = useState<SecretSummary | null>(
+    null
+  );
+  const secretToDeleteUsers = [
+    ...new Set(
+      secretToDelete?.referenced_by.map((ref) => ref.server_display_name)
+    ),
+  ];
+
+  // Delete failed, or a server started to use the secret in the meantime
   const [deleteError, setDeleteError] = useState<{
     name: string;
     message: string;
@@ -163,42 +199,87 @@ export function SecretsVaultSection() {
   };
 
   const vaultHealth = secretsQuery.data?.vault_health;
+  const vaultPaths = vaultHealth ? extractVaultPaths(vaultHealth) : [];
   const secrets = secretsQuery.data?.items ?? [];
+  const isTableWidth = useMediaQuery("(min-width: 640px)", true);
+  const showStorageColumn = new Set(secrets.map((secret) => secret.backend)).size > 1;
+
+  const renderUsedBy = (secret: SecretSummary) =>
+    secret.referenced_by.length === 0 ? (
+      <span className="text-muted-foreground">Unused</span>
+    ) : (
+      <div className="flex flex-wrap gap-x-2 gap-y-0.5">
+        {secret.referenced_by.map((ref) => (
+          <span
+            key={`${ref.server_id}-${ref.field}-${ref.key}`}
+            className="break-all font-mono text-xs text-muted-foreground"
+            title={`${ref.server_display_name} (${ref.field}:${ref.key})`}
+          >
+            {ref.server_slug}
+          </span>
+        ))}
+      </div>
+    );
+
+  const renderActions = (secret: SecretSummary) => (
+    <div className="inline-flex items-center justify-end gap-1">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setSecretName(secret.name);
+          setSecretValue("");
+          setSecretDescription(secret.description ?? "");
+          valueInputRef.current?.focus();
+        }}
+      >
+        Replace
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        aria-label={`Delete secret ${secret.name}`}
+        disabled={deleteSecretMutation.isPending}
+        className="w-10 px-0 sm:w-8"
+        onClick={() => {
+          setDeleteError(null);
+          setSecretToDelete(secret);
+        }}
+      >
+        <Trash2 className="h-3.5 w-3.5 text-status-failed" />
+      </Button>
+    </div>
+  );
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-foreground">
-            <KeyRound className="h-4 w-4" />
-          </div>
-          <div>
-            <CardTitle className="text-base">Secrets Vault</CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Write-only credential storage referenced via{" "}
-              <code className="font-mono text-foreground">
-                {"${secret:NAME}"}
-              </code>
-              . Plaintext values are never returned by the API.
-            </p>
-          </div>
+    <Card className="min-w-0">
+      <div className="space-y-6 p-4 md:p-6">
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold tracking-tight">Secrets</h2>
+          <p className="text-xs text-muted-foreground">
+            Store secrets and reference them as{" "}
+            <code className="font-mono text-foreground">
+              {"${secret:NAME}"}
+            </code>
+            . Saved values cannot be shown again.
+          </p>
         </div>
-      </CardHeader>
 
-      <CardContent className="space-y-6">
         {secretsQuery.isLoading ? (
-          <div className="space-y-2" aria-label="Loading secrets vault">
-            <Skeleton className="h-14 w-full" />
+          <div className="space-y-2" aria-label="Loading secrets">
+            <Skeleton className="h-10 w-full" />
             <Skeleton className="h-24 w-full" />
           </div>
         ) : secretsQuery.isError ? (
-          <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-status-failed">
             <div className="flex items-center gap-2">
               <ShieldAlert className="h-4 w-4 shrink-0" />
               <span>
                 {formatErrorMessage(
                   secretsQuery.error,
-                  "Failed to load secrets vault."
+                  "Failed to load secrets."
                 )}
               </span>
             </div>
@@ -213,49 +294,59 @@ export function SecretsVaultSection() {
           </div>
         ) : (
           <>
-            {vaultHealth && (
-              <div
-                data-testid="vault-health-banner"
-                className={`flex flex-wrap items-start justify-between gap-3 rounded-lg border px-4 py-3 text-xs ${
-                  vaultHealth.available
-                    ? "border-status-healthy/30 bg-status-healthy/10 text-foreground"
-                    : "border-status-degraded/40 bg-status-degraded/10 text-foreground"
-                }`}
-              >
-                <div className="flex items-start gap-2.5">
-                  {vaultHealth.available ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-status-healthy" />
-                  ) : (
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-degraded" />
-                  )}
-                  <div className="space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2 font-medium">
-                      <span>{vaultHealth.banner_title}</span>
-                      <Badge variant="outline" className="font-mono text-[11px]">
-                        backend: {vaultHealth.active_backend}
-                      </Badge>
+            {vaultHealth &&
+              (vaultHealth.available ? (
+                <div data-testid="vault-health-banner" className="space-y-1">
+                  <div className="flex items-start gap-2 text-xs">
+                    <span
+                      className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-status-healthy"
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-foreground">
+                        {vaultHealth.active_backend === "encrypted_file"
+                          ? "Stored encrypted on this computer"
+                          : vaultHealth.active_backend === "keychain"
+                            ? "Stored in this computer's keychain"
+                            : vaultHealth.detail}
+                      </p>
+                      {vaultPaths.map((path) => (
+                        <p
+                          key={path}
+                          className="break-all font-mono text-xs text-muted-foreground"
+                        >
+                          {path}
+                        </p>
+                      ))}
                     </div>
-                    <p className="text-muted-foreground">{vaultHealth.detail}</p>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  data-testid="vault-health-banner"
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-md border border-status-degraded/40 bg-status-degraded/10 px-3 py-2.5 text-xs text-foreground"
+                >
+                  <AlertTriangle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-status-degraded"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 space-y-0.5 break-words">
+                    <p className="font-medium">{vaultHealth.banner_title}</p>
+                    <p className="text-status-degraded">{vaultHealth.detail}</p>
                     {vaultHealth.env_file_detail && (
-                      <p className="text-muted-foreground">
+                      <p className="text-status-degraded">
                         {vaultHealth.env_file_detail}
                       </p>
                     )}
                   </div>
                 </div>
-                <Badge
-                  variant={vaultHealth.available ? "healthy" : "degraded"}
-                  className="shrink-0"
-                >
-                  {vaultHealth.available ? "Healthy" : "Degraded"}
-                </Badge>
-              </div>
-            )}
+              ))}
 
             {deleteError && (
               <div
                 role="alert"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-xs text-destructive"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-status-failed"
               >
                 <div className="flex items-center gap-2">
                   <ShieldAlert className="h-4 w-4 shrink-0" />
@@ -275,7 +366,7 @@ export function SecretsVaultSection() {
                         })
                       }
                     >
-                      Force Delete
+                      Delete anyway
                     </Button>
                   )}
                   <Button
@@ -291,93 +382,73 @@ export function SecretsVaultSection() {
             )}
 
             {secrets.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 No secrets stored yet. Add one below or paste a{" "}
                 <code className="font-mono">.env</code> block.
-              </div>
+              </p>
+            ) : !isTableWidth ? (
+              <ul
+                aria-label="Secrets"
+                className="divide-y divide-border border-t border-border text-xs"
+              >
+                {secrets.map((secret) => (
+                  <li key={secret.name} className="space-y-1.5 py-3">
+                    <p className="break-all font-mono font-medium">
+                      {secret.name}
+                    </p>
+                    {secret.description && (
+                      <p className="text-muted-foreground">
+                        {secret.description}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap gap-x-1.5 text-muted-foreground">
+                        {secret.referenced_by.length > 0 && <span>Used by</span>}
+                        {renderUsedBy(secret)}
+                        {showStorageColumn && <span>({secret.backend})</span>}
+                      </div>
+                      {renderActions(secret)}
+                    </div>
+                  </li>
+                ))}
+              </ul>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full border-collapse text-left text-xs">
+              <div className="w-full overflow-x-auto">
+                <table className="w-full table-fixed border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-border bg-muted/40 text-muted-foreground">
-                      <th className="px-3 py-2.5 font-medium">Name</th>
-                      <th className="px-3 py-2.5 font-medium">Value</th>
-                      <th className="px-3 py-2.5 font-medium">Backend</th>
-                      <th className="px-3 py-2.5 font-medium">
-                        Referenced By
-                      </th>
-                      <th className="px-3 py-2.5 font-medium">Description</th>
-                      <th className="px-3 py-2.5 text-right font-medium">
+                    <tr className="border-b border-border text-muted-foreground">
+                      <th className="w-[28%] px-2 py-2 font-medium">Name</th>
+                      <th className="w-[24%] px-2 py-2 font-medium">Used by</th>
+                      <th className="px-2 py-2 font-medium">Description</th>
+                      {showStorageColumn && (
+                        <th className="w-[16%] px-2 py-2 font-medium">
+                          Storage
+                        </th>
+                      )}
+                      <th className="w-[8rem] px-2 py-2 text-right font-medium">
                         Actions
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {secrets.map((secret) => (
-                      <tr key={secret.name} className="hover:bg-muted/20">
-                        <td className="whitespace-nowrap px-3 py-2.5 font-mono font-medium">
+                      <tr key={secret.name}>
+                        <td className="break-all px-2 py-2.5 font-mono font-medium">
                           {secret.name}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 font-mono tracking-widest text-muted-foreground">
-                          {secret.masked_indicator || "••••••••"}
+                        <td className="px-2 py-2.5">
+                          {renderUsedBy(secret)}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5">
-                          <Badge variant="outline" className="font-mono text-[11px]">
+                        <td className="break-words px-2 py-2.5 text-muted-foreground">
+                          {secret.description || "None"}
+                        </td>
+                        {showStorageColumn && (
+                          <td className="break-all px-2 py-2.5 font-mono text-muted-foreground">
                             {secret.backend}
-                          </Badge>
-                        </td>
-                        <td className="px-3 py-2.5">
-                          {secret.referenced_by.length === 0 ? (
-                            <span className="text-muted-foreground">Unused</span>
-                          ) : (
-                            <div className="flex flex-wrap gap-1">
-                              {secret.referenced_by.map((ref) => (
-                                <Badge
-                                  key={`${ref.server_id}-${ref.field}-${ref.key}`}
-                                  variant="secondary"
-                                  className="font-mono text-[11px]"
-                                  title={`${ref.server_display_name} (${ref.field}:${ref.key})`}
-                                >
-                                  {ref.server_slug}
-                                </Badge>
-                              ))}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 text-muted-foreground">
-                          {secret.description ?? "—"}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => {
-                                setSecretName(secret.name);
-                                setSecretValue("");
-                                setSecretDescription(secret.description ?? "");
-                                valueInputRef.current?.focus();
-                              }}
-                            >
-                              Rotate / Update
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`Delete secret ${secret.name}`}
-                              disabled={deleteSecretMutation.isPending}
-                              onClick={() =>
-                                deleteSecretMutation.mutate({
-                                  name: secret.name,
-                                  force: false,
-                                })
-                              }
-                            >
-                              <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                            </Button>
-                          </div>
+                          </td>
+                        )}
+                        <td className="px-2 py-2.5 text-right">
+                          {renderActions(secret)}
                         </td>
                       </tr>
                     ))}
@@ -388,71 +459,58 @@ export function SecretsVaultSection() {
           </>
         )}
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="border-t border-border pt-6">
           <form
             onSubmit={handlePutSubmit}
-            className="space-y-3 rounded-lg border border-border bg-muted/20 p-4"
+            className="max-w-[40rem] space-y-3"
           >
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <Plus className="h-4 w-4" />
-              Create or Update Secret (Write-Only)
-            </div>
+            <h3 className="text-sm font-medium">Add a secret</h3>
+            <p className="text-xs text-muted-foreground">
+              Saving an existing name replaces it. Values cannot be shown
+              again.
+            </p>
 
             <div className="space-y-1">
-              <label
-                htmlFor="secret-name-input"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Secret Name
-              </label>
-              <input
+              <Label htmlFor="secret-name-input">Secret name</Label>
+              <Input
                 id="secret-name-input"
                 type="text"
                 value={secretName}
                 onChange={(e) => setSecretName(e.target.value)}
                 placeholder="GITHUB_TOKEN"
-                className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                mono
               />
             </div>
 
             <div className="space-y-1">
-              <label
-                htmlFor="secret-value-input"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Secret Value
-              </label>
-              <input
+              <Label htmlFor="secret-value-input">Secret value</Label>
+              <Input
                 ref={valueInputRef}
                 id="secret-value-input"
                 type="password"
                 autoComplete="new-password"
                 value={secretValue}
                 onChange={(e) => setSecretValue(e.target.value)}
-                placeholder="Enter secret value (never displayed)"
-                className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                placeholder="Enter secret value"
+                mono
               />
             </div>
 
             <div className="space-y-1">
-              <label
-                htmlFor="secret-desc-input"
-                className="text-xs font-medium text-muted-foreground"
-              >
+              <Label htmlFor="secret-desc-input">
                 Description (optional)
-              </label>
-              <input
+              </Label>
+              <Input
                 id="secret-desc-input"
                 type="text"
                 value={secretDescription}
                 onChange={(e) => setSecretDescription(e.target.value)}
                 placeholder="Used by GitHub MCP"
-                className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
 
             {putError && (
-              <p role="alert" className="text-xs text-destructive">
+              <p role="alert" className="text-xs text-status-failed">
                 {putError}
               </p>
             )}
@@ -462,22 +520,21 @@ export function SecretsVaultSection() {
               size="sm"
               disabled={putSecretMutation.isPending}
             >
-              {putSecretMutation.isPending ? "Saving…" : "Save Secret"}
+              {putSecretMutation.isPending ? "Saving…" : "Save secret"}
             </Button>
           </form>
+        </div>
 
+        <div className="border-t border-border pt-6">
           <form
             onSubmit={handleBulkSubmit}
-            className="space-y-3 rounded-lg border border-border bg-muted/20 p-4"
+            className="max-w-[40rem] space-y-3"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <FileText className="h-4 w-4" />
-                Bulk .env Paste
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-medium">Paste a .env file</h3>
               <span
                 data-testid="bulk-env-preview-count"
-                className="font-mono text-xs text-muted-foreground"
+                className="font-mono text-xs tabular-nums text-muted-foreground"
               >
                 {dotenvPreview.validNames.length} secret
                 {dotenvPreview.validNames.length === 1 ? "" : "s"} detected
@@ -487,52 +544,49 @@ export function SecretsVaultSection() {
               </span>
             </div>
 
-            <textarea
+            <Textarea
               aria-label="Paste .env lines"
               rows={5}
               value={dotenvText}
               onChange={(e) => setDotenvText(e.target.value)}
               placeholder={"OPENAI_API_KEY=sk-...\nGITHUB_TOKEN=ghp_..."}
-              className="w-full rounded-md border border-border bg-background p-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              mono
             />
 
             {dotenvPreview.validNames.length > 0 && (
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-x-3 gap-y-1">
                 {dotenvPreview.validNames.map((name, idx) => (
-                  <Badge
+                  <span
                     key={`${name}-${idx}`}
-                    variant="outline"
-                    className="font-mono text-[11px]"
+                    className="font-mono text-xs text-muted-foreground"
                   >
                     {name}
-                  </Badge>
+                  </span>
                 ))}
               </div>
             )}
 
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              <input
-                type="checkbox"
+            <Label className="flex min-h-10 items-center gap-2 sm:min-h-0">
+              <Checkbox
                 checked={bulkOverwrite}
                 onChange={(e) => setBulkOverwrite(e.target.checked)}
-                className="rounded border-border"
               />
               Overwrite existing secrets
-            </label>
+            </Label>
 
             {bulkError && (
-              <p role="alert" className="text-xs text-destructive">
+              <p role="alert" className="text-xs text-status-failed">
                 {bulkError}
               </p>
             )}
 
             {bulkResult && (
-              <div className="rounded-md border border-border bg-background px-3 py-2 text-xs">
+              <div className="space-y-1 border-t border-border pt-2 text-xs tabular-nums">
                 Created: {bulkResult.created.length} · Updated:{" "}
                 {bulkResult.updated.length} · Skipped:{" "}
                 {bulkResult.skipped.length}
                 {bulkResult.errors.length > 0 && (
-                  <span className="text-destructive">
+                  <span className="text-status-failed">
                     {" "}
                     · Errors: {bulkResult.errors.length}
                   </span>
@@ -548,11 +602,35 @@ export function SecretsVaultSection() {
             >
               {bulkImportMutation.isPending
                 ? "Importing…"
-                : "Import .env Secrets"}
+                : "Import .env secrets"}
             </Button>
           </form>
         </div>
-      </CardContent>
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(secretToDelete)}
+        title={`Delete ${secretToDelete?.name ?? ""}?`}
+        confirmLabel="Delete secret"
+        busy={deleteSecretMutation.isPending}
+        onCancel={() => setSecretToDelete(null)}
+        onConfirm={() => {
+          if (!secretToDelete) return;
+          deleteSecretMutation.mutate({
+            name: secretToDelete.name,
+            // The question named the servers that use it.
+            force: secretToDelete.referenced_by.length > 0,
+          });
+          setSecretToDelete(null);
+        }}
+      >
+        {secretToDeleteUsers.length > 0
+          ? `${secretToDeleteUsers.join(", ")} ${
+              secretToDeleteUsers.length === 1 ? "uses" : "use"
+            } this secret and can stop working without it.`
+          : "No server uses this secret."}{" "}
+        The value cannot be recovered.
+      </ConfirmDialog>
     </Card>
   );
 }

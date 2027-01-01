@@ -33,6 +33,7 @@ from mcp_for_mcp.cli.onboard_clients import (
     strip_jsonc,
     write_client_config,
 )
+from mcp_for_mcp.cli.service import resolve_cli_command
 
 
 def _make_roots(
@@ -220,7 +221,11 @@ def test_json_merge_formats_backup_0600_and_idempotency(tmp_path: Path) -> None:
         ),
         "claude-desktop": (
             "mcpServers",
-            {"url": endpoint, "headers": {"Authorization": f"Bearer {token}"}},
+            {
+                "command": resolve_cli_command(),
+                "args": ["connect", "--url", endpoint],
+                "env": {"MFM_TOKEN": token},
+            },
         ),
         "opencode": (
             "mcp",
@@ -441,7 +446,9 @@ def test_zed_jsonc_strip_merge_backup_and_errors(tmp_path: Path) -> None:
     if os.name == "posix":
         assert stat.S_IMODE(zed.config_path.stat().st_mode) == 0o600
 
-    # Idempotent re-run does not rewrite.
+    # Idempotent re-run does not rewrite and does not chmod an unchanged file.
+    if os.name == "posix":
+        os.chmod(zed.config_path, 0o644)
     second = write_client_config(
         zed,
         server_name="mcp-for-mcp",
@@ -450,6 +457,8 @@ def test_zed_jsonc_strip_merge_backup_and_errors(tmp_path: Path) -> None:
     )
     assert second.changed is False
     assert second.backup_path is None
+    if os.name == "posix":
+        assert stat.S_IMODE(zed.config_path.stat().st_mode) == 0o644
 
     # Unterminated block comment raises ConfigMergeError.
     with pytest.raises(ConfigMergeError):
