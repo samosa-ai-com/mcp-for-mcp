@@ -283,21 +283,21 @@ describe("ClientsPage (Screen 6)", () => {
 
     const ghRow = await screen.findByTestId("matrix-server-github");
     expect(within(ghRow).getByText("1 of 2 tools")).toBeInTheDocument();
-    expect(within(ghRow).getByRole("button", { name: "Custom" })).toHaveAttribute(
-      "aria-pressed",
+    expect(within(ghRow).getByRole("radio", { name: "Custom" })).toHaveAttribute(
+      "aria-checked",
       "true"
     );
 
     const fsRow = screen.getByTestId("matrix-server-filesystem");
-    expect(within(fsRow).getByRole("button", { name: "All tools" })).toHaveAttribute(
-      "aria-pressed",
+    expect(within(fsRow).getByRole("radio", { name: "All tools" })).toHaveAttribute(
+      "aria-checked",
       "true"
     );
 
     const shellRow = screen.getByTestId("matrix-server-shell");
     expect(within(shellRow).getByText("Machine limits")).toBeInTheDocument();
-    expect(within(shellRow).getByRole("button", { name: "Denied" })).toBeDisabled();
-    expect(within(shellRow).getByRole("button", { name: "All tools" })).toBeDisabled();
+    expect(within(shellRow).getByRole("radio", { name: "Denied" })).toBeDisabled();
+    expect(within(shellRow).getByRole("radio", { name: "All tools" })).toBeDisabled();
 
     // Expand shell server to verify locked tool checkbox & destructive badge
     fireEvent.click(within(shellRow).getByRole("button", { expanded: false }));
@@ -514,7 +514,7 @@ describe("ClientsPage (Screen 6)", () => {
     renderWithQuery(<ClientsPage />);
 
     const ghRow = await screen.findByTestId("matrix-server-github");
-    const allToolsBtn = within(ghRow).getByRole("button", { name: "All tools" });
+    const allToolsBtn = within(ghRow).getByRole("radio", { name: "All tools" });
     fireEvent.click(allToolsBtn);
 
     await waitFor(() => {
@@ -533,10 +533,10 @@ describe("ClientsPage (Screen 6)", () => {
     await waitFor(() => expect(matrixCalls).toBeGreaterThan(1));
     expect(await screen.findByText("1 of 2 tools")).toBeInTheDocument();
     expect(
-      within(screen.getByTestId("matrix-server-github")).getByRole("button", {
+      within(screen.getByTestId("matrix-server-github")).getByRole("radio", {
         name: "Custom",
       })
-    ).toHaveAttribute("aria-pressed", "true");
+    ).toHaveAttribute("aria-checked", "true");
     expect(screen.queryByText(/policy v/)).not.toBeInTheDocument();
   });
 
@@ -641,12 +641,12 @@ describe("ClientsPage (Screen 6)", () => {
       ])
     );
     expect(
-      within(ghRow).getByRole("button", { name: "All tools" })
-    ).toHaveAttribute("aria-pressed", "true");
+      within(ghRow).getByRole("radio", { name: "All tools" })
+    ).toHaveAttribute("aria-checked", "true");
     expect(within(ghRow).getByText("2 of 2 tools")).toBeInTheDocument();
 
     // Now switch server mode to Denied
-    fireEvent.click(within(ghRow).getByRole("button", { name: "Denied" }));
+    fireEvent.click(within(ghRow).getByRole("radio", { name: "Denied" }));
 
     await waitFor(() => {
       expect(putPayloads).toHaveLength(2);
@@ -656,8 +656,8 @@ describe("ClientsPage (Screen 6)", () => {
       server_id: "srv-gh",
       rules: [],
     });
-    expect(within(ghRow).getByRole("button", { name: "Denied" })).toHaveAttribute(
-      "aria-pressed",
+    expect(within(ghRow).getByRole("radio", { name: "Denied" })).toHaveAttribute(
+      "aria-checked",
       "true"
     );
     expect(within(ghRow).getByText("0 of 2 tools")).toBeInTheDocument();

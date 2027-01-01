@@ -43,6 +43,9 @@ export default function SetupPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [step, setStep] = useState<WizardStep>(1);
+  const [completedSteps, setCompletedSteps] = useState<Set<WizardStep>>(
+    () => new Set()
+  );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
@@ -157,6 +160,25 @@ export default function SetupPage() {
   const isFirstRun =
     authStatus?.setup_completed === false || settings?.setup_completed === false;
 
+  const canNavigateToStep = (target: WizardStep): boolean => {
+    if (loading || !settings) return false;
+    if (!isFirstRun) return true;
+    if (target <= step) return true;
+    for (let s = 1; s < target; s += 1) {
+      if (!completedSteps.has(s as WizardStep)) return false;
+    }
+    return true;
+  };
+
+  const completeStepAndAdvance = (current: WizardStep, next: WizardStep) => {
+    setCompletedSteps((prev) => {
+      const updated = new Set(prev);
+      updated.add(current);
+      return updated;
+    });
+    setStep(next);
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <a
@@ -258,22 +280,31 @@ export default function SetupPage() {
         <nav aria-label="Setup steps" className="grid gap-2 sm:grid-cols-3">
           {STEPS.map((item) => {
             const isActive = step === item.step;
-            const isDone = step > item.step;
+            const isDone = isFirstRun
+              ? completedSteps.has(item.step)
+              : step > item.step;
+            const reachable = canNavigateToStep(item.step);
             return (
               <button
                 key={item.step}
                 type="button"
                 aria-current={isActive ? "step" : undefined}
+                disabled={!reachable}
+                title={
+                  !reachable ? "Complete the previous step first" : undefined
+                }
                 onClick={() => {
-                  if (!loading && settings) setStep(item.step);
+                  if (reachable) setStep(item.step);
                 }}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left text-xs transition-colors",
+                  "flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-60",
                   isActive
                     ? "border-primary bg-accent/60 text-foreground"
                     : isDone
                       ? "border-border bg-card text-foreground hover:bg-muted/50"
-                      : "border-border bg-card/50 text-muted-foreground hover:bg-muted/40"
+                      : reachable
+                        ? "border-border bg-card/50 text-muted-foreground hover:bg-muted/40"
+                        : "border-border bg-card/50 text-muted-foreground"
                 )}
               >
                 <span
@@ -356,7 +387,7 @@ export default function SetupPage() {
                     )
                   }
                   onDraftChange={setStep1Draft}
-                  onNext={() => setStep(2)}
+                  onNext={() => completeStepAndAdvance(1, 2)}
                 />
               )}
 
@@ -365,7 +396,7 @@ export default function SetupPage() {
                   servers={servers}
                   onServersChanged={refreshServers}
                   onBack={() => setStep(1)}
-                  onNext={() => setStep(3)}
+                  onNext={() => completeStepAndAdvance(2, 3)}
                 />
               )}
 

@@ -779,7 +779,7 @@ describe("SettingsPage (Screen 9)", () => {
       screen.getByText(/mcp-for-mcp setup --refresh-service/i)
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Local network" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Local network" }));
     expect(
       await screen.findByRole("link", { name: "Set an admin password first" })
     ).toHaveAttribute("href", "/settings/password");

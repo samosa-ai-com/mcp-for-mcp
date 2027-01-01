@@ -540,7 +540,7 @@ describe("ToolsPage (Screen 5)", () => {
     });
 
     // Switch to Raw JSON mode and trigger an error envelope
-    fireEvent.click(screen.getByRole("button", { name: /Raw JSON/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /Raw JSON/i }));
     const rawTextarea = screen.getByLabelText("Arguments (JSON)");
     fireEvent.change(rawTextarea, {
       target: { value: '{"repo":"acme/raw","count":1}' },

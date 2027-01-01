@@ -235,10 +235,14 @@ export function Step3ClientPulse({
   // Filter SSE client.connected strictly to the agent created in this step.
   useEffect(() => {
     const connState = sseStore.getConnectionState();
-    const openedHere = connState === "idle" || connState === "closed";
-    if (openedHere) {
-      sseStore.connect();
+    const shouldOpen = connState === "idle" || connState === "closed";
+    if (shouldOpen) {
+      sseStore.connect({ topics: ["client.connected"] });
     }
+    const openedHere =
+      shouldOpen &&
+      sseStore.getConnectionState() !== "idle" &&
+      sseStore.getConnectionState() !== "closed";
     const unsub = sseStore.subscribe("client.connected", (payload) => {
       const targetId = createdAgentIdRef.current;
       if (!targetId || payload.agent_id !== targetId) return;

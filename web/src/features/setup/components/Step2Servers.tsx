@@ -96,6 +96,7 @@ export function Step2Servers({
   const [method, setMethod] = useState<"templates" | "import">("templates");
   const [templates, setTemplates] =
     useState<ServerTemplateDTO[]>(FALLBACK_TEMPLATES);
+  const [templatesFallback, setTemplatesFallback] = useState(false);
   const [draft, setDraft] = useState<ServerDraft>(() =>
     templateToDraft(FALLBACK_TEMPLATES[0])
   );
@@ -125,10 +126,12 @@ export function Step2Servers({
       .get<ServerTemplateListResponse>("/api/v1/servers/templates")
       .then((res) => {
         if (!active) return;
+        setTemplatesFallback(false);
         setTemplates(mergeTemplates(res.items ?? []));
       })
       .catch(() => {
-        // Keep FALLBACK_TEMPLATES silently if templates endpoint fails
+        if (!active) return;
+        setTemplatesFallback(true);
       });
     return () => {
       active = false;
@@ -530,6 +533,14 @@ export function Step2Servers({
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Templates
               </div>
+              {templatesFallback && (
+                <p
+                  role="status"
+                  className="rounded-md border border-status-degraded/30 bg-status-degraded/10 px-2.5 py-1.5 text-xs text-muted-foreground"
+                >
+                  Could not load server templates — using built-in templates.
+                </p>
+              )}
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
                 {templates.map((tpl) => {
                   const selected = draft.templateId === tpl.id;

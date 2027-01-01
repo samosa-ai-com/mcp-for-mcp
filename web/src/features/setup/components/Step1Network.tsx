@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
@@ -78,12 +78,47 @@ export function Step1Network({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const localRadioRef = useRef<HTMLButtonElement | null>(null);
+  const lanRadioRef = useRef<HTMLButtonElement | null>(null);
 
-  const parsedPort = Number.parseInt(bindPortText, 10);
-  const effectivePort =
-    Number.isFinite(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
-      ? parsedPort
-      : settings.bind_port;
+  const selectMode = (next: "local" | "lan") => {
+    setMode(next);
+    if (next === "local") {
+      setBindHost("127.0.0.1");
+    } else {
+      setBindHost((prev) => (prev === "127.0.0.1" ? "0.0.0.0" : prev));
+    }
+    setValidationError(null);
+  };
+
+  const handleModeKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    let next: "local" | "lan" | null = null;
+    if (
+      event.key === "ArrowRight" ||
+      event.key === "ArrowDown" ||
+      event.key === "ArrowLeft" ||
+      event.key === "ArrowUp"
+    ) {
+      next = mode === "local" ? "lan" : "local";
+    } else if (event.key === "Home") {
+      next = "local";
+    } else if (event.key === "End") {
+      next = "lan";
+    }
+    if (!next) return;
+    event.preventDefault();
+    selectMode(next);
+    (next === "local" ? localRadioRef : lanRadioRef).current?.focus();
+  };
+
+  const trimmedPort = bindPortText.trim();
+  const parsedPort = trimmedPort === "" ? Number.NaN : Number(trimmedPort);
+  const isValidPort =
+    /^\d+$/.test(trimmedPort) &&
+    Number.isInteger(parsedPort) &&
+    parsedPort >= 1 &&
+    parsedPort <= 65535;
+  const effectivePort = isValidPort ? parsedPort : settings.bind_port;
   const parsedAllowedHosts = allowedHostsText
     .split(",")
     .map((h) => h.trim())
@@ -114,7 +149,7 @@ export function Step1Network({
     e.preventDefault();
     setValidationError(null);
 
-    if (!Number.isFinite(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
+    if (!isValidPort) {
       setValidationError("Bind port must be a whole number between 1 and 65535.");
       return;
     }
@@ -299,16 +334,15 @@ export function Step1Network({
             className="grid gap-3 sm:grid-cols-2"
           >
             <button
+              ref={localRadioRef}
               type="button"
               role="radio"
               aria-checked={mode === "local"}
-              onClick={() => {
-                setMode("local");
-                setBindHost("127.0.0.1");
-                setValidationError(null);
-              }}
+              tabIndex={mode === "local" ? 0 : -1}
+              onClick={() => selectMode("local")}
+              onKeyDown={handleModeKeyDown}
               className={cn(
-                "flex flex-col items-start gap-2 rounded-lg border p-4 text-left transition-colors",
+                "flex flex-col items-start gap-2 rounded-lg border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 mode === "local"
                   ? "border-primary bg-accent/50"
                   : "border-border bg-card hover:bg-muted/50"
@@ -329,16 +363,15 @@ export function Step1Network({
             </button>
 
             <button
+              ref={lanRadioRef}
               type="button"
               role="radio"
               aria-checked={mode === "lan"}
-              onClick={() => {
-                setMode("lan");
-                setBindHost((prev) => (prev === "127.0.0.1" ? "0.0.0.0" : prev));
-                setValidationError(null);
-              }}
+              tabIndex={mode === "lan" ? 0 : -1}
+              onClick={() => selectMode("lan")}
+              onKeyDown={handleModeKeyDown}
               className={cn(
-                "flex flex-col items-start gap-2 rounded-lg border p-4 text-left transition-colors",
+                "flex flex-col items-start gap-2 rounded-lg border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 mode === "lan"
                   ? "border-primary bg-accent/50"
                   : "border-border bg-card hover:bg-muted/50"
@@ -635,6 +668,7 @@ export function Step1Network({
                     type="number"
                     min={1}
                     max={65535}
+                    step={1}
                     mono
                     value={bindPortText}
                     onChange={(e) => setBindPortText(e.target.value)}

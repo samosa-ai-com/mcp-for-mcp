@@ -253,7 +253,7 @@ describe("ServersPage (Screen 3)", () => {
 
     const dialog = screen.getByRole("dialog", { name: "Add server" });
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Streamable HTTP" })
+      within(dialog).getByRole("radio", { name: "Streamable HTTP" })
     );
     expect(
       screen.queryByRole("note", { name: "Local files notice" })

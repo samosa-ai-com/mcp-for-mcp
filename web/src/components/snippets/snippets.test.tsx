@@ -525,7 +525,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       expect(codePre.textContent).toContain("http://192.168.1.24:8765/mcp");
     });
 
-    const explicitBtn = screen.getByRole("button", {
+    const explicitBtn = screen.getByRole("radio", {
       name: /Explicit/i,
     });
     fireEvent.click(explicitBtn);
@@ -594,7 +594,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     ).toContain('"url": "http://127.0.0.1:8765/mcp"');
 
     fireEvent.click(
-      screen.getByRole("button", { name: "mcp-for-mcp connect (stdio)" })
+      screen.getByRole("radio", { name: "mcp-for-mcp connect (stdio)" })
     );
     const stdioPre = screen.getByLabelText(
       "Claude Desktop (Stdio via mcp-for-mcp connect) config snippet"
@@ -603,7 +603,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     expect(stdioPre.textContent).toContain("MFM_TOKEN");
 
     fireEvent.click(
-      screen.getByRole("button", { name: "uvx mcp-proxy (fallback)" })
+      screen.getByRole("radio", { name: "uvx mcp-proxy (fallback)" })
     );
     const uvxPre = screen.getByLabelText(
       "Claude Desktop (Stdio Fallback via uvx mcp-proxy) config snippet"
@@ -656,7 +656,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     expect(codexEnvPre.textContent).toContain('bearer_token_env_var = "MFM_TOKEN"');
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Inline header (http_headers)" })
+      screen.getByRole("radio", { name: "Inline header (http_headers)" })
     );
     const codexHeadersPre = screen.getByLabelText(
       "Codex CLI (Inline Header) config snippet"
@@ -749,7 +749,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       screen.getByLabelText("Cline config snippet").textContent
     ).toContain('"type": "streamableHttp"');
     fireEvent.click(
-      screen.getByRole("button", { name: "Roo Code (streamable-http)" })
+      screen.getByRole("radio", { name: "Roo Code (streamable-http)" })
     );
     expect(
       screen.getByLabelText("Roo Code config snippet").textContent
@@ -765,7 +765,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     expect(zedPre.textContent).toContain('"context_servers"');
     expect(zedPre.textContent).toContain("<YOUR_MFM_TOKEN>");
 
-    fireEvent.click(screen.getByRole("button", { name: /Explicit/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /Explicit/i }));
     await waitFor(() => {
       expect(screen.getByLabelText("Zed config snippet").textContent).toContain(
         "http://127.0.0.1:8765/p/macbook-pro/cursor/mcp"

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as clipboardLib from "@/lib/clipboard";
+import { sseStore } from "@/lib/sse";
 import SetupPage from "./index";
 
 class MockEventSource {
@@ -245,11 +246,11 @@ describe("SetupPage wizard", () => {
           lan_mode_enabled: false,
           password_set: false,
           password_updated_at: null,
-          setup_completed: false,
+          setup_completed: true,
         });
       }
       if (url === "/api/v1/settings" && method === "GET") {
-        return jsonResponse(createMockSettings());
+        return jsonResponse(createMockSettings({ setup_completed: true }));
       }
       if (url === "/api/v1/servers" && method === "GET") {
         return jsonResponse({ items: servers, total: servers.length });
@@ -376,11 +377,11 @@ describe("SetupPage wizard", () => {
           lan_mode_enabled: false,
           password_set: false,
           password_updated_at: null,
-          setup_completed: false,
+          setup_completed: true,
         });
       }
       if (url === "/api/v1/settings" && method === "GET") {
-        return jsonResponse(createMockSettings());
+        return jsonResponse(createMockSettings({ setup_completed: true }));
       }
       if (url === "/api/v1/servers" && method === "GET") {
         return jsonResponse({ items: [srv], total: 1 });
@@ -696,11 +697,11 @@ describe("SetupPage wizard", () => {
             password_set: false,
             password_updated_at: null,
             session: null,
-            setup_completed: false,
+            setup_completed: true,
           });
         }
         if (url === "/api/v1/settings" && method === "GET") {
-          return jsonResponse(createMockSettings());
+          return jsonResponse(createMockSettings({ setup_completed: true }));
         }
         if (url === "/api/v1/servers" && method === "GET") {
           return jsonResponse({ items: [], total: 0 });
@@ -799,11 +800,11 @@ describe("SetupPage wizard", () => {
             password_set: false,
             password_updated_at: null,
             session: null,
-            setup_completed: false,
+            setup_completed: true,
           });
         }
         if (url === "/api/v1/settings" && method === "GET") {
-          return jsonResponse(createMockSettings());
+          return jsonResponse(createMockSettings({ setup_completed: true }));
         }
         if (url === "/api/v1/servers" && method === "GET") {
           return jsonResponse({ items: [createMockServer("srv-1", "github", "GitHub")], total: 1 });
@@ -946,7 +947,7 @@ describe("SetupPage wizard", () => {
 
     // Step 3 reuses existing machine and scopes rule PUTs per server_id
     fireEvent.click(screen.getByRole("button", { name: /Client and connection/i }));
-    fireEvent.click(await screen.findByRole("button", { name: "Use existing" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Use existing" }));
     fireEvent.click(
       screen.getByRole("button", { name: /Create machine, agent, and snippet/i })
     );
@@ -969,10 +970,10 @@ describe("SetupPage wizard", () => {
             password_set: false,
             password_updated_at: null,
             session: null,
-            setup_completed: false,
+            setup_completed: true,
           });
         }
-        if (url === "/api/v1/settings") return jsonResponse(createMockSettings());
+        if (url === "/api/v1/settings") return jsonResponse(createMockSettings({ setup_completed: true }));
         if (url === "/api/v1/servers") return jsonResponse({ items: [], total: 0 });
         if (url === "/api/v1/servers/templates") return jsonResponse({ items: [] });
         if (url === "/api/v1/importers/parse" && method === "POST") {
@@ -1048,12 +1049,13 @@ describe("SetupPage wizard", () => {
             password_set: true,
             password_updated_at: "2026-12-16T00:00:00Z",
             session: null,
-            setup_completed: false,
+            setup_completed: true,
           });
         }
         if (url === "/api/v1/settings" && method === "GET") {
           return jsonResponse(
             createMockSettings({
+              setup_completed: true,
               lan_mode_enabled: true,
               bind_host: "0.0.0.0",
               network_info: {
@@ -1072,6 +1074,7 @@ describe("SetupPage wizard", () => {
         if (url === "/api/v1/settings" && method === "PATCH") {
           return jsonResponse(
             createMockSettings({
+              setup_completed: true,
               lan_mode_enabled: true,
               bind_host: "0.0.0.0",
               network_info: {
@@ -1247,10 +1250,10 @@ describe("SetupPage wizard", () => {
             password_set: false,
             password_updated_at: null,
             session: null,
-            setup_completed: false,
+            setup_completed: true,
           });
         }
-        if (url === "/api/v1/settings") return jsonResponse(createMockSettings());
+        if (url === "/api/v1/settings") return jsonResponse(createMockSettings({ setup_completed: true }));
         if (url === "/api/v1/servers") return jsonResponse({ items: [], total: 0 });
         if (url.startsWith("/api/v1/tools")) return jsonResponse({ items: [], total: 0 });
         if (url === "/api/v1/machines" && method === "GET") {
@@ -1395,5 +1398,151 @@ describe("SetupPage wizard", () => {
       expect(preview.value).toContain("9009");
       fireEvent.click(screen.getByRole("button", { name: "Close" }));
     }
+  });
+
+  it("blocks jumping ahead on first run until prior steps complete, supports Step 1 radio arrow keys and integer port validation, and notifies on template fallback", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "loopback_unlocked",
+            authenticated: true,
+            lan_mode_enabled: false,
+            password_set: false,
+            password_updated_at: null,
+            session: null,
+            setup_completed: false,
+          });
+        }
+        if (url === "/api/v1/settings" && method === "GET") {
+          return jsonResponse(createMockSettings({ setup_completed: false }));
+        }
+        if (url === "/api/v1/settings" && method === "PATCH") {
+          return jsonResponse(createMockSettings({ setup_completed: false }));
+        }
+        if (url === "/api/v1/servers" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/servers/templates" && method === "GET") {
+          return jsonResponse({ error: { code: "SERVER_ERROR", message: "down" } }, 500);
+        }
+        if (url.startsWith("/api/v1/tools")) {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/machines" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    const { unmount } = renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+
+    // First-run: Steps 2 and 3 cannot be skipped to before Step 1 completes
+    const step2Btn = screen.getByRole("button", { name: /Servers/i });
+    const step3Btn = screen.getByRole("button", { name: /Client and connection/i });
+    expect(step2Btn).toBeDisabled();
+    expect(step3Btn).toBeDisabled();
+
+    // Radio group arrow-key navigation in Step 1
+    const localRadio = screen.getByRole("radio", { name: /Local only/i });
+    const lanRadio = screen.getByRole("radio", { name: /LAN \(all interfaces\)/i });
+    expect(localRadio).toHaveAttribute("tabindex", "0");
+    expect(lanRadio).toHaveAttribute("tabindex", "-1");
+    localRadio.focus();
+    fireEvent.keyDown(localRadio, { key: "ArrowRight" });
+    expect(lanRadio).toHaveAttribute("aria-checked", "true");
+    expect(lanRadio).toHaveFocus();
+    fireEvent.keyDown(lanRadio, { key: "ArrowLeft" });
+    expect(localRadio).toHaveAttribute("aria-checked", "true");
+    expect(localRadio).toHaveFocus();
+
+    // Reject decimal port instead of silently truncating
+    fireEvent.click(screen.getByRole("button", { name: /Advanced network/i }));
+    const portInput = screen.getByLabelText("Bind port");
+    fireEvent.change(portInput, { target: { value: "8765.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /whole number between 1 and 65535/i
+    );
+    expect(screen.getByText(/Step 1: Network and security/i)).toBeInTheDocument();
+
+    fireEvent.change(portInput, { target: { value: "8765.0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /whole number between 1 and 65535/i
+    );
+
+    // Valid integer port completes Step 1 and unlocks Step 2 (Step 3 stays locked)
+    fireEvent.change(portInput, { target: { value: "8765" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    expect(await screen.findByText(/Step 2: Add servers/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/using built-in templates/i)
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Client and connection/i })).toBeDisabled();
+
+    // Going back keeps Step 2 unlocked
+    fireEvent.click(screen.getByRole("button", { name: /Network and security/i }));
+    await screen.findByText(/Step 1: Network and security/i);
+    expect(screen.getByRole("button", { name: /Servers/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Client and connection/i })).toBeDisabled();
+
+    // Advancing through Step 2 unlocks Step 3 and connects SSE strictly to client.connected
+    fireEvent.click(screen.getByRole("button", { name: /Servers/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Continue to client setup/i }));
+    await screen.findByText(/Step 3: First machine, agent, and connection/i);
+    expect(screen.getByRole("button", { name: /Client and connection/i })).toBeEnabled();
+
+    const step3Source = MockEventSource.instances[MockEventSource.instances.length - 1];
+    expect(step3Source.url).toBe("/api/v1/events/sse?topics=client.connected");
+    unmount();
+    expect(step3Source.readyState).toBe(MockEventSource.CLOSED);
+    sseStore.disconnect();
+  });
+
+  it("does not disconnect a pre-existing SSE connection when Step 3 unmounts", async () => {
+    sseStore.connect({ topics: ["server.health", "client.connected"] });
+    const sharedSource = MockEventSource.instances[MockEventSource.instances.length - 1];
+    const countBefore = MockEventSource.instances.length;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "loopback_unlocked",
+            authenticated: true,
+            lan_mode_enabled: false,
+            password_set: false,
+            password_updated_at: null,
+            session: null,
+            setup_completed: true,
+          });
+        }
+        if (url === "/api/v1/settings") {
+          return jsonResponse(createMockSettings({ setup_completed: true }));
+        }
+        if (url === "/api/v1/servers" || url.startsWith("/api/v1/tools") || url === "/api/v1/machines") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    const { unmount } = renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+    fireEvent.click(screen.getByRole("button", { name: /Client and connection/i }));
+    await screen.findByText(/Step 3: First machine, agent, and connection/i);
+
+    expect(MockEventSource.instances.length).toBe(countBefore);
+    unmount();
+    expect(sharedSource.readyState).not.toBe(MockEventSource.CLOSED);
+    sseStore.disconnect();
   });
 });

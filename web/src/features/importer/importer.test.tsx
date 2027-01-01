@@ -172,19 +172,19 @@ describe("ImporterPage (Screen 4)", () => {
     expect(document.body.textContent).not.toContain(RAW_GITHUB_SECRET);
 
     // Collision row: switch from Skip to Rename Slug and customize slug
-    const fsGroup = screen.getByRole("group", {
+    const fsGroup = screen.getByRole("radiogroup", {
       name: "Import action for filesystem",
     });
-    fireEvent.click(within(fsGroup).getByRole("button", { name: "Rename slug" }));
+    fireEvent.click(within(fsGroup).getByRole("radio", { name: "Rename slug" }));
     const renameInput = screen.getByLabelText("Rename slug for filesystem");
     expect(renameInput).toHaveValue("filesystem-2");
     fireEvent.change(renameInput, { target: { value: "filesystem-custom" } });
 
     // Skip the extra-http row
-    const extraGroup = screen.getByRole("group", {
+    const extraGroup = screen.getByRole("radiogroup", {
       name: "Import action for extra-http",
     });
-    fireEvent.click(within(extraGroup).getByRole("button", { name: "Skip" }));
+    fireEvent.click(within(extraGroup).getByRole("radio", { name: "Skip" }));
 
     // Commit with Test All & Import
     fireEvent.click(
@@ -508,10 +508,10 @@ describe("ImporterPage (Screen 4)", () => {
     fireEvent.change(secretNameInput, { target: { value: "CUSTOM_API_KEY" } });
 
     // Switch collision from Skip to Rename Slug
-    const actionGroup = within(row).getByRole("group", {
+    const actionGroup = within(row).getByRole("radiogroup", {
       name: "Import action for existing",
     });
-    fireEvent.click(within(actionGroup).getByRole("button", { name: "Rename slug" }));
+    fireEvent.click(within(actionGroup).getByRole("radio", { name: "Rename slug" }));
 
     fireEvent.click(
       screen.getByRole("button", { name: /Import without testing/i })
