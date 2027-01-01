@@ -16,21 +16,24 @@ export function detectFormatHint(raw: string): FormatHint {
   }
 
   if (trimmed.startsWith("{")) {
-    try {
-      const parsed = JSON.parse(trimmed) as Record<string, unknown>;
-      if (parsed && typeof parsed === "object") {
-        if ("mcp" in parsed && typeof parsed.mcp === "object") {
-          return { format: "opencode_json", label: "Detected: OpenCode JSON" };
+    // Skip full JSON.parse for very large configs to keep typing responsive.
+    if (trimmed.length <= 64_000) {
+      try {
+        const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+        if (parsed && typeof parsed === "object") {
+          if ("mcp" in parsed && typeof parsed.mcp === "object") {
+            return { format: "opencode_json", label: "Detected: OpenCode JSON" };
+          }
+          if ("mcpServers" in parsed || "servers" in parsed) {
+            return {
+              format: "mcp_servers_json",
+              label: "Detected: MCP Servers JSON (Claude / Cursor / VS Code)",
+            };
+          }
         }
-        if ("mcpServers" in parsed || "servers" in parsed) {
-          return {
-            format: "mcp_servers_json",
-            label: "Detected: MCP Servers JSON (Claude / Cursor / VS Code)",
-          };
-        }
+      } catch {
+        // Partial or JSON5/commented JSON; fall back to substring heuristics
       }
-    } catch {
-      // Partial or JSON5/commented JSON; fall back to substring heuristics
     }
     if (trimmed.includes('"mcp"') && !trimmed.includes('"mcpServers"')) {
       return { format: "opencode_json", label: "Likely: OpenCode JSON" };
@@ -80,16 +83,36 @@ export function transportLabel(transport: string): string {
   }
 }
 
+const BEARER_PREFIX_RE = /^\s*bearer\s+/i;
+
+function normalizeExtractedSecret(
+  extracted: string | null,
+  candidateRef?: string
+): string | null {
+  if (extracted === null) return null;
+  if (
+    candidateRef &&
+    BEARER_PREFIX_RE.test(candidateRef) &&
+    BEARER_PREFIX_RE.test(extracted)
+  ) {
+    return extracted.replace(BEARER_PREFIX_RE, "");
+  }
+  return extracted;
+}
+
 /**
  * Extracts a raw secret value from in-memory pasted/dropped config text so it
  * can be sent in `create_secrets` during commit without ever rendering it in the DOM.
+ * When `candidateRef` already includes a `Bearer ` prefix, any leading `Bearer `
+ * prefix (case-insensitive) is stripped from the extracted value to avoid doubling it.
  */
 export function extractSecretValueFromContent(
   rawContent: string,
   format: DetectedFormat,
   sourceKey: string,
   field: "env_refs" | "headers_refs",
-  key: string
+  key: string,
+  candidateRef?: string
 ): string | null {
   if (!rawContent.trim()) return null;
 
@@ -115,7 +138,10 @@ export function extractSecretValueFromContent(
       if (!mapping || typeof mapping !== "object") return null;
 
       const val = mapping[key];
-      return typeof val === "string" ? val : null;
+      return normalizeExtractedSecret(
+        typeof val === "string" ? val : null,
+        candidateRef
+      );
     } catch {
       return null;
     }
@@ -139,13 +165,12 @@ export function extractSecretValueFromContent(
       const k = trimmed.slice(0, eqIdx).trim().replace(/^["']|["']$/g, "");
       if (k !== key) continue;
       const rawVal = trimmed.slice(eqIdx + 1).trim();
-      if (
+      const unquoted =
         (rawVal.startsWith('"') && rawVal.endsWith('"')) ||
         (rawVal.startsWith("'") && rawVal.endsWith("'"))
-      ) {
-        return rawVal.slice(1, -1);
-      }
-      return rawVal;
+          ? rawVal.slice(1, -1)
+          : rawVal;
+      return normalizeExtractedSecret(unquoted, candidateRef);
     }
   }
 
@@ -159,7 +184,13 @@ export function rewriteSecretRef(
 ): Record<string, string> {
   const next = { ...(refs ?? {}) };
   if (key in next) {
-    next[key] = `\${SECRET:${newSecretName}}`;
+    const existing = next[key];
+    const replaced = existing.replace(
+      /\$\{secret:[^}]+\}/gi,
+      `\${secret:${newSecretName}}`
+    );
+    next[key] =
+      replaced !== existing ? replaced : `\${secret:${newSecretName}}`;
   }
   return next;
 }

@@ -101,10 +101,10 @@ test("full E2E flow: setup -> import with secret extraction -> 4-stage test -> p
   await page.getByRole("tab", { name: "Machine limits" }).click();
   const machineMatrixRow = page.getByTestId("matrix-server-echo-imported");
   await expect(machineMatrixRow).toBeVisible();
-  await machineMatrixRow.getByRole("button", { name: "All tools" }).click();
+  await machineMatrixRow.getByRole("radio", { name: "All tools" }).click();
   await expect(
-    machineMatrixRow.getByRole("button", { name: "All tools" })
-  ).toHaveAttribute("aria-pressed", "true");
+    machineMatrixRow.getByRole("radio", { name: "All tools" })
+  ).toHaveAttribute("aria-checked", "true");
 
   await page.getByRole("tab", { name: /Agents/i }).click();
   const matrixRow = page.getByTestId("matrix-server-echo-imported");
@@ -119,8 +119,8 @@ test("full E2E flow: setup -> import with secret extraction -> 4-stage test -> p
 
   await expect(matrixRow.getByText("1 of 3 tools")).toBeVisible();
   await expect(
-    matrixRow.getByRole("button", { name: "Custom" })
-  ).toHaveAttribute("aria-pressed", "true");
+    matrixRow.getByRole("radio", { name: "Custom" })
+  ).toHaveAttribute("aria-checked", "true");
 
   // Issue a client token via Tokens tab and capture from one-time modal
   await page.getByRole("tab", { name: /Tokens/i }).click();

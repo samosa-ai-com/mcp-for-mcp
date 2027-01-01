@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, Edit3, Network, ShieldAlert, Trash2 } from "lucide-react";
 import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -30,15 +30,31 @@ export function MachineSettings({
   isSavingKillSwitch = false,
   isSavingCidrs = false,
 }: MachineSettingsProps) {
-  const [cidrInput, setCidrInput] = useState("");
+  const serializedCidrs = machine.allowed_cidrs?.join(", ") ?? "";
+  const [cidrInput, setCidrInput] = useState(serializedCidrs);
   const [cidrError, setCidrError] = useState<string | null>(null);
   const [cidrDirty, setCidrDirty] = useState(false);
 
+  const prevMachineIdRef = useRef(machine.id);
+  const prevSerializedCidrsRef = useRef(serializedCidrs);
+  const cidrDirtyRef = useRef(cidrDirty);
+  cidrDirtyRef.current = cidrDirty;
+
   useEffect(() => {
-    setCidrInput(machine.allowed_cidrs?.join(", ") ?? "");
-    setCidrError(null);
-    setCidrDirty(false);
-  }, [machine.id, machine.allowed_cidrs]);
+    const machineChanged = prevMachineIdRef.current !== machine.id;
+    const cidrsChanged = prevSerializedCidrsRef.current !== serializedCidrs;
+    prevMachineIdRef.current = machine.id;
+    prevSerializedCidrsRef.current = serializedCidrs;
+
+    if (machineChanged) {
+      setCidrInput(serializedCidrs);
+      setCidrError(null);
+      setCidrDirty(false);
+    } else if (cidrsChanged && !cidrDirtyRef.current) {
+      setCidrInput(serializedCidrs);
+      setCidrError(null);
+    }
+  }, [machine.id, serializedCidrs]);
 
   async function handleSaveCidrs(e: React.FormEvent) {
     e.preventDefault();
@@ -159,8 +175,9 @@ export function MachineSettings({
             type="text"
             value={cidrInput}
             onChange={(e) => {
-              setCidrInput(e.target.value);
-              setCidrDirty(true);
+              const nextValue = e.target.value;
+              setCidrInput(nextValue);
+              setCidrDirty(nextValue !== serializedCidrs);
               if (cidrError) setCidrError(null);
             }}
             placeholder="Any IP (e.g. 192.168.1.0/24)"

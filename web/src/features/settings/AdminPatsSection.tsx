@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -50,9 +50,10 @@ export function AdminPatsSection() {
   const [label, setLabel] = useSettingsDraftState("apiTokens.label", "");
   const [ttlHoursInput, setTtlHoursInput] = useSettingsDraftState(
     "apiTokens.ttl",
-    "168"
+    ""
   );
   const [formError, setFormError] = useState<string | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   // Strictly in-memory only — cleared when modal closes or unmounts.
@@ -87,6 +88,17 @@ export function AdminPatsSection() {
       }),
   });
 
+  const settingsQuery = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => api.get<ApiSchemas["SettingsResponseDTO"]>("/api/v1/settings"),
+    retry: false,
+  });
+  const candidateGatewayUrls = settingsQuery.data?.network_info?.candidate_urls ?? [];
+  const authRequired = Boolean(
+    settingsQuery.data?.network_info?.password_set ||
+      settingsQuery.data?.lan_mode_enabled
+  );
+
   const createMutation = useMutation({
     mutationFn: (payload: AdminPatCreateRequest) =>
       api.post<AdminPatCreateResponse>("/api/v1/auth/pats", payload),
@@ -109,15 +121,15 @@ export function AdminPatsSection() {
       setRevokingId(patId);
     },
     onSuccess: () => {
+      setRevokeError(null);
       setConfirmRevokeId(null);
       void queryClient.invalidateQueries({ queryKey: ["admin-pats"] });
       pushToast("Admin PAT revoked");
     },
     onError: (err) => {
-      pushToast(
-        formatErrorMessage(err, "Failed to revoke admin PAT."),
-        "destructive"
-      );
+      const message = formatErrorMessage(err, "Failed to revoke admin PAT.");
+      setRevokeError(message);
+      pushToast(message, "destructive");
     },
     onSettled: () => {
       setRevokingId(null);
@@ -172,14 +184,45 @@ export function AdminPatsSection() {
               <AgentPromptButton
                 label="Agent setup prompt"
                 modalTitle="Install and connect with your AI agent"
-                modalDescription="Choose how your coding agent should install or connect to this gateway."
+                modalDescription="Minimal prompt. Your AI agent will inspect your setup and ask relevant questions before changing anything."
                 showBootstrapModes
+                candidateGatewayUrls={candidateGatewayUrls}
+                authRequired={authRequired}
                 initialBootstrapMode="both"
-                buildPrompt={({ gatewayUrl, adminPat, bootstrapMode }) =>
+                initialOptions={
+                  settingsQuery.data
+                    ? {
+                        lanMode: settingsQuery.data.lan_mode_enabled,
+                        bindPort: settingsQuery.data.bind_port,
+                      }
+                    : undefined
+                }
+                buildPrompt={(ctx) =>
                   buildBootstrapPrompt({
-                    gatewayUrl,
-                    adminPat,
-                    mode: bootstrapMode,
+                    gatewayUrl: ctx.gatewayUrl,
+                    adminPat: ctx.adminPat,
+                    clientToken: ctx.clientToken,
+                    mode: ctx.bootstrapMode,
+                    shell: ctx.shell,
+                    useSetupCommand: ctx.useSetupCommand,
+                    installService: ctx.installService,
+                    importLocalServers: ctx.importLocalServers,
+                    keepOriginals: ctx.keepOriginals,
+                    lanMode: ctx.lanMode,
+                    bindHost: ctx.lanMode
+                      ? settingsQuery.data?.bind_host || "0.0.0.0"
+                      : "127.0.0.1",
+                    bindPort: ctx.bindPort,
+                    clientIds: ctx.clientIds,
+                    grantAll: ctx.grantAll,
+                    serverName: ctx.serverName || null,
+                    machineSlug: ctx.machineSlug || null,
+                    agentSlug: ctx.agentSlug || null,
+                    passwordSet: settingsQuery.data?.network_info?.password_set,
+                    tlsEnabled: settingsQuery.data?.tls_enabled,
+                    allowedHosts: settingsQuery.data?.allowed_hosts,
+                    allowedOrigins: settingsQuery.data?.allowed_origins,
+                    candidateUrls: candidateGatewayUrls.map((c) => c.url),
                   })
                 }
               />
@@ -256,6 +299,26 @@ export function AdminPatsSection() {
               </Label>
             </div>
 
+            {revokeError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-status-failed"
+              >
+                <div className="flex items-center gap-2">
+                  <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{revokeError}</span>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setRevokeError(null)}
+                >
+                  Dismiss
+                </Button>
+              </div>
+            )}
+
             {patsQuery.isLoading ? (
               <div className="space-y-2">
                 <Skeleton className="h-10 w-full" />
@@ -326,7 +389,18 @@ export function AdminPatsSection() {
                       return (
                         <tr key={pat.id}>
                           <td className="break-words px-2 py-2.5 font-medium text-foreground">
-                            {pat.label}
+                            <div>{pat.label}</div>
+                            <div className="mt-1 space-y-0.5 text-xs font-normal tabular-nums text-muted-foreground xl:hidden">
+                              <div>
+                                Last used: {formatTimestamp(pat.last_used_at)}
+                              </div>
+                              <div>
+                                Expires:{" "}
+                                {pat.expires_at
+                                  ? formatTimestamp(pat.expires_at)
+                                  : "Never"}
+                              </div>
+                            </div>
                           </td>
                           <td className="break-all px-2 py-2.5 font-mono text-muted-foreground">
                             {pat.token_prefix}
@@ -426,13 +500,47 @@ interface AdminPatOneTimeModalProps {
 
 function AdminPatOneTimeModal({ payload, onClose }: AdminPatOneTimeModalProps) {
   const [copied, setCopied] = useState(false);
-  const dialogRef = useDialogFocus({ open: true, onClose });
+  const [hasCopied, setHasCopied] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setCopied(false);
+    setHasCopied(false);
+    setConfirmDiscard(false);
+  }, [payload.token]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  function handleRequestClose() {
+    if (hasCopied) {
+      onClose();
+      return;
+    }
+    setConfirmDiscard(true);
+  }
+
+  const dialogRef = useDialogFocus({
+    open: true,
+    onClose: handleRequestClose,
+  });
 
   async function handleCopy() {
     const res = await copyToClipboard(payload.token, { label: "admin PAT" });
     if (res.ok) {
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setHasCopied(true);
+      setConfirmDiscard(false);
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
     }
   }
 
@@ -445,14 +553,14 @@ function AdminPatOneTimeModal({ payload, onClose }: AdminPatOneTimeModalProps) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          onClose();
+          handleRequestClose();
         }
       }}
     >
       <div className="w-full max-w-lg rounded-lg border border-border bg-card p-5 text-card-foreground shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-secondary">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary">
               <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
             </div>
             <div>
@@ -475,14 +583,16 @@ function AdminPatOneTimeModal({ payload, onClose }: AdminPatOneTimeModalProps) {
             </div>
           </div>
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             aria-label="Close admin PAT modal"
-            onClick={onClose}
-            className="flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-8"
+            onClick={handleRequestClose}
+            className="h-10 w-10 shrink-0 sm:h-8 sm:w-8"
           >
             <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
 
         <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-status-degraded/40 bg-status-degraded/10 p-3 text-xs text-status-degraded">
@@ -516,18 +626,48 @@ function AdminPatOneTimeModal({ payload, onClose }: AdminPatOneTimeModalProps) {
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5" />
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   Copied
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" />
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   Copy
                 </>
               )}
             </Button>
           </div>
         </div>
+
+        {confirmDiscard && !hasCopied && (
+          <div
+            role="alert"
+            className="mt-4 space-y-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-status-failed"
+          >
+            <p className="font-medium">
+              You haven&apos;t copied this admin PAT yet. Once closed, it cannot
+              be shown again.
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setConfirmDiscard(false)}
+              >
+                Keep open
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={onClose}
+              >
+                Close without copying
+              </Button>
+            </div>
+          </div>
+        )}
 
         <div className="mt-5 flex justify-end">
           <Button type="button" onClick={onClose}>

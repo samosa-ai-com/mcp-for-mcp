@@ -175,7 +175,9 @@ describe("AgentPromptButton & AgentPromptModal", () => {
       expect(
         screen.getByText(/PAT created \(mfm_adm_99887766\)\. Shown once only/i)
       ).toBeInTheDocument();
-      expect(screen.getByText(/Settings → API tokens/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Revoke it anytime under/i)
+      ).toBeInTheDocument();
 
       // Toggle show/hide
       fireEvent.click(screen.getByRole("button", { name: "Show admin PAT" }));
@@ -184,7 +186,7 @@ describe("AgentPromptButton & AgentPromptModal", () => {
       const preview = screen.getByLabelText(
         "Generated AI agent prompt"
       ) as HTMLTextAreaElement;
-      expect(preview.value).toContain(`export MFM_ADMIN_PAT="${token}"`);
+      expect(preview.value).toContain(`export MFM_ADMIN_PAT='${token}'`);
       expect(preview.value).not.toContain("--admin-pat");
       expect(preview.value).not.toContain("--token");
 
@@ -192,9 +194,12 @@ describe("AgentPromptButton & AgentPromptModal", () => {
       expect(localStorage.length).toBe(0);
       expect(sessionStorage.length).toBe(0);
 
-      // Close and reopen -> PAT must be cleared
+      // Close and reopen -> PAT must be cleared, toast points to Settings -> API tokens
       fireEvent.click(screen.getByRole("button", { name: "Close" }));
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(
+        await screen.findByText(/Closed without copying prompt/i)
+      ).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
       const reopenedInput = (await screen.findByLabelText(
@@ -281,5 +286,154 @@ describe("AgentPromptButton & AgentPromptModal", () => {
     fireEvent.keyDown(thirdTab, { key: "Home" });
     expect(firstTab).toHaveAttribute("aria-selected", "true");
     expect(document.activeElement).toBe(firstTab);
+  });
+
+  it("keeps the modal minimal (ignores deprecated showSetupOptions), supports compact shell selector, candidate URL pills, initialOptions defaults, and memory-only clientToken", async () => {
+    const clientTok = "mfm_12345678_OneTimeClientTokenMemoryOnly";
+    render(
+      <AgentPromptButton
+        label="Open setup AI"
+        showBootstrapModes
+        showSetupOptions
+        defaultSetupOptionsExpanded
+        showClientTokenField
+        initialClientToken={clientTok}
+        initialOptions={{
+          lanMode: true,
+          bindPort: 9001,
+          clientIds: ["cursor"],
+          grantAll: false,
+          keepOriginals: true,
+        }}
+        candidateGatewayUrls={[
+          { label: "Loopback", url: "http://127.0.0.1:8765", kind: "loopback" },
+          { label: "LAN (eno1)", url: "http://192.168.1.42:8765", kind: "lan_ip" },
+          { label: "Tailscale (tailscale0)", url: "http://100.64.12.34:8765", kind: "lan_ip" },
+        ]}
+        buildPrompt={(ctx) =>
+          buildBootstrapPrompt({
+            gatewayUrl: ctx.gatewayUrl,
+            adminPat: ctx.adminPat,
+            clientToken: ctx.clientToken,
+            mode: ctx.bootstrapMode,
+            shell: ctx.shell,
+            useSetupCommand: ctx.useSetupCommand,
+            installService: ctx.installService,
+            importLocalServers: ctx.importLocalServers,
+            keepOriginals: ctx.keepOriginals,
+            lanMode: ctx.lanMode,
+            bindPort: ctx.bindPort,
+            clientIds: ctx.clientIds,
+            grantAll: ctx.grantAll,
+          })
+        }
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Open setup AI" }));
+    const preview = (await screen.findByLabelText(
+      "Generated AI agent prompt"
+    )) as HTMLTextAreaElement;
+
+    // Deprecated Setup options panel, client chips, LAN/port controls, and permission toggles must NOT render.
+    expect(screen.queryByText("Setup options")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "cursor" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "LAN (0.0.0.0)" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Port")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Grant all (--grant-all)" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Least privilege (deny-by-default)" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Copy prompt" })
+    ).toBeInTheDocument();
+
+    // initialOptions still flow into prompt context silently without forcing UI choices.
+    expect(preview.value).toContain("Step 0 — Before you start: inspect & interview the user");
+    expect(preview.value).toContain("LAN Access Configuration");
+    expect(preview.value).toContain("--port 9001");
+    expect(preview.value).toContain("--keep-originals");
+    expect(preview.value).toContain("--client 'cursor'");
+    expect(preview.value).toContain("Least privilege");
+
+    // Compact secondary shell selector switches shell syntax
+    const shellSelect = screen.getByLabelText("Shell syntax") as HTMLSelectElement;
+    fireEvent.change(shellSelect, { target: { value: "powershell" } });
+    expect(preview.value).toContain("install.ps1 | iex");
+
+    // Pick Tailscale candidate URL chip, then verify custom URL input remains editable
+    fireEvent.click(
+      screen.getByRole("button", { name: "Tailscale (tailscale0): http://100.64.12.34:8765" })
+    );
+    expect(preview.value).toContain("http://100.64.12.34:8765");
+
+    // Pick LAN candidate URL chip
+    fireEvent.click(
+      screen.getByRole("button", { name: "LAN (eno1): http://192.168.1.42:8765" })
+    );
+    expect(preview.value).toContain("http://192.168.1.42:8765");
+
+    const gatewayInput = screen.getByLabelText("Gateway URL") as HTMLInputElement;
+    fireEvent.change(gatewayInput, { target: { value: "https://custom.ts.net" } });
+    expect(preview.value).toContain("https://custom.ts.net");
+    fireEvent.click(
+      screen.getByRole("button", { name: "LAN (eno1): http://192.168.1.42:8765" })
+    );
+
+    // Switch to connect-existing to verify clientToken is injected and never stored
+    fireEvent.click(
+      screen.getByRole("tab", {
+        name: "Connect this machine to an existing gateway",
+      })
+    );
+    expect(preview.value).toContain(`$env:MFM_TOKEN = '${clientTok}'`);
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+
+    // Close and reopen -> clientToken must still be safe (re-initializes cleanly without storage)
+    fireEvent.change(screen.getByLabelText(/^Client token/i), {
+      target: { value: "mfm_typed_manual_token" },
+    });
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("forces serve+onboard on HTTPS URLs without showing setup checkboxes or port input", async () => {
+    render(
+      <AgentPromptButton
+        label="Open HTTPS prompt"
+        showBootstrapModes
+        initialBootstrapMode="install-local"
+        showSetupOptions
+        defaultSetupOptionsExpanded
+        defaultGatewayUrl="https://gateway.ts.net"
+        buildPrompt={(ctx) =>
+          buildBootstrapPrompt({
+            gatewayUrl: ctx.gatewayUrl,
+            adminPat: ctx.adminPat,
+            mode: ctx.bootstrapMode,
+            shell: ctx.shell,
+            useSetupCommand: ctx.useSetupCommand,
+            bindPort: ctx.bindPort,
+          })
+        }
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Open HTTPS prompt" }));
+    const preview = (await screen.findByLabelText(
+      "Generated AI agent prompt"
+    )) as HTMLTextAreaElement;
+    expect(screen.queryByText("Setup options")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Port")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/Install as background service/i)
+    ).not.toBeInTheDocument();
+    expect(preview.value).toContain("mcp-for-mcp serve");
+    expect(preview.value).not.toContain("mcp-for-mcp setup --dry-run");
   });
 });

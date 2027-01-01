@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ServersPage from "./index";
+import { LiveTesterPanel } from "./LiveTesterPanel";
 import { DEFAULT_HOST_LOCALITY_NOTICE } from "./utils";
 import { splitCommandLine } from "./utils";
 import type { ApiSchemas } from "@/lib/api";
@@ -253,7 +254,7 @@ describe("ServersPage (Screen 3)", () => {
 
     const dialog = screen.getByRole("dialog", { name: "Add server" });
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Streamable HTTP" })
+      within(dialog).getByRole("radio", { name: "Streamable HTTP" })
     );
     expect(
       screen.queryByRole("note", { name: "Local files notice" })
@@ -784,5 +785,349 @@ describe("ServersPage (Screen 3)", () => {
         expect.objectContaining({ method: "DELETE" })
       );
     });
+  });
+
+  it("ignores stale row connection test responses when testing another server", async () => {
+    const srvA = makeServer({ id: "srv-a", slug: "alpha", display_name: "Alpha" });
+    const srvB = makeServer({ id: "srv-b", slug: "beta", display_name: "Beta" });
+
+    let resolveA!: (res: Response) => void;
+    let resolveB!: (res: Response) => void;
+    const promiseA = new Promise<Response>((r) => { resolveA = r; });
+    const promiseB = new Promise<Response>((r) => { resolveB = r; });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/v1/servers") {
+          return Promise.resolve(jsonResponse({ items: [srvA, srvB], total: 2 }));
+        }
+        if (url === "/api/v1/servers/test" && init?.method === "POST") {
+          const body = JSON.parse(String(init.body)) as { server_id: string };
+          return body.server_id === "srv-a" ? promiseA : promiseB;
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      })
+    );
+
+    renderWithQuery(<ServersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Test Alpha" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close connection test" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test Beta" }));
+
+    resolveB(
+      jsonResponse({
+        ok: true,
+        transport_tested: "stdio",
+        total_duration_ms: 50,
+        stages: [
+          {
+            stage: "resolve",
+            status: "passed",
+            duration_ms: 50,
+            summary: "beta ok summary",
+            diagnostics: [],
+          },
+        ],
+        discovered: null,
+      })
+    );
+
+    expect(await screen.findByText("beta ok summary")).toBeInTheDocument();
+
+    // Now resolve the stale test for Alpha; it must NOT overwrite Beta's modal
+    resolveA(
+      jsonResponse({
+        ok: false,
+        transport_tested: "stdio",
+        total_duration_ms: 99,
+        stages: [
+          {
+            stage: "resolve",
+            status: "failed",
+            duration_ms: 99,
+            summary: "stale alpha summary",
+            diagnostics: [],
+          },
+        ],
+        discovered: null,
+      })
+    );
+
+    await act(async () => {
+      await promiseA;
+    });
+    expect(screen.getByText("beta ok summary")).toBeInTheDocument();
+    expect(screen.queryByText("stale alpha summary")).not.toBeInTheDocument();
+  });
+
+  it("subscribes StderrDrawer to scoped server.stderr SSE, buffers paused lines, and shows Retry on error", async () => {
+    class MockEventSource {
+      static instances: MockEventSource[] = [];
+      static readonly CLOSED = 2;
+      readonly url: string;
+      readyState = 1;
+      onopen: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      private readonly listeners = new Map<string, Array<(ev: MessageEvent<string>) => void>>();
+      constructor(url: string) {
+        this.url = url;
+        MockEventSource.instances.push(this);
+      }
+      addEventListener(type: string, listener: EventListener) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(listener as (ev: MessageEvent<string>) => void);
+        this.listeners.set(type, list);
+      }
+      emit(type: string, data: unknown) {
+        for (const fn of this.listeners.get(type) ?? []) {
+          fn({ data: JSON.stringify(data), lastEventId: "1" } as MessageEvent<string>);
+        }
+      }
+      close() {
+        this.readyState = MockEventSource.CLOSED;
+      }
+    }
+    vi.stubGlobal("EventSource", MockEventSource);
+
+    const server = makeServer();
+    let failStderr = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/servers") {
+          return Promise.resolve(jsonResponse({ items: [server], total: 1 }));
+        }
+        if (url === `/api/v1/servers/${server.id}/stderr`) {
+          if (failStderr) {
+            return Promise.resolve(
+              jsonResponse({ error: { code: "ERR", message: "boom" } }, 500)
+            );
+          }
+          return Promise.resolve(
+            jsonResponse({
+              lines: ["initial line"],
+              total_buffered: 1,
+              buffer_capacity: 500,
+            })
+          );
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      })
+    );
+
+    renderWithQuery(<ServersPage />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "View log for GitHub MCP" })
+    );
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Log for GitHub MCP",
+    });
+    expect(
+      await within(dialog).findByText("Failed to load the log for this server.")
+    ).toBeInTheDocument();
+
+    failStderr = false;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
+    expect(await within(dialog).findByText("initial line")).toBeInTheDocument();
+
+    const scopedEs = MockEventSource.instances.find((es) =>
+      es.url.includes("server_slug=github")
+    );
+    expect(scopedEs).toBeDefined();
+    expect(scopedEs!.url).toContain("topics=server.stderr");
+    expect(scopedEs!.url).not.toContain("include_stderr_history=true");
+
+    // Pause, emit a line, confirm buffered, then Resume
+    fireEvent.click(within(dialog).getByRole("button", { name: "Pause" }));
+    act(() => {
+      scopedEs!.emit("server.stderr", {
+        ts: "2026-12-16T00:00:00Z",
+        server_id: server.id,
+        server_slug: server.slug,
+        line: "buffered line",
+        seq: 2,
+      });
+    });
+    expect(within(dialog).queryByText("buffered line")).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/1 buffered/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /Resume/ }));
+    expect(await within(dialog).findByText("buffered line")).toBeInTheDocument();
+  });
+
+  it("keeps argument chip focus, validates number inputs with aria-describedby, and guards unsaved drawer close", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ items: [], total: 0 }))
+    );
+
+    renderWithQuery(<ServersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /Add server/i }));
+
+    // Add arg and edit it — input DOM node & focus must stay identical
+    const addArgInput = screen.getByPlaceholderText("Add argument...");
+    fireEvent.change(addArgInput, { target: { value: "flag" } });
+    fireEvent.keyDown(addArgInput, { key: "Enter" });
+
+    const chip = screen.getByLabelText("Argument 1") as HTMLInputElement;
+    chip.focus();
+    fireEvent.change(chip, { target: { value: "flag-edited" } });
+    expect(chip).toHaveFocus();
+    expect(screen.getByLabelText("Argument 1")).toBe(chip);
+
+    // Clear number input (must stay empty) and blur -> linked error via aria-describedby
+    const maxInput = screen.getByLabelText("Max sessions") as HTMLInputElement;
+    fireEvent.change(maxInput, { target: { value: "" } });
+    expect(maxInput.value).toBe("");
+    fireEvent.blur(maxInput);
+    expect(maxInput).toHaveAttribute("aria-invalid", "true");
+    const errId = maxInput.getAttribute("aria-describedby");
+    expect(errId).toBeTruthy();
+    expect(document.getElementById(errId!)).toHaveTextContent(/required/i);
+
+    // Closing a dirty drawer prompts for confirmation
+    fireEvent.click(screen.getByRole("button", { name: "Close server drawer" }));
+    const confirm = await screen.findByRole("dialog", {
+      name: "Discard unsaved changes?",
+    });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("dialog", { name: "Add server" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close server drawer" }));
+    const confirm2 = await screen.findByRole("dialog", {
+      name: "Discard unsaved changes?",
+    });
+    fireEvent.click(
+      within(confirm2).getByRole("button", { name: "Discard changes" })
+    );
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Add server" })
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("exposes aria-sort and orders Status column by health severity instead of alphabetically", async () => {
+    const servers = [
+      makeServer({
+        id: "srv-healthy",
+        slug: "h",
+        display_name: "Healthy Srv",
+        runtime: { ...makeServer().runtime, health_state: "healthy" },
+      }),
+      makeServer({
+        id: "srv-failed",
+        slug: "f",
+        display_name: "Failed Srv",
+        runtime: { ...makeServer().runtime, health_state: "failed" },
+      }),
+      makeServer({
+        id: "srv-degraded",
+        slug: "d",
+        display_name: "Degraded Srv",
+        runtime: { ...makeServer().runtime, health_state: "degraded" },
+      }),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ items: servers, total: 3 }))
+    );
+
+    renderWithQuery(<ServersPage />);
+    await screen.findByText("Healthy Srv");
+
+    const statusTh = screen.getByRole("columnheader", { name: "Status" });
+    expect(statusTh).toHaveAttribute("aria-sort", "none");
+
+    fireEvent.click(within(statusTh).getByRole("button", { name: "Status" }));
+    expect(statusTh).toHaveAttribute("aria-sort", "ascending");
+
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows.map((r) => r.textContent?.includes("Failed Srv"))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(rows[1].textContent).toContain("Degraded Srv");
+    expect(rows[2].textContent).toContain("Healthy Srv");
+  });
+
+  it("omits role=listbox around plain buttons in SecretVaultPicker and shows exposed_name in LiveTesterPanel", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/servers") {
+          return Promise.resolve(jsonResponse({ items: [], total: 0 }));
+        }
+        if (url === "/api/v1/secrets") {
+          return Promise.resolve(
+            jsonResponse({
+              total: 1,
+              vault_health: {
+                active_backend: "encrypted_file",
+                available: true,
+                banner_title: "Vault",
+                detail: "",
+                env_file_available: true,
+                env_file_detail: "",
+              },
+              items: [
+                {
+                  name: "MY_KEY",
+                  backend: "encrypted_file",
+                  description: null,
+                  masked_indicator: "••••",
+                  referenced_by: [],
+                  created_at: "2026-12-16T00:00:00Z",
+                  updated_at: "2026-12-16T00:00:00Z",
+                },
+              ],
+            })
+          );
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      })
+    );
+
+    renderWithQuery(<ServersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /Add server/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Add env/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Pick a secret" }));
+    expect(await screen.findByText("MY_KEY")).toBeInTheDocument();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    cleanup();
+    render(
+      <LiveTesterPanel
+        isTesting={false}
+        result={{
+          ok: true,
+          transport_tested: "stdio",
+          total_duration_ms: 10,
+          stages: [],
+          discovered: {
+            tools: [
+              {
+                exposed_name: "github__short_alias",
+                original_name: "very_long_original_name",
+                is_aliased: true,
+              },
+            ],
+            resources: [],
+            prompts: [],
+          },
+        }}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Preview tools" }));
+    expect(screen.getByText("github__short_alias")).toBeInTheDocument();
+    expect(
+      screen.queryByText("very_long_original_name")
+    ).not.toBeInTheDocument();
   });
 });

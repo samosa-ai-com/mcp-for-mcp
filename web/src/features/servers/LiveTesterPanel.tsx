@@ -277,9 +277,14 @@ export function LiveTesterPanel({
                   {result.discovered.tools.map((tool) => (
                     <span
                       key={tool.exposed_name}
+                      title={
+                        tool.original_name !== tool.exposed_name
+                          ? `Original: ${tool.original_name}`
+                          : undefined
+                      }
                       className="font-mono text-xs"
                     >
-                      {tool.original_name}
+                      {tool.exposed_name}
                     </span>
                   ))}
                 </div>

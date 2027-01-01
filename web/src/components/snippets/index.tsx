@@ -1,12 +1,13 @@
 import { useCallback, useMemo, useState } from "react";
 import { useInRouterContext, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, FileCode2, Laptop, RefreshCw } from "lucide-react";
+import { AlertCircle, AlertTriangle, FileCode2, Laptop, RefreshCw } from "lucide-react";
 import { api, ApiClientError, type ApiSchemas } from "@/lib/api";
 import {
   buildBootstrapPrompt,
   buildClientConnectPrompt,
 } from "@/lib/agentPrompts";
+import { CLIENT_TYPE_LABELS } from "@/features/clients/utils";
 import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -88,6 +89,21 @@ function SnippetsPageView({
     queryFn: () => api.get<AgentListResponse>("/api/v1/agents"),
   });
 
+  const settingsQuery = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => api.get<ApiSchemas["SettingsResponseDTO"]>("/api/v1/settings"),
+    retry: false,
+  });
+
+  const candidateGatewayUrls = useMemo(
+    () => settingsQuery.data?.network_info?.candidate_urls ?? [],
+    [settingsQuery.data]
+  );
+  const authRequired = Boolean(
+    settingsQuery.data?.network_info?.password_set ||
+      settingsQuery.data?.lan_mode_enabled
+  );
+
   const agents = useMemo(
     () => agentsQuery.data?.items ?? [],
     [agentsQuery.data?.items]
@@ -123,14 +139,45 @@ function SnippetsPageView({
             label="Setup prompt"
             variant="outline"
             modalTitle="Set up with your AI agent"
-            modalDescription="Install a local gateway, connect to an existing gateway, or decide automatically."
+            modalDescription="Minimal prompt for installing or connecting to a gateway. Your AI agent will inspect your setup and ask relevant questions before making changes."
             showBootstrapModes
+            candidateGatewayUrls={candidateGatewayUrls}
+            authRequired={authRequired}
             initialBootstrapMode="both"
-            buildPrompt={({ gatewayUrl, adminPat, bootstrapMode }) =>
+            initialOptions={
+              settingsQuery.data
+                ? {
+                    lanMode: settingsQuery.data.lan_mode_enabled,
+                    bindPort: settingsQuery.data.bind_port,
+                  }
+                : undefined
+            }
+            buildPrompt={(ctx) =>
               buildBootstrapPrompt({
-                gatewayUrl,
-                adminPat,
-                mode: bootstrapMode,
+                gatewayUrl: ctx.gatewayUrl,
+                adminPat: ctx.adminPat,
+                clientToken: ctx.clientToken,
+                mode: ctx.bootstrapMode,
+                shell: ctx.shell,
+                useSetupCommand: ctx.useSetupCommand,
+                installService: ctx.installService,
+                importLocalServers: ctx.importLocalServers,
+                keepOriginals: ctx.keepOriginals,
+                lanMode: ctx.lanMode,
+                bindHost: ctx.lanMode
+                  ? settingsQuery.data?.bind_host || "0.0.0.0"
+                  : "127.0.0.1",
+                bindPort: ctx.bindPort,
+                clientIds: ctx.clientIds,
+                grantAll: ctx.grantAll,
+                serverName: ctx.serverName || null,
+                machineSlug: ctx.machineSlug || null,
+                agentSlug: ctx.agentSlug || null,
+                passwordSet: settingsQuery.data?.network_info?.password_set,
+                tlsEnabled: settingsQuery.data?.tls_enabled,
+                allowedHosts: settingsQuery.data?.allowed_hosts,
+                allowedOrigins: settingsQuery.data?.allowed_origins,
+                candidateUrls: candidateGatewayUrls.map((c) => c.url),
               })
             }
           />
@@ -139,11 +186,17 @@ function SnippetsPageView({
               label="Connect this agent with AI"
               variant="outline"
               modalTitle={`Connect ${effectiveAgent.display_name} with AI`}
-              modalDescription="Generate a prompt to provision/verify access and connect this specific agent."
-              buildPrompt={({ gatewayUrl, adminPat }) =>
+              modalDescription="Minimal prompt to connect this already-provisioned agent. Your AI agent will inspect your setup and ask before editing configs."
+              candidateGatewayUrls={candidateGatewayUrls}
+              showClientTokenField
+              authRequired={authRequired}
+              buildPrompt={({ gatewayUrl, adminPat, clientToken, shell }) =>
                 buildClientConnectPrompt({
                   gatewayUrl,
                   adminPat,
+                  clientToken,
+                  shell,
+                  alreadyProvisioned: true,
                   machine: {
                     id: effectiveAgent.machine_id,
                     slug: effectiveAgent.machine_slug,
@@ -162,6 +215,33 @@ function SnippetsPageView({
           )}
         </div>
       </div>
+
+      {settingsQuery.isError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-degraded/40 bg-status-degraded/10 px-4 py-2.5 text-xs text-foreground"
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle
+              className="mt-0.5 h-4 w-4 shrink-0 text-status-degraded"
+              aria-hidden="true"
+            />
+            <span>
+              Couldn&apos;t load gateway network settings. AI prompts may use
+              default URLs and auth assumptions until retried.
+            </span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void settingsQuery.refetch()}
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Retry
+          </Button>
+        </div>
+      )}
 
       {agentsQuery.isLoading && (
         <div className="space-y-4" aria-busy="true">
@@ -231,7 +311,7 @@ function SnippetsPageView({
                 {agents.map((agent) => (
                   <option key={agent.id} value={agent.id}>
                     {agent.machine_display_name} / {agent.display_name} (
-                    {agent.client_type})
+                    {CLIENT_TYPE_LABELS[agent.client_type] ?? agent.client_type})
                   </option>
                 ))}
               </Select>

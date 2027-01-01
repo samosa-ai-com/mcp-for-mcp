@@ -5,13 +5,17 @@ from __future__ import annotations
 import ipaddress
 import json
 import math
+import re
 import socket
+import subprocess
+import sys
 import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from mcp_for_mcp.db.repositories import AdminAuth, AppSettings
@@ -24,6 +28,57 @@ DEFAULT_ALLOWED_HOSTS: tuple[str, ...] = ("localhost", "127.0.0.1", "[::1]")
 DEFAULT_MAX_AUTH_FAILURES = 5
 DEFAULT_RATE_LIMIT_WINDOW_S = 60.0
 DEFAULT_RATE_LIMIT_BLOCK_S = 60.0
+TAILSCALE_IPV4_NETWORK = ipaddress.IPv4Network("100.64.0.0/10")
+TAILSCALE_IPV6_NETWORK = ipaddress.IPv6Network("fd7a:115c:a1e0::/48")
+_DISCOVERY_TIMEOUT_S = 2.0
+_VIRTUAL_BRIDGE_PREFIXES: tuple[str, ...] = (
+    "docker",
+    "br-",
+    "veth",
+    "virbr",
+    "podman",
+    "lxcbr",
+    "lxdbr",
+    "cni",
+    "flannel",
+    "cilium",
+    "cali",
+    "weave",
+    "kube-",
+    "tunl",
+    "nerdctl",
+    "vethernet (wsl",
+    "vethernet (default switch",
+    "vethernet (docker",
+)
+_LAN_INTERFACE_PREFIXES: tuple[str, ...] = (
+    "eth",
+    "en",
+    "wl",
+    "wlan",
+    "em",
+    "ethernet",
+    "wi-fi",
+    "wifi",
+    "local area connection",
+)
+_IFCONFIG_HEADER_RE = re.compile(r"^([A-Za-z0-9_.:-]+):?\s+(.*)$")
+_IFCONFIG_FLAGS_RE = re.compile(r"<([^>]*)>")
+_IFCONFIG_INET6_RE = re.compile(r"^inet6\s+(?:addr:\s*)?(\S+)", re.IGNORECASE)
+_IFCONFIG_INET4_RE = re.compile(r"^inet\s+(?:addr:\s*)?(\S+)", re.IGNORECASE)
+_IPV6_UNSTABLE_TOKEN_RE = re.compile(r"\b(?:temporary|deprecated)\b", re.IGNORECASE)
+_FIB_TRIE_ADDR_RE = re.compile(r"^(?:\|--|\+--)\s+([0-9.]+)$")
+_WIN_IPCONFIG_ADDR_RE = re.compile(
+    r"(?:IPv4|IPv6)\s+Address[^:]*:\s*([0-9a-fA-F:.%]+)",
+    re.IGNORECASE,
+)
+_WIN_ADAPTER_PREFIXES: tuple[str, ...] = (
+    "Ethernet adapter ",
+    "Wireless LAN adapter ",
+    "Unknown adapter ",
+    "PPP adapter ",
+    "Tunnel adapter ",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -198,8 +253,457 @@ def _normalize_allowed_host_entry(entry: str) -> str | None:
     return full
 
 
+@dataclass(frozen=True, slots=True)
+class LanAddress:
+    """Structured local non-loopback network interface address."""
+
+    address: str
+    interface: str | None = None
+    family: Literal["ipv4", "ipv6"] = "ipv4"
+    kind: Literal["tailscale", "lan", "interface"] = "interface"
+    label: str = "LAN IP"
+    is_virtual_bridge: bool = False
+
+
+def _parse_usable_ip(raw: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    cleaned = raw.strip().split("%", 1)[0].split("/", 1)[0]
+    if not cleaned:
+        return None
+    try:
+        addr = ipaddress.ip_address(cleaned)
+    except ValueError:
+        return None
+    if addr.is_loopback or addr.is_unspecified or addr.is_link_local or addr.is_multicast:
+        return None
+    return addr
+
+
+def _is_virtual_bridge_interface(interface: str | None) -> bool:
+    if not interface:
+        return False
+    lowered = interface.strip().lower()
+    return any(lowered.startswith(prefix) for prefix in _VIRTUAL_BRIDGE_PREFIXES)
+
+
+def _is_tailscale_address(
+    addr: ipaddress.IPv4Address | ipaddress.IPv6Address,
+    interface: str | None,
+) -> bool:
+    if interface and interface.strip().lower().startswith("tailscale"):
+        return True
+    if isinstance(addr, ipaddress.IPv4Address) and addr in TAILSCALE_IPV4_NETWORK:
+        return True
+    return isinstance(addr, ipaddress.IPv6Address) and addr in TAILSCALE_IPV6_NETWORK
+
+
+def _make_lan_address(
+    addr: ipaddress.IPv4Address | ipaddress.IPv6Address,
+    interface: str | None,
+) -> LanAddress:
+    iface = interface.strip() if interface and interface.strip() else None
+    iface_lower = iface.lower() if iface else ""
+    family: Literal["ipv4", "ipv6"] = (
+        "ipv6" if isinstance(addr, ipaddress.IPv6Address) else "ipv4"
+    )
+    is_virtual = _is_virtual_bridge_interface(iface)
+
+    if _is_tailscale_address(addr, iface):
+        kind: Literal["tailscale", "lan", "interface"] = "tailscale"
+        label = f"Tailscale ({iface})" if iface else "Tailscale"
+    elif iface is None:
+        kind = "lan"
+        label = "LAN IP"
+    elif not is_virtual and any(
+        iface_lower.startswith(prefix) for prefix in _LAN_INTERFACE_PREFIXES
+    ):
+        kind = "lan"
+        label = f"LAN ({iface})"
+    else:
+        kind = "interface"
+        label = f"Interface ({iface})"
+
+    return LanAddress(
+        address=str(addr),
+        interface=iface,
+        family=family,
+        kind=kind,
+        label=label,
+        is_virtual_bridge=is_virtual,
+    )
+
+
+def parse_ip_addr_json(raw_json: str) -> list[LanAddress]:
+    """Parse Linux `ip -j addr show` JSON output into usable interface addresses."""
+    parsed = json.loads(raw_json)
+    if not isinstance(parsed, list):
+        return []
+
+    results: list[LanAddress] = []
+    for entry in parsed:
+        if not isinstance(entry, Mapping):
+            continue
+        ifname = entry.get("ifname")
+        if not isinstance(ifname, str) or not ifname.strip():
+            continue
+        if ifname.strip().lower() == "lo":
+            continue
+
+        flags = entry.get("flags")
+        if isinstance(flags, list) and flags:
+            flag_set = {str(flag).upper() for flag in flags}
+            if "LOOPBACK" in flag_set or "UP" not in flag_set:
+                continue
+
+        addr_info = entry.get("addr_info")
+        if not isinstance(addr_info, list):
+            continue
+        for info in addr_info:
+            if not isinstance(info, Mapping):
+                continue
+            family = str(info.get("family", "")).lower()
+            if family not in {"inet", "inet6"}:
+                continue
+            scope = str(info.get("scope", "")).lower()
+            if scope in {"link", "host"}:
+                continue
+            if info.get("temporary") is True or info.get("deprecated") is True:
+                continue
+            pref_life = info.get("preferred_life_time")
+            if pref_life == 0 or pref_life == "0":
+                continue
+            local = info.get("local")
+            if not isinstance(local, str):
+                continue
+            addr = _parse_usable_ip(local)
+            if addr is None:
+                continue
+            results.append(_make_lan_address(addr, ifname))
+
+    return results
+
+
+def parse_ifconfig_output(output: str) -> list[LanAddress]:
+    """Parse macOS/BSD (and legacy Linux) `ifconfig -a` output into usable addresses."""
+    results: list[LanAddress] = []
+    current_iface: str | None = None
+    skip_iface = False
+
+    for line in output.splitlines():
+        if not line:
+            continue
+        if not line[0].isspace():
+            header_match = _IFCONFIG_HEADER_RE.match(line)
+            if header_match is None:
+                current_iface = None
+                skip_iface = True
+                continue
+            ifname = header_match.group(1).rstrip(":")
+            rest = header_match.group(2)
+            flags_match = _IFCONFIG_FLAGS_RE.search(rest)
+            if flags_match is not None:
+                flags = {
+                    tok.strip().upper()
+                    for tok in flags_match.group(1).split(",")
+                    if tok.strip()
+                }
+                skip_iface = "LOOPBACK" in flags or "UP" not in flags
+            else:
+                skip_iface = ifname.lower() in {"lo", "lo0"}
+            current_iface = ifname
+            continue
+
+        if current_iface is None or skip_iface:
+            continue
+
+        stripped = line.strip()
+        inet6_match = _IFCONFIG_INET6_RE.match(stripped)
+        if inet6_match is not None:
+            if _IPV6_UNSTABLE_TOKEN_RE.search(stripped):
+                continue
+            addr = _parse_usable_ip(inet6_match.group(1))
+            if addr is not None:
+                results.append(_make_lan_address(addr, current_iface))
+            continue
+
+        inet4_match = _IFCONFIG_INET4_RE.match(stripped)
+        if inet4_match is not None:
+            addr = _parse_usable_ip(inet4_match.group(1))
+            if addr is not None:
+                results.append(_make_lan_address(addr, current_iface))
+
+    return results
+
+
+def parse_windows_net_ip_json(raw_json: str) -> list[LanAddress]:
+    """Parse PowerShell `Get-NetIPAddress | ConvertTo-Json` output into usable addresses."""
+    parsed = json.loads(raw_json)
+    entries = [parsed] if isinstance(parsed, Mapping) else parsed
+    if not isinstance(entries, list):
+        return []
+
+    results: list[LanAddress] = []
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            continue
+        state = str(entry.get("AddressState") or "").strip().lower()
+        if state and state not in {"preferred", "4"}:
+            continue
+        ip_raw = entry.get("IPAddress")
+        if not isinstance(ip_raw, str):
+            continue
+        addr = _parse_usable_ip(ip_raw)
+        if addr is None:
+            continue
+        family = str(entry.get("AddressFamily") or "").strip().lower()
+        suffix_origin = str(entry.get("SuffixOrigin") or "").strip().lower()
+        if (isinstance(addr, ipaddress.IPv6Address) or family in {"ipv6", "23"}) and (
+            suffix_origin in {"random", "4"}
+        ):
+            continue
+        iface_raw = entry.get("InterfaceAlias")
+        iface = iface_raw if isinstance(iface_raw, str) else None
+        results.append(_make_lan_address(addr, iface))
+
+    return results
+
+
+def parse_windows_ipconfig(output: str) -> list[LanAddress]:
+    """Parse Windows `ipconfig` text output into usable interface addresses."""
+    results: list[LanAddress] = []
+    current_iface: str | None = None
+
+    for line in output.splitlines():
+        if not line.strip():
+            continue
+        if not line[0].isspace() and line.rstrip().endswith(":"):
+            header = line.rstrip().rstrip(":").strip()
+            for prefix in _WIN_ADAPTER_PREFIXES:
+                if header.startswith(prefix):
+                    header = header[len(prefix) :].strip()
+                    break
+            current_iface = header or None
+            continue
+
+        stripped = line.strip()
+        lowered = stripped.lower()
+        if "temporary ipv6 address" in lowered or "link-local ipv6 address" in lowered:
+            continue
+        addr_match = _WIN_IPCONFIG_ADDR_RE.search(stripped)
+        if addr_match is None:
+            continue
+        addr = _parse_usable_ip(addr_match.group(1))
+        if addr is not None:
+            results.append(_make_lan_address(addr, current_iface))
+
+    return results
+
+
+def parse_proc_fib_trie(content: str) -> list[LanAddress]:
+    """Parse Linux `/proc/net/fib_trie` local IPv4 host entries as a fallback."""
+    results: list[LanAddress] = []
+    in_local = False
+    candidate_ip: str | None = None
+
+    for line in content.splitlines():
+        stripped = line.strip()
+        if stripped == "Local:":
+            in_local = True
+            candidate_ip = None
+            continue
+        if in_local and stripped.startswith(("Main:", "Default:")):
+            in_local = False
+            candidate_ip = None
+            continue
+        if not in_local:
+            continue
+
+        addr_match = _FIB_TRIE_ADDR_RE.match(stripped)
+        if addr_match is not None:
+            candidate_ip = addr_match.group(1)
+            continue
+        if candidate_ip is not None and stripped.startswith("/32 host LOCAL"):
+            addr = _parse_usable_ip(candidate_ip)
+            if addr is not None:
+                results.append(_make_lan_address(addr, None))
+            candidate_ip = None
+
+    return results
+
+
+def _run_command_stdout(
+    command_candidates: Sequence[Sequence[str]],
+    *,
+    timeout_s: float = _DISCOVERY_TIMEOUT_S,
+) -> str | None:
+    for cmd in command_candidates:
+        try:
+            proc = subprocess.run(
+                list(cmd),
+                capture_output=True,
+                text=True,
+                check=False,
+                stdin=subprocess.DEVNULL,
+                timeout=timeout_s,
+            )
+        except FileNotFoundError:
+            continue
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if proc.returncode == 0 and proc.stdout:
+            return proc.stdout
+    return None
+
+
+def _socket_fallback_addresses() -> list[LanAddress]:
+    results: list[LanAddress] = []
+    try:
+        hostname = socket.gethostname().strip()
+    except OSError:
+        hostname = ""
+
+    if hostname:
+        try:
+            for info in socket.getaddrinfo(hostname, None):
+                sockaddr = info[4]
+                if sockaddr:
+                    addr = _parse_usable_ip(str(sockaddr[0]))
+                    if addr is not None:
+                        results.append(_make_lan_address(addr, None))
+        except OSError:
+            pass
+
+    # UDP connect probe (no packets transmitted) to discover primary outbound interface IP.
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("192.0.2.1", 80))
+            ip_addr = sock.getsockname()[0]
+            addr = _parse_usable_ip(ip_addr)
+            if addr is not None:
+                results.append(_make_lan_address(addr, None))
+    except OSError:
+        pass
+
+    return results
+
+
+def _finalize_lan_addresses(
+    raw: Sequence[LanAddress],
+    *,
+    include_virtual: bool = False,
+) -> tuple[LanAddress, ...]:
+    kind_rank = {"tailscale": 0, "lan": 1, "interface": 2}
+    best_by_ip: dict[str, LanAddress] = {}
+    for item in raw:
+        existing = best_by_ip.get(item.address)
+        if existing is None:
+            best_by_ip[item.address] = item
+            continue
+        existing_score = (
+            1 if existing.is_virtual_bridge else 0,
+            0 if existing.interface else 1,
+            kind_rank[existing.kind],
+        )
+        item_score = (
+            1 if item.is_virtual_bridge else 0,
+            0 if item.interface else 1,
+            kind_rank[item.kind],
+        )
+        if item_score < existing_score:
+            best_by_ip[item.address] = item
+
+    deduped = list(best_by_ip.values())
+    if not include_virtual:
+        non_virtual = [item for item in deduped if not item.is_virtual_bridge]
+        selected = non_virtual if non_virtual else deduped
+    else:
+        selected = deduped
+
+    order_kind_rank = {"lan": 0, "tailscale": 1, "interface": 2}
+    selected.sort(
+        key=lambda item: (
+            0 if item.family == "ipv4" else 1,
+            order_kind_rank[item.kind],
+            (item.interface or "").lower(),
+            item.address,
+        )
+    )
+    return tuple(selected)
+
+
+def detect_lan_addresses(*, include_virtual: bool = False) -> tuple[LanAddress, ...]:
+    """Discover non-loopback local interface addresses across Linux, macOS/BSD, and Windows.
+
+    Filters out container/virtual bridge interfaces (e.g. `docker0`, `br-*`, `veth*`)
+    unless no non-virtual addresses remain, or `include_virtual=True` is passed.
+    """
+    discovered: list[LanAddress] = []
+    platform = sys.platform
+
+    if platform.startswith("linux"):
+        stdout = _run_command_stdout(
+            (
+                ("ip", "-j", "addr", "show"),
+                ("/sbin/ip", "-j", "addr", "show"),
+                ("/usr/sbin/ip", "-j", "addr", "show"),
+            )
+        )
+        if stdout:
+            try:
+                discovered = parse_ip_addr_json(stdout)
+            except (ValueError, json.JSONDecodeError):
+                discovered = []
+        if not discovered:
+            try:
+                fib_trie = Path("/proc/net/fib_trie").read_text(encoding="utf-8", errors="ignore")
+                discovered = parse_proc_fib_trie(fib_trie)
+            except OSError:
+                discovered = []
+    elif platform == "darwin" or "bsd" in platform:
+        stdout = _run_command_stdout(
+            (
+                ("ifconfig", "-a"),
+                ("/sbin/ifconfig", "-a"),
+                ("/usr/sbin/ifconfig", "-a"),
+            )
+        )
+        if stdout:
+            discovered = parse_ifconfig_output(stdout)
+    elif platform == "win32":
+        ps_script = (
+            "Get-NetIPAddress | "
+            "Where-Object { $_.AddressState -eq 'Preferred' } | "
+            "ForEach-Object { [PSCustomObject]@{ "
+            "InterfaceAlias = [string]$_.InterfaceAlias; "
+            "IPAddress = [string]$_.IPAddress; "
+            "AddressFamily = [string]$_.AddressFamily; "
+            "SuffixOrigin = [string]$_.SuffixOrigin; "
+            "AddressState = [string]$_.AddressState "
+            "} } | ConvertTo-Json -Compress"
+        )
+        stdout = _run_command_stdout(
+            (
+                ("powershell", "-NoProfile", "-Command", ps_script),
+                ("pwsh", "-NoProfile", "-Command", ps_script),
+            )
+        )
+        if stdout:
+            try:
+                discovered = parse_windows_net_ip_json(stdout)
+            except (ValueError, json.JSONDecodeError):
+                discovered = []
+        if not discovered:
+            ipconfig_out = _run_command_stdout((("ipconfig",),))
+            if ipconfig_out:
+                discovered = parse_windows_ipconfig(ipconfig_out)
+
+    if not discovered:
+        discovered = _socket_fallback_addresses()
+
+    return _finalize_lan_addresses(discovered, include_virtual=include_virtual)
+
+
 def detect_lan_hosts() -> tuple[str, ...]:
-    """Best-effort detection of local hostname, `.local` mDNS name, and LAN IP addresses."""
+    """Best-effort detection of local hostname, `.local` mDNS name, and interface IPs."""
     hosts: list[str] = []
     seen: set[str] = set()
 
@@ -218,23 +722,9 @@ def detect_lan_hosts() -> tuple[str, ...]:
         _add(hostname)
         if "." not in hostname:
             _add(f"{hostname}.local")
-        try:
-            for info in socket.getaddrinfo(hostname, None):
-                sockaddr = info[4]
-                if sockaddr:
-                    _add(str(sockaddr[0]).split("%", 1)[0])
-        except OSError:
-            pass
 
-    # UDP connect probe (no packets transmitted) to discover primary outbound interface IP.
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            sock.connect(("192.0.2.1", 80))
-            ip_addr = sock.getsockname()[0]
-            if ip_addr and ip_addr != "0.0.0.0":
-                _add(ip_addr)
-    except OSError:
-        pass
+    for item in detect_lan_addresses():
+        _add(item.address)
 
     return tuple(hosts)
 
@@ -749,19 +1239,28 @@ __all__ = [
     "DEFAULT_MAX_AUTH_FAILURES",
     "DEFAULT_RATE_LIMIT_BLOCK_S",
     "DEFAULT_RATE_LIMIT_WINDOW_S",
+    "TAILSCALE_IPV4_NETWORK",
+    "TAILSCALE_IPV6_NETWORK",
     "AuthRateLimiter",
     "DnsRebindingGuard",
     "DnsRebindingMiddleware",
+    "LanAddress",
     "LanPasswordRequiredError",
     "RateLimitResult",
     "SecurityCheckResult",
     "SecurityPolicy",
     "build_allowed_hosts",
+    "detect_lan_addresses",
     "detect_lan_hosts",
     "extract_client_ip",
     "extract_host_parts",
     "is_loopback_host",
+    "parse_ifconfig_output",
+    "parse_ip_addr_json",
     "parse_json_string_list",
+    "parse_proc_fib_trie",
+    "parse_windows_ipconfig",
+    "parse_windows_net_ip_json",
     "rate_limited_error_payload",
     "validate_bind_config",
     "validate_bind_for_settings",

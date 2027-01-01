@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastViewport } from "@/components/ui/toast";
+import * as clipboardLib from "@/lib/clipboard";
 import { ADMIN_PATS_CHANGED_EVENT } from "@/components/agent/AgentPromptModal";
 import { AdminPatsSection } from "./AdminPatsSection";
 
@@ -120,9 +121,31 @@ describe("AdminPatsSection", () => {
 
     expect(await screen.findByText("cursor-cli")).toBeInTheDocument();
     expect(screen.getByText("mfm_adm_11112222")).toBeInTheDocument();
+    // TTL starts empty (optional / No expiry)
+    expect(
+      (screen.getByLabelText("TTL hours (optional)") as HTMLInputElement).value
+    ).toBe("");
+    // Responsive expiry/last-used metadata is present below xl
+    expect(screen.getAllByText(/Last used:/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Expires:/).length).toBeGreaterThanOrEqual(1);
     expect(
       screen.getByRole("button", { name: "Agent setup prompt" })
     ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Agent setup prompt" })
+    );
+    const promptPreview = (await screen.findByLabelText(
+      "Generated AI agent prompt"
+    )) as HTMLTextAreaElement;
+    expect(screen.queryByText("Setup options")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "cursor" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Grant all (--grant-all)" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy prompt" })).toBeInTheDocument();
+    expect(promptPreview.value).toContain("Step 0 — Before you start: inspect & interview the user");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
     // Create PAT
     fireEvent.change(screen.getByLabelText("Token label"), {
@@ -192,5 +215,70 @@ describe("AdminPatsSection", () => {
     await waitFor(() => {
       expect(getCount).toBeGreaterThan(beforeCount);
     });
+  });
+
+  it("guards AdminPatOneTimeModal against Escape/backdrop close without copying and submits null ttl_hours when blank", async () => {
+    vi.spyOn(clipboardLib, "copyToClipboard").mockResolvedValue({
+      ok: true,
+      method: "clipboard",
+    });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = init?.method ?? "GET";
+        if (url.startsWith("/api/v1/auth/pats?") && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/auth/pats" && method === "POST") {
+          return jsonResponse(
+            {
+              pat: {
+                id: "pat-new",
+                session_type: "pat",
+                label: "blank-ttl",
+                token_prefix: "mfm_adm_55556666",
+                expires_at: null,
+                revoked_at: null,
+                last_used_at: null,
+                last_ip: null,
+                user_agent: null,
+                created_at: "2026-12-20T00:00:00Z",
+                status: "active",
+                is_current: false,
+              },
+              token: "mfm_adm_55556666_SecretValue",
+              warning: "Copy now.",
+            },
+            201
+          );
+        }
+        return jsonResponse({}, 404);
+      });
+
+    renderSection();
+    fireEvent.change(await screen.findByLabelText("Token label"), {
+      target: { value: "blank-ttl" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create PAT" }));
+
+    const dialog = await screen.findByRole("dialog");
+    const postCall = fetchMock.mock.calls.find(
+      ([u, i]) => u === "/api/v1/auth/pats" && i?.method === "POST"
+    );
+    expect(JSON.parse(String(postCall?.[1]?.body))).toEqual({
+      label: "blank-ttl",
+      ttl_hours: null,
+    });
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(/haven't copied this admin PAT yet/i);
+
+    fireEvent.click(dialog);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close without copying" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

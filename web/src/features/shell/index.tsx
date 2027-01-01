@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertCircle,
   FileCode2,
   KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
+  RefreshCw,
   ScrollText,
   Search,
   Server,
@@ -16,10 +18,11 @@ import {
 } from "lucide-react";
 import { BrandMark } from "@/components/brand/BrandMark";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ThemeButton } from "@/components/ui/theme-button";
 import { pushToast } from "@/components/ui/toast";
-import { api, type ApiSchemas } from "@/lib/api";
+import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
 import { commandShortcutLabel } from "@/lib/format";
 import { getServerStatusVisual } from "@/lib/serverStatus";
 import { getSseStateLabel, sseStore, useSseConnectionState } from "@/lib/sse";
@@ -204,7 +207,9 @@ export function AppShell() {
     staleTime: 15_000,
   });
 
-  const isAuthenticated = Boolean(authQuery.data?.authenticated);
+  const isAuthenticated = Boolean(
+    authQuery.data?.authenticated && authQuery.data.auth_mode !== "unauthenticated"
+  );
   const showLogout =
     isAuthenticated && authQuery.data?.auth_mode !== "loopback_unlocked";
 
@@ -218,6 +223,7 @@ export function AppShell() {
         return { readyz: undefined, healthz };
       }
     },
+    enabled: isAuthenticated,
     refetchInterval: 30_000,
     retry: 1,
   });
@@ -238,7 +244,13 @@ export function AppShell() {
       return;
     }
     sseStore.connect({
-      topics: ["server.health", "audit.entry", "client.connected", "policy.changed"],
+      topics: [
+        "server.health",
+        "server.stderr",
+        "audit.entry",
+        "client.connected",
+        "policy.changed",
+      ],
     });
     return () => {
       sseStore.disconnect();
@@ -272,10 +284,41 @@ export function AppShell() {
     );
   }
 
-  if (
-    authQuery.data &&
-    (!authQuery.data.authenticated || authQuery.data.auth_mode === "unauthenticated")
-  ) {
+  if (authQuery.isError || !authQuery.data) {
+    const errMsg =
+      authQuery.error instanceof ApiClientError
+        ? authQuery.error.message
+        : "Could not check gateway authentication status.";
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
+        <Card className="w-full max-w-md border-destructive/40">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base text-status-failed">
+              <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>Unable to verify authentication</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center justify-between gap-4">
+            <p role="alert" className="text-sm text-muted-foreground">
+              {errMsg}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={authQuery.isFetching}
+              onClick={() => void authQuery.refetch()}
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{authQuery.isFetching ? "Retrying…" : "Retry"}</span>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (!authQuery.data.authenticated || authQuery.data.auth_mode === "unauthenticated") {
     return (
       <LoginGate
         lanModeEnabled={authQuery.data.lan_mode_enabled}

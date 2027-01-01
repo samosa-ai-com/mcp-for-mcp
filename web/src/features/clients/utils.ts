@@ -1,4 +1,7 @@
+import { slugify } from "@/lib/slug";
 import type { ApiSchemas } from "@/lib/api";
+
+export { slugify };
 
 export type MachineDTO = ApiSchemas["MachineDTO"];
 export type MachineListResponse = ApiSchemas["MachineListResponse"];
@@ -19,6 +22,14 @@ export type AccessRuleBatchReplaceRequest = ApiSchemas["AccessRuleBatchReplaceRe
 export type AccessRuleBatchReplaceResponse = ApiSchemas["AccessRuleBatchReplaceResponse"];
 
 export type ServerPermissionMode = "denied" | "all_tools" | "custom";
+export type RuleScopeType = "agent" | "machine";
+
+export function isCapabilityAllowedForScope(
+  item: MatrixCapabilityItemDTO,
+  scopeType: RuleScopeType
+): boolean {
+  return scopeType === "machine" ? item.machine_allowed : item.agent_allowed;
+}
 
 const IPV4_CIDR_RE =
   /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\/([0-9]|[12]\d|3[0-2])$/;
@@ -61,15 +72,6 @@ export function parseCidrInput(input: string): {
   return { cidrs, invalid };
 }
 
-export function slugify(input: string): string {
-  return input
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 64);
-}
-
 export function formatRelativeTime(iso: string | null | undefined): string {
   if (!iso) return "Never";
   const date = new Date(iso);
@@ -91,23 +93,44 @@ export interface DerivedServerMode {
   mode: ServerPermissionMode;
   allowedTools: number;
   totalTools: number;
+  allowedResources: number;
+  totalResources: number;
+  allowedPrompts: number;
+  totalPrompts: number;
   allowedAllCaps: number;
   totalAllCaps: number;
 }
 
 /**
  * Derive the 3-state switch ("denied" | "all_tools" | "custom") and N/M counts
- * from a MatrixServerEntryDTO. Uses capability items when present so optimistic
- * updates stay consistent, and falls back to server.mode when lists are empty.
+ * from a MatrixServerEntryDTO. Uses capability items for the active scope
+ * (machine_allowed vs agent_allowed) when present so optimistic updates stay
+ * consistent, and falls back to server.mode / counts when lists are empty.
  */
 export function deriveServerMode(
-  server: MatrixServerEntryDTO
+  server: MatrixServerEntryDTO,
+  scopeType: RuleScopeType = "agent"
 ): DerivedServerMode {
+  const isAllowed = (item: MatrixCapabilityItemDTO) =>
+    isCapabilityAllowedForScope(item, scopeType);
+
   const totalTools = server.tools.length || server.total_tool_count;
   const allowedTools =
     server.tools.length > 0
-      ? server.tools.filter((t) => t.agent_allowed).length
+      ? server.tools.filter(isAllowed).length
       : server.allowed_tool_count;
+
+  const totalResources = server.resources.length || server.total_resource_count;
+  const allowedResources =
+    server.resources.length > 0
+      ? server.resources.filter(isAllowed).length
+      : server.allowed_resource_count;
+
+  const totalPrompts = server.prompts.length || server.total_prompt_count;
+  const allowedPrompts =
+    server.prompts.length > 0
+      ? server.prompts.filter(isAllowed).length
+      : server.allowed_prompt_count;
 
   const allCaps = [...server.tools, ...server.resources, ...server.prompts];
   const totalAllCaps =
@@ -117,7 +140,7 @@ export function deriveServerMode(
       server.total_prompt_count;
   const allowedAllCaps =
     allCaps.length > 0
-      ? allCaps.filter((c) => c.agent_allowed).length
+      ? allCaps.filter(isAllowed).length
       : server.allowed_tool_count +
         server.allowed_resource_count +
         server.allowed_prompt_count;
@@ -127,13 +150,6 @@ export function deriveServerMode(
     mode = server.mode;
   } else if (allowedAllCaps === 0) {
     mode = "denied";
-  } else if (allowedAllCaps === totalAllCaps && server.mode !== "custom") {
-    mode = "all_tools";
-  } else if (
-    allowedAllCaps === totalAllCaps &&
-    allCaps.every((c) => c.scope_effect === "inherit_wildcard")
-  ) {
-    mode = "all_tools";
   } else if (allowedAllCaps === totalAllCaps) {
     mode = "all_tools";
   } else {
@@ -144,6 +160,10 @@ export function deriveServerMode(
     mode,
     allowedTools,
     totalTools,
+    allowedResources,
+    totalResources,
+    allowedPrompts,
+    totalPrompts,
     allowedAllCaps,
     totalAllCaps,
   };
@@ -181,12 +201,13 @@ export function buildRulesForMode(
 }
 
 export function buildRulesFromServerItems(
-  server: MatrixServerEntryDTO
+  server: MatrixServerEntryDTO,
+  scopeType: RuleScopeType = "agent"
 ): AccessRuleInputDTO[] {
   const rules: AccessRuleInputDTO[] = [];
 
   for (const tool of server.tools) {
-    if (tool.agent_allowed) {
+    if (isCapabilityAllowedForScope(tool, scopeType)) {
       const target = getCapabilityKey("tool", tool);
       if (target) {
         rules.push({
@@ -200,7 +221,7 @@ export function buildRulesFromServerItems(
   }
 
   for (const res of server.resources) {
-    if (res.agent_allowed) {
+    if (isCapabilityAllowedForScope(res, scopeType)) {
       const target = getCapabilityKey("resource", res);
       if (target) {
         rules.push({
@@ -214,7 +235,7 @@ export function buildRulesFromServerItems(
   }
 
   for (const prompt of server.prompts) {
-    if (prompt.agent_allowed) {
+    if (isCapabilityAllowedForScope(prompt, scopeType)) {
       const target = getCapabilityKey("prompt", prompt);
       if (target) {
         rules.push({
@@ -236,18 +257,29 @@ export function buildRulesFromServerItems(
  */
 export function applyOptimisticServerMode(
   server: MatrixServerEntryDTO,
-  mode: "denied" | "all_tools"
+  mode: "denied" | "all_tools",
+  scopeType: RuleScopeType = "agent"
 ): MatrixServerEntryDTO {
   const nextAllowed = mode === "all_tools";
   const nextEffect = nextAllowed ? "inherit_wildcard" : "none";
 
-  const updateItem = (item: MatrixCapabilityItemDTO): MatrixCapabilityItemDTO => ({
-    ...item,
-    agent_allowed: nextAllowed,
-    scope_effect: nextEffect,
-    effective_allowed:
-      server.server_enabled && !item.locked_by_machine_ceiling && nextAllowed,
-  });
+  const updateItem = (item: MatrixCapabilityItemDTO): MatrixCapabilityItemDTO =>
+    scopeType === "machine"
+      ? {
+          ...item,
+          machine_allowed: nextAllowed,
+          scope_effect: nextEffect,
+          effective_allowed: server.server_enabled && nextAllowed,
+        }
+      : {
+          ...item,
+          agent_allowed: nextAllowed,
+          scope_effect: nextEffect,
+          effective_allowed:
+            server.server_enabled &&
+            !item.locked_by_machine_ceiling &&
+            nextAllowed,
+        };
 
   const tools = server.tools.map(updateItem);
   const resources = server.resources.map(updateItem);
@@ -269,7 +301,8 @@ export function applyOptimisticCapabilityToggle(
   server: MatrixServerEntryDTO,
   capType: "tool" | "resource" | "prompt",
   targetKey: string,
-  nextAllowed: boolean
+  nextAllowed: boolean,
+  scopeType: RuleScopeType = "agent"
 ): MatrixServerEntryDTO {
   const mapList = (
     list: MatrixCapabilityItemDTO[],
@@ -280,16 +313,27 @@ export function applyOptimisticCapabilityToggle(
         // Materialize wildcard items to explicit allow/none
         return {
           ...item,
-          scope_effect: item.agent_allowed ? "allow" : "none",
+          scope_effect: isCapabilityAllowedForScope(item, scopeType)
+            ? "allow"
+            : "none",
         };
       }
-      return {
-        ...item,
-        agent_allowed: nextAllowed,
-        scope_effect: nextAllowed ? "allow" : "none",
-        effective_allowed:
-          server.server_enabled && !item.locked_by_machine_ceiling && nextAllowed,
-      };
+      return scopeType === "machine"
+        ? {
+            ...item,
+            machine_allowed: nextAllowed,
+            scope_effect: nextAllowed ? "allow" : "none",
+            effective_allowed: server.server_enabled && nextAllowed,
+          }
+        : {
+            ...item,
+            agent_allowed: nextAllowed,
+            scope_effect: nextAllowed ? "allow" : "none",
+            effective_allowed:
+              server.server_enabled &&
+              !item.locked_by_machine_ceiling &&
+              nextAllowed,
+          };
     });
 
   const tools = mapList(server.tools, "tool");
@@ -306,7 +350,7 @@ export function applyOptimisticCapabilityToggle(
     allowed_prompt_count: prompts.filter((p) => p.effective_allowed).length,
   };
 
-  const derived = deriveServerMode(nextServer);
+  const derived = deriveServerMode(nextServer, scopeType);
   nextServer.mode = derived.mode;
   return nextServer;
 }

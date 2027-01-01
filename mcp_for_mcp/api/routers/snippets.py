@@ -21,7 +21,7 @@ from mcp_for_mcp.db.repositories import (
     ClientTokenRepository,
     MachineRepository,
 )
-from mcp_for_mcp.http.security import detect_lan_hosts
+from mcp_for_mcp.http.security import detect_lan_addresses
 
 router = APIRouter(prefix="/agents", tags=["snippets"])
 
@@ -98,49 +98,42 @@ def _discover_candidate_base_urls(request: Request) -> list[CandidateBaseUrlDTO]
     scheme = "https" if raw_scheme == "https" else "http"
 
     candidates: list[CandidateBaseUrlDTO] = []
-    detected_hosts = detect_lan_hosts()
-    lan_ips: list[str] = []
-    mdns_host: str | None = None
-
-    for host in detected_hosts:
-        if host.endswith(".local") and mdns_host is None:
-            mdns_host = host
-            continue
+    for item in detect_lan_addresses():
         try:
-            addr = ipaddress.ip_address(host)
-            if not addr.is_loopback:
-                lan_ips.append(str(addr))
+            addr = ipaddress.ip_address(item.address)
+            if addr.is_loopback:
+                continue
         except ValueError:
             continue
-
-    if mdns_host is None:
-        try:
-            hostname = socket.gethostname().strip()
-        except OSError:
-            hostname = ""
-        if hostname and "." not in hostname:
-            mdns_host = f"{hostname.lower()}.local"
-
-    for ip_str in lan_ips:
+        ip_str = str(addr)
         host_fmt = f"[{ip_str}]" if ":" in ip_str else ip_str
         candidates.append(
             CandidateBaseUrlDTO(
-                label="LAN IP",
+                label=item.label or f"LAN IP ({ip_str})",
                 url=f"{scheme}://{host_fmt}:{bind_port}",
                 kind="https" if scheme == "https" else "lan_ip",
             )
         )
+
+    mdns_host: str | None = None
+    try:
+        hostname = socket.gethostname().strip()
+    except OSError:
+        hostname = ""
+    if hostname and "." not in hostname:
+        mdns_host = f"{hostname.lower()}.local"
+
     if mdns_host is not None:
         candidates.append(
             CandidateBaseUrlDTO(
-                label="mDNS (.local)",
+                label=f"mDNS ({mdns_host})",
                 url=f"{scheme}://{mdns_host}:{bind_port}",
                 kind="https" if scheme == "https" else "mdns",
             )
         )
     candidates.append(
         CandidateBaseUrlDTO(
-            label="Localhost",
+            label="Localhost (127.0.0.1)",
             url=f"{scheme}://127.0.0.1:{bind_port}",
             kind="https" if scheme == "https" else "loopback",
         )

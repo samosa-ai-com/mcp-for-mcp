@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as clipboardLib from "@/lib/clipboard";
+import { sseStore } from "@/lib/sse";
 import SetupPage from "./index";
 
 class MockEventSource {
@@ -244,11 +246,11 @@ describe("SetupPage wizard", () => {
           lan_mode_enabled: false,
           password_set: false,
           password_updated_at: null,
-          setup_completed: false,
+          setup_completed: true,
         });
       }
       if (url === "/api/v1/settings" && method === "GET") {
-        return jsonResponse(createMockSettings());
+        return jsonResponse(createMockSettings({ setup_completed: true }));
       }
       if (url === "/api/v1/servers" && method === "GET") {
         return jsonResponse({ items: servers, total: servers.length });
@@ -375,11 +377,11 @@ describe("SetupPage wizard", () => {
           lan_mode_enabled: false,
           password_set: false,
           password_updated_at: null,
-          setup_completed: false,
+          setup_completed: true,
         });
       }
       if (url === "/api/v1/settings" && method === "GET") {
-        return jsonResponse(createMockSettings());
+        return jsonResponse(createMockSettings({ setup_completed: true }));
       }
       if (url === "/api/v1/servers" && method === "GET") {
         return jsonResponse({ items: [srv], total: 1 });
@@ -586,5 +588,961 @@ describe("SetupPage wizard", () => {
     // Finish setup -> navigates to /
     fireEvent.click(screen.getByRole("button", { name: /Finish setup/i }));
     expect(await screen.findByTestId("dashboard-page")).toBeInTheDocument();
+  });
+
+  it("renders LoginGate when /api/v1/auth/status returns unauthenticated", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "unauthenticated",
+            authenticated: false,
+            lan_mode_enabled: true,
+            password_set: true,
+            password_updated_at: "2026-12-16T00:00:00Z",
+            session: null,
+            setup_completed: false,
+          });
+        }
+        return jsonResponse({}, 401);
+      })
+    );
+
+    renderSetup();
+    expect(await screen.findByLabelText("Admin password")).toBeInTheDocument();
+    expect(screen.queryByText(/Unable to load setup/i)).not.toBeInTheDocument();
+  });
+
+  it("sends current_password when changing an existing admin password in Step 1 and shows restart banner", async () => {
+    let passwordBody: Record<string, unknown> | null = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "cookie",
+            authenticated: true,
+            lan_mode_enabled: true,
+            password_set: true,
+            password_updated_at: "2026-12-16T00:00:00Z",
+            session: null,
+            setup_completed: false,
+          });
+        }
+        if (url === "/api/v1/settings" && method === "GET") {
+          return jsonResponse(
+            createMockSettings({
+              lan_mode_enabled: true,
+              bind_host: "0.0.0.0",
+              network_info: {
+                ...createMockSettings().network_info,
+                password_set: true,
+                restart_required: true,
+              },
+            })
+          );
+        }
+        if (url === "/api/v1/servers" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/auth/password" && method === "POST") {
+          passwordBody = JSON.parse(String(init?.body ?? "{}"));
+          return jsonResponse({ password_set: true });
+        }
+        if (url === "/api/v1/settings" && method === "PATCH") {
+          return jsonResponse(createMockSettings({ lan_mode_enabled: true }));
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    expect(await screen.findByText(/Gateway restart required/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    fireEvent.change(screen.getByLabelText("Current admin password"), {
+      target: { value: "old-pass-123" },
+    });
+    fireEvent.change(screen.getByLabelText("Admin password (min 8 characters)"), {
+      target: { value: "new-pass-456" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirm admin password"), {
+      target: { value: "new-pass-456" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+
+    await waitFor(() => {
+      expect(passwordBody).toEqual({
+        current_password: "old-pass-123",
+        new_password: "new-pass-456",
+        revoke_other_sessions: true,
+      });
+    });
+  });
+
+  it("ignores SSE client.connected events from other agent IDs in Step 3", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "loopback_unlocked",
+            authenticated: true,
+            lan_mode_enabled: false,
+            password_set: false,
+            password_updated_at: null,
+            session: null,
+            setup_completed: true,
+          });
+        }
+        if (url === "/api/v1/settings" && method === "GET") {
+          return jsonResponse(createMockSettings({ setup_completed: true }));
+        }
+        if (url === "/api/v1/servers" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url.startsWith("/api/v1/tools")) {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/machines" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/machines" && method === "POST") {
+          return jsonResponse({ id: "m-1", slug: "my-workstation", display_name: "My Workstation", enabled: true }, 201);
+        }
+        if (url === "/api/v1/machines/m-1/agents" && method === "POST") {
+          return jsonResponse({ id: "agent-target", slug: "claude-desktop", display_name: "Claude Desktop", client_type: "claude_desktop", discovery_mode: "direct", enabled: true }, 201);
+        }
+        if (url.startsWith("/api/v1/agents/agent-target/snippets")) {
+          return jsonResponse({
+            agent_id: "agent-target",
+            selected_base_url: "http://127.0.0.1:8765",
+            token_placeholder: "<MFM_TOKEN>",
+            candidate_base_urls: [],
+            snippets: [
+              { id: "cursor", title: "Cursor", file_path_hint: "~/.cursor/mcp.json", content: "{}" },
+              { id: "claude-desktop", title: "Claude Desktop", file_path_hint: "claude_desktop_config.json", content: "{}" },
+            ],
+          });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+    fireEvent.click(screen.getByRole("button", { name: /Client and connection/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Create machine, agent, and snippet/i }));
+    expect(await screen.findByRole("button", { name: "Copy config for Claude Desktop" })).toBeInTheDocument();
+
+    act(() => {
+      const es = MockEventSource.instances[MockEventSource.instances.length - 1];
+      es.emit("client.connected", {
+        ts: "2026-12-16T00:01:00Z",
+        machine_id: "m-other",
+        machine_slug: "other",
+        machine_display_name: "Other",
+        agent_id: "agent-other",
+        agent_slug: "other",
+        agent_display_name: "Other",
+        token_prefix: "mfm_9999",
+        transport: "streamable_http",
+        client_ip: "127.0.0.1",
+        client_name: "Other",
+        client_version: "1.0.0",
+        protocol_version: "2025-03-26",
+      });
+    });
+    expect(screen.getByTestId("connection-pulse")).toHaveTextContent("Waiting to connect…");
+
+    act(() => {
+      const es = MockEventSource.instances[MockEventSource.instances.length - 1];
+      es.emit("client.connected", {
+        ts: "2026-12-16T00:01:01Z",
+        machine_id: "m-1",
+        machine_slug: "my-workstation",
+        machine_display_name: "My Workstation",
+        agent_id: "agent-target",
+        agent_slug: "claude-desktop",
+        agent_display_name: "Claude Desktop",
+        token_prefix: "mfm_1234",
+        transport: "streamable_http",
+        client_ip: "127.0.0.1",
+        client_name: "Claude Desktop",
+        client_version: "1.0.0",
+        protocol_version: "2025-03-26",
+      });
+    });
+    expect(screen.getByTestId("connection-pulse")).toHaveTextContent("Connected ✓");
+  });
+
+  it("promotes secrets on Step 2 inline paste import, supports HTTP headers_refs with max_sessions=3, and reuses existing machine safely in Step 3", async () => {
+    let commitBody: Record<string, unknown> | null = null;
+    let createServerBody: Record<string, unknown> | null = null;
+    const rulePuts: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const rawSecret = "ghp_superSecretInlineValue987654";
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "loopback_unlocked",
+            authenticated: true,
+            lan_mode_enabled: false,
+            password_set: false,
+            password_updated_at: null,
+            session: null,
+            setup_completed: true,
+          });
+        }
+        if (url === "/api/v1/settings" && method === "GET") {
+          return jsonResponse(createMockSettings({ setup_completed: true }));
+        }
+        if (url === "/api/v1/servers" && method === "GET") {
+          return jsonResponse({ items: [createMockServer("srv-1", "github", "GitHub")], total: 1 });
+        }
+        if (url === "/api/v1/servers/templates") {
+          return jsonResponse({ items: [] });
+        }
+        if (url === "/api/v1/servers" && method === "POST") {
+          createServerBody = JSON.parse(String(init?.body ?? "{}"));
+          return jsonResponse(createMockServer("srv-2", "linear", "Linear"), 201);
+        }
+        if (url === "/api/v1/importers/parse" && method === "POST") {
+          return jsonResponse({
+            detected_format: "mcp_servers_json",
+            candidates: [
+              {
+                source_key: "gh-inline",
+                slug: "gh-inline",
+                display_name: "GH Inline",
+                transport: "stdio",
+                command: "npx",
+                args: ["-y", "@modelcontextprotocol/server-github"],
+                env_refs: { GITHUB_TOKEN: "${secret:github_token}" },
+                headers_refs: {},
+                session_mode: "shared_pool",
+                startup_mode: "eager",
+                collision_status: "none",
+                default_action: "create",
+                detected_secrets: [
+                  {
+                    field: "env_refs",
+                    key: "GITHUB_TOKEN",
+                    secret_name: "github_token",
+                    masked_preview: "ghp_***",
+                    already_in_vault: false,
+                    reason: "looks_like_secret",
+                  },
+                ],
+              },
+            ],
+            warnings: [],
+          });
+        }
+        if (url === "/api/v1/importers/commit" && method === "POST") {
+          commitBody = JSON.parse(String(init?.body ?? "{}"));
+          return jsonResponse({ imported_count: 1, skipped_count: 0, results: [] });
+        }
+        if (url.startsWith("/api/v1/tools")) {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/machines" && method === "GET") {
+          return jsonResponse({
+            items: [{ id: "m-existing", slug: "existing-box", display_name: "Existing Box", enabled: true }],
+            total: 1,
+          });
+        }
+        if (url === "/api/v1/machines/m-existing/agents" && method === "POST") {
+          return jsonResponse(
+            {
+              id: "agent-new",
+              slug: "cursor",
+              display_name: "Cursor",
+              client_type: "cursor",
+              discovery_mode: "direct",
+              enabled: true,
+            },
+            201
+          );
+        }
+        if (url.startsWith("/api/v1/rules/") && method === "PUT") {
+          rulePuts.push({ url, body: JSON.parse(String(init?.body ?? "{}")) });
+          return jsonResponse({ updated: 1 });
+        }
+        if (url.startsWith("/api/v1/agents/agent-new/snippets")) {
+          return jsonResponse({
+            agent_id: "agent-new",
+            selected_base_url: "http://127.0.0.1:8765",
+            token_placeholder: "<MFM_TOKEN>",
+            candidate_base_urls: [],
+            snippets: [
+              { id: "cursor", title: "Cursor", file_path_hint: "~/.cursor/mcp.json", content: "{}" },
+            ],
+          });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+    fireEvent.click(screen.getByRole("button", { name: /Servers/i }));
+    await screen.findByText(/Step 2: Add servers/i);
+
+    // HTTP template headers_refs + max_sessions=3
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Linear" } });
+    fireEvent.change(screen.getByLabelText("Transport"), { target: { value: "streamable_http" } });
+    fireEvent.change(screen.getByLabelText("Endpoint URL"), {
+      target: { value: "https://mcp.linear.app/mcp" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add header" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add server" }));
+    await waitFor(() => {
+      expect(createServerBody).toMatchObject({
+        transport: "streamable_http",
+        max_sessions: 3,
+        headers_refs: { Authorization: "Bearer ${secret:api_token}" },
+      });
+    });
+
+    // Inline paste import populates create_secrets and never leaks raw value in DOM
+    fireEvent.click(screen.getByRole("tab", { name: "Import config" }));
+    fireEvent.change(screen.getByLabelText(/Or paste a config/i), {
+      target: {
+        value: JSON.stringify({
+          mcpServers: {
+            "gh-inline": {
+              command: "npx",
+              args: ["-y", "@modelcontextprotocol/server-github"],
+              env: { GITHUB_TOKEN: rawSecret },
+            },
+          },
+        }),
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Parse config" }));
+    expect(await screen.findByText(/Encrypt and store 1 detected secret/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Import selected servers" }));
+    await waitFor(() => {
+      expect(commitBody).toMatchObject({
+        create_secrets: [{ name: "github_token", value: rawSecret }],
+        items: [
+          {
+            slug: "gh-inline",
+            env_refs: { GITHUB_TOKEN: "${secret:github_token}" },
+          },
+        ],
+      });
+    });
+    expect(document.body.textContent).not.toContain(rawSecret);
+
+    // Step 3 reuses existing machine and scopes rule PUTs per server_id
+    fireEvent.click(screen.getByRole("button", { name: /Client and connection/i }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Use existing" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Create machine, agent, and snippet/i })
+    );
+    await waitFor(() => {
+      expect(rulePuts.some((p) => p.url.includes("m-existing") && p.body.server_id === "srv-1")).toBe(true);
+    });
+  });
+
+  it("surfaces per-item failures from /api/v1/importers/commit in Step 2 instead of clearing preview", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "loopback_unlocked",
+            authenticated: true,
+            lan_mode_enabled: false,
+            password_set: false,
+            password_updated_at: null,
+            session: null,
+            setup_completed: true,
+          });
+        }
+        if (url === "/api/v1/settings") return jsonResponse(createMockSettings({ setup_completed: true }));
+        if (url === "/api/v1/servers") return jsonResponse({ items: [], total: 0 });
+        if (url === "/api/v1/servers/templates") return jsonResponse({ items: [] });
+        if (url === "/api/v1/importers/parse" && method === "POST") {
+          return jsonResponse({
+            detected_format: "mcp_servers_json",
+            candidates: [
+              {
+                source_key: "broken",
+                slug: "broken",
+                display_name: "Broken Server",
+                transport: "stdio",
+                command: "npx",
+                args: ["bad"],
+                env_refs: {},
+                headers_refs: {},
+                session_mode: "shared_pool",
+                startup_mode: "eager",
+                collision_status: "none",
+                default_action: "create",
+                detected_secrets: [],
+              },
+            ],
+            warnings: [],
+          });
+        }
+        if (url === "/api/v1/importers/commit" && method === "POST") {
+          return jsonResponse({
+            imported_count: 0,
+            skipped_count: 0,
+            failed_count: 1,
+            results: [
+              {
+                slug: "broken",
+                action: "create",
+                status: "failed",
+                error: "INVALID_SECRET_REF",
+              },
+            ],
+          });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+    fireEvent.click(screen.getByRole("button", { name: /Servers/i }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Import config" }));
+    fireEvent.change(screen.getByLabelText(/Or paste a config/i), {
+      target: { value: '{"mcpServers":{"broken":{"command":"npx","args":["bad"]}}}' },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Parse config" }));
+    expect(await screen.findByText("Broken Server")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Import selected servers" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /broken \(INVALID_SECRET_REF\)/i
+    );
+    expect(screen.getByText("Broken Server")).toBeInTheDocument();
+  });
+
+  it("resets Step 1 password editor after change and recovers Step 3 partial failure via retry button", async () => {
+    let snippetAttempts = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "cookie",
+            authenticated: true,
+            lan_mode_enabled: true,
+            password_set: true,
+            password_updated_at: "2026-12-16T00:00:00Z",
+            session: null,
+            setup_completed: true,
+          });
+        }
+        if (url === "/api/v1/settings" && method === "GET") {
+          return jsonResponse(
+            createMockSettings({
+              setup_completed: true,
+              lan_mode_enabled: true,
+              bind_host: "0.0.0.0",
+              network_info: {
+                ...createMockSettings().network_info,
+                password_set: true,
+              },
+            })
+          );
+        }
+        if (url === "/api/v1/servers" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/auth/password" && method === "POST") {
+          return jsonResponse({ password_set: true });
+        }
+        if (url === "/api/v1/settings" && method === "PATCH") {
+          return jsonResponse(
+            createMockSettings({
+              setup_completed: true,
+              lan_mode_enabled: true,
+              bind_host: "0.0.0.0",
+              network_info: {
+                ...createMockSettings().network_info,
+                password_set: true,
+              },
+            })
+          );
+        }
+        if (url.startsWith("/api/v1/tools")) return jsonResponse({ items: [], total: 0 });
+        if (url === "/api/v1/machines" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/machines" && method === "POST") {
+          return jsonResponse({ id: "m-1", slug: "my-workstation", display_name: "My Workstation", enabled: true }, 201);
+        }
+        if (url === "/api/v1/machines/m-1/agents" && method === "POST") {
+          return jsonResponse({ id: "a-1", slug: "claude-desktop", display_name: "Claude Desktop", client_type: "claude_desktop", discovery_mode: "direct", enabled: true }, 201);
+        }
+        if (url.startsWith("/api/v1/agents/a-1/snippets")) {
+          snippetAttempts += 1;
+          if (snippetAttempts === 1) {
+            return jsonResponse({ error: { code: "SERVER_ERROR", message: "boom" } }, 500);
+          }
+          return jsonResponse({
+            agent_id: "a-1",
+            base_url: "http://127.0.0.1:8765",
+            token_placeholder: "<MFM_TOKEN>",
+            candidate_base_urls: [],
+            snippets: [
+              { id: "claude-desktop", title: "Claude Desktop", file_path_hint: "claude_desktop_config.json", content: "{}" },
+            ],
+          });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    fireEvent.change(screen.getByLabelText("Current admin password"), {
+      target: { value: "old-pass-123" },
+    });
+    fireEvent.change(screen.getByLabelText("Admin password (min 8 characters)"), {
+      target: { value: "new-pass-456" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirm admin password"), {
+      target: { value: "new-pass-456" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    await screen.findByText(/Step 2: Add servers/i);
+
+    // Go back to Step 1 and verify password editor is closed.
+    fireEvent.click(screen.getByRole("button", { name: /Network and security/i }));
+    await screen.findByText(/Step 1: Network and security/i);
+    expect(screen.queryByLabelText("Current admin password")).not.toBeInTheDocument();
+
+    // Jump to Step 3 and trigger snippet failure then retry recovery.
+    fireEvent.click(screen.getByRole("button", { name: /Client and connection/i }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Create machine, agent, and snippet/i })
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Agent created, but loading snippets failed/i
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry permissions & snippet" })
+    );
+    expect(
+      await screen.findByRole("button", { name: "Copy config for Claude Desktop" })
+    ).toBeInTheDocument();
+  });
+
+  it("supports Copy and Use as bind address (stripping IPv6 brackets) for Tailscale candidates in Step 1", async () => {
+    const copySpy = vi
+      .spyOn(clipboardLib, "copyToClipboard")
+      .mockResolvedValue({ ok: true, method: "clipboard" });
+    let patchBody: Record<string, unknown> | null = null;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "cookie",
+            authenticated: true,
+            lan_mode_enabled: true,
+            password_set: true,
+            password_updated_at: "2026-12-16T00:00:00Z",
+            session: null,
+            setup_completed: false,
+          });
+        }
+        if (url === "/api/v1/settings" && method === "GET") {
+          return jsonResponse(
+            createMockSettings({
+              lan_mode_enabled: true,
+              bind_host: "0.0.0.0",
+              network_info: {
+                ...createMockSettings().network_info,
+                password_set: true,
+                candidate_urls: [
+                  { kind: "loopback", label: "Localhost (127.0.0.1)", url: "http://127.0.0.1:8765" },
+                  { kind: "lan_ip", label: "LAN (eno1)", url: "http://192.168.1.42:8765" },
+                  { kind: "lan_ip", label: "Tailscale (tailscale0)", url: "http://[fd7a:115c:a1e0::34]:8765" },
+                ],
+              },
+            })
+          );
+        }
+        if (url === "/api/v1/settings" && method === "PATCH") {
+          patchBody = JSON.parse(String(init?.body ?? "{}"));
+          return jsonResponse(
+            createMockSettings({
+              lan_mode_enabled: true,
+              bind_host: "fd7a:115c:a1e0::34",
+              network_info: { ...createMockSettings().network_info, password_set: true },
+            })
+          );
+        }
+        if (url === "/api/v1/servers") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+    expect(screen.getByText(/Includes LAN, Tailscale, VPN/i)).toBeInTheDocument();
+    expect(screen.getByText("Tailscale (tailscale0)")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Tailscale (tailscale0) URL" })
+    );
+    expect(copySpy).toHaveBeenCalledWith("http://[fd7a:115c:a1e0::34]:8765", {
+      label: "Tailscale (tailscale0)",
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Use Tailscale (tailscale0) as bind address",
+      })
+    );
+
+    const bindHostInput = (await screen.findByLabelText("Bind host")) as HTMLInputElement;
+    expect(bindHostInput.value).toBe("fd7a:115c:a1e0::34");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    await waitFor(() => {
+      expect(patchBody).toMatchObject({
+        lan_mode_enabled: true,
+        bind_host: "fd7a:115c:a1e0::34",
+      });
+    });
+  });
+
+  it("validates custom gateway URL in Step 3, fetches snippets with base_url, and passes it into AI prompt", async () => {
+    const snippetUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "loopback_unlocked",
+            authenticated: true,
+            lan_mode_enabled: false,
+            password_set: false,
+            password_updated_at: null,
+            session: null,
+            setup_completed: true,
+          });
+        }
+        if (url === "/api/v1/settings") return jsonResponse(createMockSettings({ setup_completed: true }));
+        if (url === "/api/v1/servers") return jsonResponse({ items: [], total: 0 });
+        if (url.startsWith("/api/v1/tools")) return jsonResponse({ items: [], total: 0 });
+        if (url === "/api/v1/machines" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/machines" && method === "POST") {
+          return jsonResponse({ id: "m-1", slug: "my-workstation", display_name: "My Workstation", enabled: true }, 201);
+        }
+        if (url === "/api/v1/machines/m-1/agents" && method === "POST") {
+          return jsonResponse({ id: "a-1", slug: "claude-desktop", display_name: "Claude Desktop", client_type: "claude_desktop", discovery_mode: "direct", enabled: true }, 201);
+        }
+        if (url.startsWith("/api/v1/agents/a-1/snippets")) {
+          snippetUrls.push(url);
+          const parsed = new URL(url, "http://localhost");
+          const base = parsed.searchParams.get("base_url") ?? "http://127.0.0.1:8765";
+          return jsonResponse({
+            agent_id: "a-1",
+            base_url: base,
+            token_placeholder: "<MFM_TOKEN>",
+            candidate_base_urls: [
+              { kind: "lan_ip", label: "Tailscale (tailscale0)", url: "http://100.64.12.34:8765" },
+              { kind: "loopback", label: "Localhost (127.0.0.1)", url: "http://127.0.0.1:8765" },
+            ],
+            snippets: [
+              {
+                id: "claude-desktop",
+                title: "Claude Desktop",
+                file_path_hint: "claude_desktop_config.json",
+                content: `{"url":"${base}/mcp"}`,
+              },
+            ],
+          });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+    fireEvent.click(screen.getByRole("button", { name: /Client and connection/i }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Create machine, agent, and snippet/i })
+    );
+
+    const gatewaySelect = await screen.findByLabelText("Gateway URL");
+    fireEvent.change(gatewaySelect, { target: { value: "__custom__" } });
+    const customInput = screen.getByLabelText("Custom gateway URL");
+
+    // Reject missing scheme
+    fireEvent.change(customInput, { target: { value: "my-box.ts.net" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply URL" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/http:\/\/ or https:\/\//i);
+
+    // Reject query parameter
+    fireEvent.change(customInput, { target: { value: "https://my-box.ts.net?foo=bar" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply URL" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/query parameters or fragments/i);
+
+    // Reject fragment
+    fireEvent.change(customInput, { target: { value: "https://my-box.ts.net#frag" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply URL" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/query parameters or fragments/i);
+    expect(snippetUrls).toHaveLength(1);
+
+    // Accept valid URL and strip trailing slash
+    fireEvent.change(customInput, { target: { value: "https://my-box.ts.net/" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply URL" }));
+
+    await waitFor(() => {
+      expect(snippetUrls.some((u) => u.includes("base_url=https%3A%2F%2Fmy-box.ts.net"))).toBe(true);
+    });
+    expect(screen.getByText('{"url":"https://my-box.ts.net/mcp"}')).toBeInTheDocument();
+
+    // Open AI prompt modal -> custom URL is default and listed as candidate chip
+    fireEvent.click(screen.getByRole("button", { name: "Copy prompt for AI" }));
+    expect(
+      await screen.findByRole("button", { name: "Custom: https://my-box.ts.net" })
+    ).toBeInTheDocument();
+    const promptArea = screen.getByLabelText("Generated AI agent prompt") as HTMLTextAreaElement;
+    expect(promptArea.value).toContain("https://my-box.ts.net");
+  });
+
+  it("opens minimal AI setup prompt modals without Setup options wall while keeping wizard context defaults", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "cookie",
+            authenticated: true,
+            lan_mode_enabled: true,
+            password_set: true,
+            password_updated_at: "2026-12-16T00:00:00Z",
+            session: null,
+            setup_completed: false,
+          });
+        }
+        if (url === "/api/v1/settings") {
+          return jsonResponse(
+            createMockSettings({
+              lan_mode_enabled: true,
+              bind_host: "0.0.0.0",
+              bind_port: 9009,
+              network_info: {
+                ...createMockSettings().network_info,
+                password_set: true,
+                candidate_urls: [
+                  { kind: "loopback", label: "Localhost", url: "http://127.0.0.1:9009" },
+                  { kind: "lan_ip", label: "Tailscale (tailscale0)", url: "http://100.64.12.34:9009" },
+                ],
+              },
+            })
+          );
+        }
+        if (url === "/api/v1/servers") {
+          return jsonResponse({ items: [createMockServer("srv-1", "github", "GitHub")], total: 1 });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+
+    for (const buttonName of ["Ask AI to run setup", "Copy network & install prompt"]) {
+      fireEvent.click(screen.getByRole("button", { name: buttonName }));
+      const preview = (await screen.findByLabelText(
+        "Generated AI agent prompt"
+      )) as HTMLTextAreaElement;
+      expect(screen.queryByText("Setup options")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "cursor" })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Grant all (--grant-all)" })
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Copy prompt" })).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Tailscale (tailscale0): http://100.64.12.34:9009" })
+      ).toBeInTheDocument();
+      expect(preview.value).toContain("Step 0 — Before you start: inspect & interview the user");
+      expect(preview.value).toContain("LAN Access Configuration");
+      expect(preview.value).toContain("9009");
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    }
+  });
+
+  it("blocks jumping ahead on first run until prior steps complete, supports Step 1 radio arrow keys and integer port validation, and notifies on template fallback", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "loopback_unlocked",
+            authenticated: true,
+            lan_mode_enabled: false,
+            password_set: false,
+            password_updated_at: null,
+            session: null,
+            setup_completed: false,
+          });
+        }
+        if (url === "/api/v1/settings" && method === "GET") {
+          return jsonResponse(createMockSettings({ setup_completed: false }));
+        }
+        if (url === "/api/v1/settings" && method === "PATCH") {
+          return jsonResponse(createMockSettings({ setup_completed: false }));
+        }
+        if (url === "/api/v1/servers" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/servers/templates" && method === "GET") {
+          return jsonResponse({ error: { code: "SERVER_ERROR", message: "down" } }, 500);
+        }
+        if (url.startsWith("/api/v1/tools")) {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/machines" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    const { unmount } = renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+
+    // First-run: Steps 2 and 3 cannot be skipped to before Step 1 completes
+    const step2Btn = screen.getByRole("button", { name: /Servers/i });
+    const step3Btn = screen.getByRole("button", { name: /Client and connection/i });
+    expect(step2Btn).toBeDisabled();
+    expect(step3Btn).toBeDisabled();
+
+    // Radio group arrow-key navigation in Step 1
+    const localRadio = screen.getByRole("radio", { name: /Local only/i });
+    const lanRadio = screen.getByRole("radio", { name: /LAN \(all interfaces\)/i });
+    expect(localRadio).toHaveAttribute("tabindex", "0");
+    expect(lanRadio).toHaveAttribute("tabindex", "-1");
+    localRadio.focus();
+    fireEvent.keyDown(localRadio, { key: "ArrowRight" });
+    expect(lanRadio).toHaveAttribute("aria-checked", "true");
+    expect(lanRadio).toHaveFocus();
+    fireEvent.keyDown(lanRadio, { key: "ArrowLeft" });
+    expect(localRadio).toHaveAttribute("aria-checked", "true");
+    expect(localRadio).toHaveFocus();
+
+    // Reject decimal port instead of silently truncating
+    fireEvent.click(screen.getByRole("button", { name: /Advanced network/i }));
+    const portInput = screen.getByLabelText("Bind port");
+    fireEvent.change(portInput, { target: { value: "8765.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /whole number between 1 and 65535/i
+    );
+    expect(screen.getByText(/Step 1: Network and security/i)).toBeInTheDocument();
+
+    fireEvent.change(portInput, { target: { value: "8765.0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /whole number between 1 and 65535/i
+    );
+
+    // Valid integer port completes Step 1 and unlocks Step 2 (Step 3 stays locked)
+    fireEvent.change(portInput, { target: { value: "8765" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    expect(await screen.findByText(/Step 2: Add servers/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/using built-in templates/i)
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Client and connection/i })).toBeDisabled();
+
+    // Going back keeps Step 2 unlocked
+    fireEvent.click(screen.getByRole("button", { name: /Network and security/i }));
+    await screen.findByText(/Step 1: Network and security/i);
+    expect(screen.getByRole("button", { name: /Servers/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Client and connection/i })).toBeDisabled();
+
+    // Advancing through Step 2 unlocks Step 3 and connects SSE strictly to client.connected
+    fireEvent.click(screen.getByRole("button", { name: /Servers/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Continue to client setup/i }));
+    await screen.findByText(/Step 3: First machine, agent, and connection/i);
+    expect(screen.getByRole("button", { name: /Client and connection/i })).toBeEnabled();
+
+    const step3Source = MockEventSource.instances[MockEventSource.instances.length - 1];
+    expect(step3Source.url).toBe("/api/v1/events/sse?topics=client.connected");
+    unmount();
+    expect(step3Source.readyState).toBe(MockEventSource.CLOSED);
+    sseStore.disconnect();
+  });
+
+  it("does not disconnect a pre-existing SSE connection when Step 3 unmounts", async () => {
+    sseStore.connect({ topics: ["server.health", "client.connected"] });
+    const sharedSource = MockEventSource.instances[MockEventSource.instances.length - 1];
+    const countBefore = MockEventSource.instances.length;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "loopback_unlocked",
+            authenticated: true,
+            lan_mode_enabled: false,
+            password_set: false,
+            password_updated_at: null,
+            session: null,
+            setup_completed: true,
+          });
+        }
+        if (url === "/api/v1/settings") {
+          return jsonResponse(createMockSettings({ setup_completed: true }));
+        }
+        if (url === "/api/v1/servers" || url.startsWith("/api/v1/tools") || url === "/api/v1/machines") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    const { unmount } = renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+    fireEvent.click(screen.getByRole("button", { name: /Client and connection/i }));
+    await screen.findByText(/Step 3: First machine, agent, and connection/i);
+
+    expect(MockEventSource.instances.length).toBe(countBefore);
+    unmount();
+    expect(sharedSource.readyState).not.toBe(MockEventSource.CLOSED);
+    sseStore.disconnect();
   });
 });

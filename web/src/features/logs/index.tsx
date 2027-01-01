@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   useInRouterContext,
   useSearchParams,
@@ -36,6 +36,8 @@ import {
 } from "./utils";
 
 const PAGE_SIZE = 25;
+const SEARCH_DEBOUNCE_MS = 250;
+const AUDIT_INVALIDATE_THROTTLE_MS = 750;
 
 type LogsView = "calls" | "live";
 
@@ -57,14 +59,65 @@ const INITIAL_FILTERS: AuditFilters = {
   until: "",
 };
 
+function parseLocalDateParts(
+  dateStr: string
+): { year: number; month: number; day: number } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
 function toIsoStartOrNull(dateStr: string): string | undefined {
   if (!dateStr) return undefined;
-  return dateStr.includes("T") ? dateStr : `${dateStr}T00:00:00Z`;
+  if (dateStr.includes("T")) return dateStr;
+  const parts = parseLocalDateParts(dateStr);
+  if (!parts) return dateStr;
+  return new Date(parts.year, parts.month - 1, parts.day, 0, 0, 0, 0).toISOString();
 }
 
 function toIsoEndOrNull(dateStr: string): string | undefined {
   if (!dateStr) return undefined;
-  return dateStr.includes("T") ? dateStr : `${dateStr}T23:59:59Z`;
+  if (dateStr.includes("T")) return dateStr;
+  const parts = parseLocalDateParts(dateStr);
+  if (!parts) return dateStr;
+  return new Date(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    23,
+    59,
+    59,
+    999
+  ).toISOString();
+}
+
+function getLocalTimezoneHint(): string {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz) return tz;
+  } catch {
+    // Fall back to numeric offset below
+  }
+  const offsetMin = -new Date().getTimezoneOffset();
+  const sign = offsetMin >= 0 ? "+" : "-";
+  const abs = Math.abs(offsetMin);
+  const hh = String(Math.floor(abs / 60)).padStart(2, "0");
+  const mm = String(abs % 60).padStart(2, "0");
+  return `UTC${sign}${hh}:${mm}`;
 }
 
 function parseLogsView(raw: string | null): LogsView {
@@ -130,18 +183,57 @@ function CallsPanel({
 }) {
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState<AuditFilters>(INITIAL_FILTERS);
+  const [debouncedQ, setDebouncedQ] = useState("");
   const [offset, setOffset] = useState(0);
+  const [pendingNewCount, setPendingNewCount] = useState(0);
   const [selectedEntry, setSelectedEntry] = useState<AuditLogDTO | null>(null);
   const [exportingFormat, setExportingFormat] = useState<"jsonl" | "csv" | null>(
     null
   );
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
+  const invalidateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const offsetRef = useRef(offset);
+  offsetRef.current = offset;
+  const localTzHint = useMemo(() => getLocalTimezoneHint(), []);
   // Beside the sidebar, five columns only fit from 1024px without breaking words.
   const isDesktop = useMediaQuery("(min-width: 1024px)", true);
 
+  useEffect(() => {
+    const trimmed = filters.q.trim();
+    if (!trimmed) {
+      setDebouncedQ("");
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedQ(trimmed);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [filters.q]);
+
+  useEffect(() => {
+    return () => {
+      if (invalidateTimerRef.current !== null) {
+        clearTimeout(invalidateTimerRef.current);
+        invalidateTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const scheduleAuditInvalidate = useCallback(() => {
+    if (invalidateTimerRef.current !== null) return;
+    invalidateTimerRef.current = setTimeout(() => {
+      invalidateTimerRef.current = null;
+      if (offsetRef.current > 0) {
+        setPendingNewCount((prev) => prev + 1);
+        return;
+      }
+      void queryClient.invalidateQueries({ queryKey: ["audit-logs"] });
+    }, AUDIT_INVALIDATE_THROTTLE_MS);
+  }, [queryClient]);
+
   const queryParams = useMemo(() => {
     return {
-      q: filters.q.trim() || undefined,
+      q: debouncedQ || undefined,
       server_slug: filters.server_slug || undefined,
       status: filters.status || undefined,
       mcp_method: filters.mcp_method.trim() || undefined,
@@ -151,7 +243,15 @@ function CallsPanel({
       offset,
       sort_dir: "desc" as const,
     };
-  }, [filters, offset]);
+  }, [
+    debouncedQ,
+    filters.server_slug,
+    filters.status,
+    filters.mcp_method,
+    filters.since,
+    filters.until,
+    offset,
+  ]);
 
   const auditQuery = useQuery({
     queryKey: ["audit-logs", queryParams],
@@ -162,7 +262,16 @@ function CallsPanel({
   });
 
   useSseEvent("audit.entry", () => {
-    void queryClient.invalidateQueries({ queryKey: ["audit-logs"] });
+    if (offset > 0) {
+      setPendingNewCount((prev) => prev + 1);
+      return;
+    }
+    scheduleAuditInvalidate();
+  });
+
+  useSseEvent("system.resync", () => {
+    if (offset > 0) return;
+    scheduleAuditInvalidate();
   });
 
   const updateFilter = <K extends keyof AuditFilters>(
@@ -170,11 +279,14 @@ function CallsPanel({
     value: AuditFilters[K]
   ) => {
     setOffset(0);
+    setPendingNewCount(0);
     setFilters((prev) => ({ ...prev, [key]: value }));
   };
 
   const resetFilters = () => {
     setOffset(0);
+    setPendingNewCount(0);
+    setDebouncedQ("");
     setFilters(INITIAL_FILTERS);
   };
 
@@ -187,7 +299,8 @@ function CallsPanel({
       const params = new URLSearchParams();
       params.set("format", format);
       params.set("sort_dir", "desc");
-      if (queryParams.q) params.set("q", queryParams.q);
+      const trimmedQ = filters.q.trim();
+      if (trimmedQ) params.set("q", trimmedQ);
       if (queryParams.server_slug) {
         params.set("server_slug", queryParams.server_slug);
       }
@@ -288,27 +401,36 @@ function CallsPanel({
             <option value="timeout">timeout</option>
           </Select>
 
-          <div
-            role="group"
-            aria-label="Date range"
-            className="grid min-w-0 grid-cols-2 gap-2 md:w-[15.5rem]"
-          >
-            <Input
-              type="date"
-              value={filters.since}
-              onChange={(e) => updateFilter("since", e.target.value)}
-              aria-label="Filter since date"
-              title="Since date"
-              className="min-w-0"
-            />
-            <Input
-              type="date"
-              value={filters.until}
-              onChange={(e) => updateFilter("until", e.target.value)}
-              aria-label="Filter until date"
-              title="Until date"
-              className="min-w-0"
-            />
+          <div className="space-y-1 md:w-[15.5rem]">
+            <div
+              role="group"
+              aria-label="Date range"
+              aria-describedby="audit-date-tz-hint"
+              className="grid min-w-0 grid-cols-2 gap-2"
+            >
+              <Input
+                type="date"
+                value={filters.since}
+                onChange={(e) => updateFilter("since", e.target.value)}
+                aria-label="Filter since date"
+                title={`Since date (local day start, ${localTzHint})`}
+                className="min-w-0"
+              />
+              <Input
+                type="date"
+                value={filters.until}
+                onChange={(e) => updateFilter("until", e.target.value)}
+                aria-label="Filter until date"
+                title={`Until date (local day end, ${localTzHint})`}
+                className="min-w-0"
+              />
+            </div>
+            <p
+              id="audit-date-tz-hint"
+              className="text-xs leading-tight text-muted-foreground"
+            >
+              Dates use local time ({localTzHint})
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 md:ml-auto">
@@ -368,6 +490,31 @@ function CallsPanel({
           </div>
         )}
       </div>
+
+      {pendingNewCount > 0 && offset > 0 && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground"
+        >
+          <span className="tabular-nums">
+            {pendingNewCount} new{" "}
+            {pendingNewCount === 1 ? "entry" : "entries"} arrived while viewing
+            an older page.
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setOffset(0);
+              setPendingNewCount(0);
+              void queryClient.invalidateQueries({ queryKey: ["audit-logs"] });
+            }}
+          >
+            Jump to latest
+          </Button>
+        </div>
+      )}
 
       {auditQuery.isLoading ? (
         <div className="space-y-2" aria-label="Loading audit logs">
@@ -533,7 +680,11 @@ function CallsPanel({
             variant="outline"
             size="sm"
             disabled={offset === 0 || auditQuery.isFetching}
-            onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
+            onClick={() => {
+              const nextOffset = Math.max(0, offset - PAGE_SIZE);
+              setOffset(nextOffset);
+              if (nextOffset === 0) setPendingNewCount(0);
+            }}
           >
             <ChevronLeft className="h-3.5 w-3.5" />
             Previous

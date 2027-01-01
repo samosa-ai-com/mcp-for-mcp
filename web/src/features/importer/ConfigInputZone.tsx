@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type DragEvent, type ChangeEvent } from "react";
 import {
   AlertCircle,
   FileCode2,
@@ -48,7 +48,7 @@ export function ConfigInputZone({
   const [fileReadError, setFileReadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const hint = detectFormatHint(content);
+  const hint = useMemo(() => detectFormatHint(content), [content]);
 
   async function readDroppedFile(file: File) {
     setFileReadError(null);

@@ -52,6 +52,30 @@ export function networkDraftFromSettings(
   };
 }
 
+function areStringArraysEqual(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+export function areNetworkDraftsEqual(
+  a: NetworkDraft,
+  b: NetworkDraft
+): boolean {
+  return (
+    a.bindHost === b.bindHost &&
+    a.bindPort === b.bindPort &&
+    a.lanMode === b.lanMode &&
+    a.tlsEnabled === b.tlsEnabled &&
+    a.tlsCertPath === b.tlsCertPath &&
+    a.tlsKeyPath === b.tlsKeyPath &&
+    areStringArraysEqual(a.allowedHosts, b.allowedHosts) &&
+    areStringArraysEqual(a.allowedOrigins, b.allowedOrigins)
+  );
+}
+
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export function parseDotenvPreview(text: string): DotenvPreview {

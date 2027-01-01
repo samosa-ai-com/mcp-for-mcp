@@ -294,10 +294,14 @@ describe("ToolsPage (Screen 5)", () => {
     fireEvent.change(screen.getByLabelText("Search catalog"), {
       target: { value: "linear" },
     });
-    await screen.findByText("linear__very_long_linear_operation_na_1a2b3c");
-    expect(
-      screen.queryByText("github__create_issue")
-    ).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByText("linear__very_long_linear_operation_na_1a2b3c")
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("github__create_issue")
+      ).not.toBeInTheDocument();
+    });
 
     // Switch to Resources tab
     fireEvent.click(screen.getByRole("tab", { name: "Resources" }));
@@ -540,7 +544,7 @@ describe("ToolsPage (Screen 5)", () => {
     });
 
     // Switch to Raw JSON mode and trigger an error envelope
-    fireEvent.click(screen.getByRole("button", { name: /Raw JSON/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /Raw JSON/i }));
     const rawTextarea = screen.getByLabelText("Arguments (JSON)");
     fireEvent.change(rawTextarea, {
       target: { value: '{"repo":"acme/raw","count":1}' },
@@ -960,6 +964,269 @@ describe("ToolsPage (Screen 5)", () => {
       expect(screen.getByTestId("location-search")).toHaveTextContent(
         "tab=resources"
       );
+    });
+  });
+
+  it("shows catalog range and paginates with offset when has_more is true", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/v1/servers") {
+        return jsonResponse({ items: [makeServer()], total: 1 });
+      }
+      if (url.pathname === "/api/v1/agents") {
+        return jsonResponse({ items: [], total: 0 });
+      }
+      if (url.pathname === "/api/v1/tools") {
+        const offset = Number(url.searchParams.get("offset") ?? "0");
+        if (offset === 0) {
+          return jsonResponse({
+            items: [makeTool({ exposed_name: "github__page_one" })],
+            total: 250,
+            limit: 200,
+            offset: 0,
+            has_more: true,
+            preview_summary: null,
+          });
+        }
+        return jsonResponse({
+          items: [makeTool({ exposed_name: "github__page_two" })],
+          total: 250,
+          limit: 200,
+          offset: 200,
+          has_more: false,
+          preview_summary: null,
+        });
+      }
+      return jsonResponse({});
+    });
+
+    renderWithQuery(<ToolsPage />);
+
+    expect(await screen.findByText("github__page_one")).toBeInTheDocument();
+    const pagination = screen.getByTestId("catalog-pagination");
+    expect(pagination).toHaveTextContent("Showing 1–1 of 250 tools");
+
+    fireEvent.click(within(pagination).getByRole("button", { name: /Next/i }));
+    expect(await screen.findByText("github__page_two")).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([input]) =>
+        String(input).includes("offset=200")
+      )
+    ).toBe(true);
+  });
+
+  it("keeps QuickToggle outside the row button with unambiguous action/state labels", async () => {
+    const tool = makeTool({
+      preview: {
+        visible: true,
+        machine_allowed: true,
+        agent_allowed: true,
+        locked_by_machine_ceiling: false,
+        pinned: false,
+        reason: "allowed",
+      },
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/v1/servers")) {
+        return jsonResponse({ items: [makeServer()], total: 1 });
+      }
+      if (url.startsWith("/api/v1/agents")) {
+        return jsonResponse({ items: [makeAgent()], total: 1 });
+      }
+      if (url.startsWith("/api/v1/rules")) {
+        return jsonResponse({ items: [], policy_version: 1, total: 0 });
+      }
+      if (url.startsWith("/api/v1/tools")) {
+        return jsonResponse({
+          items: [tool],
+          total: 1,
+          limit: 200,
+          offset: 0,
+          has_more: false,
+          preview_summary: {
+            agent_id: "agent-cursor",
+            agent_display_name: "Cursor",
+            machine_id: "mach-1",
+            machine_display_name: "MacBook Pro",
+            discovery_mode: "direct",
+            visible_tools_count: 1,
+            total_tools_count: 1,
+            estimated_schema_tokens: 120,
+            direct_mode_estimated_tokens: 120,
+            lazy_bm25_recommended: false,
+            policy_version: 1,
+          },
+        });
+      }
+      return jsonResponse({});
+    });
+
+    renderWithQuery(<ToolsPage />);
+    await screen.findByText("github__create_issue");
+    fireEvent.change(screen.getByLabelText("Preview as agent"), {
+      target: { value: "agent-cursor" },
+    });
+
+    const toggleBtn = await screen.findByRole("button", {
+      name: "Deny github__create_issue",
+    });
+    expect(toggleBtn).toHaveTextContent("Deny");
+    expect(toggleBtn).not.toHaveAttribute("aria-pressed");
+    expect(screen.getByText("Allowed")).toBeInTheDocument();
+
+    // Must not be nested inside another interactive button
+    expect(toggleBtn.parentElement?.closest("button,[role='button']")).toBeNull();
+
+    // Keyboard activation on toggle must not select the row details panel
+    fireEvent.keyDown(toggleBtn, { key: "Enter" });
+    expect(
+      screen.queryByRole("heading", { name: "Input fields" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("includes optional boolean false when toggled, confirms destructive runs, links audit id, and preserves unknown raw JSON keys", async () => {
+    const destructiveTool = makeTool({
+      original_name: "delete_issue",
+      exposed_name: "github__delete_issue",
+      full_namespaced_name: "github__delete_issue",
+      annotations: { destructiveHint: true },
+      input_schema: {
+        type: "object",
+        required: [],
+        properties: {
+          title: { type: "string" },
+          force: { type: "boolean", default: false },
+        },
+      },
+    });
+    const invokeBodies: Array<Record<string, unknown>> = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/v1/servers")) {
+        return jsonResponse({ items: [makeServer()], total: 1 });
+      }
+      if (url.startsWith("/api/v1/agents")) {
+        return jsonResponse({ items: [makeAgent()], total: 1 });
+      }
+      if (url.startsWith("/api/v1/rules")) {
+        return jsonResponse({ items: [], policy_version: 1, total: 0 });
+      }
+      if (url.startsWith("/api/v1/tools/invoke")) {
+        invokeBodies.push(JSON.parse(String(init?.body)));
+        return jsonResponse({
+          exposed_name: "github__delete_issue",
+          server_slug: "github",
+          original_name: "delete_issue",
+          is_error: false,
+          status: "ok",
+          duration_ms: 15,
+          content: [{ type: "text", text: "ok" }],
+          structured_content: null,
+          error_code: null,
+          error_message: null,
+          audit_id: 77,
+        });
+      }
+      if (url.startsWith("/api/v1/tools")) {
+        return jsonResponse({
+          items: [destructiveTool],
+          total: 1,
+          limit: 200,
+          offset: 0,
+          has_more: false,
+          preview_summary: null,
+        });
+      }
+      return jsonResponse({});
+    });
+
+    renderWithQuery(
+      <MemoryRouter initialEntries={["/tools"]}>
+        <ToolsPage />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByText("github__delete_issue"));
+
+    // Preview agent checkbox warns that execution is real
+    fireEvent.change(screen.getByLabelText("Preview as agent"), {
+      target: { value: "agent-cursor" },
+    });
+    const simCheckbox = await screen.findByLabelText(
+      /real execution, not a dry run/i
+    );
+    expect(simCheckbox).toBeInTheDocument();
+
+    // Toggle optional boolean true -> false so it is explicitly touched
+    const forceCheckbox = screen.getByLabelText(/force/);
+    fireEvent.click(forceCheckbox);
+    fireEvent.click(forceCheckbox);
+
+    // Switch raw -> add unknown key -> switch back to form
+    fireEvent.click(screen.getByRole("radio", { name: /Raw JSON/i }));
+    fireEvent.change(screen.getByLabelText("Arguments (JSON)"), {
+      target: { value: JSON.stringify({ title: "x", force: false, extra_flag: 9 }) },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: /^Form$/i }));
+    expect(screen.getByRole("status")).toHaveTextContent(/extra_flag/);
+
+    // Wrap state updates in act / verify mock endpoint matches /api/v1/tools/invoke
+    // Destructive tool must ask for confirmation before invoking
+    fireEvent.click(screen.getByRole("button", { name: /Run tool/i }));
+    expect(invokeBodies).toHaveLength(0);
+    const dialog = await screen.findByRole("dialog", {
+      name: /Run destructive tool github__delete_issue\?/i,
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Run tool" }));
+
+    await waitFor(() => {
+      expect(invokeBodies).toHaveLength(1);
+    });
+    expect(invokeBodies[0].arguments).toEqual({
+      title: "x",
+      force: false,
+      extra_flag: 9,
+    });
+
+    // Audit link navigates to /logs?view=calls
+    const auditLink = await screen.findByRole("link", { name: "audit #77" });
+    expect(auditLink).toHaveAttribute("href", "/logs?view=calls");
+  });
+
+  it("debounces catalog search requests while keeping the input responsive", async () => {
+    const toolSearchUrls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/v1/tools")) {
+        toolSearchUrls.push(url);
+        return jsonResponse({
+          items: [makeTool()],
+          total: 1,
+          limit: 200,
+          offset: 0,
+          has_more: false,
+          preview_summary: null,
+        });
+      }
+      return jsonResponse({ items: [], total: 0 });
+    });
+
+    renderWithQuery(<ToolsPage />);
+    await screen.findByText("github__create_issue");
+    const baseline = toolSearchUrls.length;
+
+    const search = screen.getByLabelText("Search catalog");
+    fireEvent.change(search, { target: { value: "a" } });
+    fireEvent.change(search, { target: { value: "ab" } });
+    fireEvent.change(search, { target: { value: "abc" } });
+
+    expect(toolSearchUrls.length).toBe(baseline);
+    await waitFor(() => {
+      expect(toolSearchUrls.length).toBe(baseline + 1);
+      expect(toolSearchUrls[toolSearchUrls.length - 1]).toContain("q=abc");
     });
   });
 });

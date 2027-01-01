@@ -27,26 +27,77 @@ export function SegmentedControl<T extends string>({
   className,
   disabled = false,
 }: SegmentedControlProps<T>) {
+  const buttonsRef = React.useRef<Array<HTMLButtonElement | null>>([]);
+
+  const enabledIndices = options
+    .map((option, index) => (!disabled && !option.disabled ? index : -1))
+    .filter((index) => index >= 0);
+  const selectedIndex = options.findIndex((option) => option.value === value);
+  const activeTabIndex =
+    selectedIndex >= 0 && enabledIndices.includes(selectedIndex)
+      ? selectedIndex
+      : (enabledIndices[0] ?? -1);
+
+  function handleKeyDown(
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ) {
+    if (disabled || enabledIndices.length === 0) return;
+
+    const currentPos = enabledIndices.indexOf(index);
+    let nextIndex: number | null = null;
+
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      const nextPos =
+        currentPos === -1 ? 0 : (currentPos + 1) % enabledIndices.length;
+      nextIndex = enabledIndices[nextPos];
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      const nextPos =
+        currentPos === -1
+          ? enabledIndices.length - 1
+          : (currentPos - 1 + enabledIndices.length) % enabledIndices.length;
+      nextIndex = enabledIndices[nextPos];
+    } else if (event.key === "Home") {
+      nextIndex = enabledIndices[0];
+    } else if (event.key === "End") {
+      nextIndex = enabledIndices[enabledIndices.length - 1];
+    }
+
+    if (nextIndex === null) return;
+
+    event.preventDefault();
+    buttonsRef.current[nextIndex]?.focus();
+    onValueChange(options[nextIndex].value);
+  }
+
   return (
     <div
-      role="group"
+      role="radiogroup"
       aria-label={label}
+      aria-disabled={disabled || undefined}
       className={cn(
         "flex min-h-10 w-fit max-w-full flex-wrap items-center gap-0.5 rounded-md border border-border bg-muted p-0.5 sm:min-h-8",
         className
       )}
     >
-      {options.map((option) => {
+      {options.map((option, index) => {
         const selected = option.value === value;
         const Icon = option.icon;
         const tone = option.tone ?? "default";
+        const optionDisabled = disabled || option.disabled;
         return (
           <button
             key={option.value}
+            ref={(node) => {
+              buttonsRef.current[index] = node;
+            }}
             type="button"
-            aria-pressed={selected}
-            disabled={disabled || option.disabled}
+            role="radio"
+            aria-checked={selected}
+            tabIndex={!optionDisabled && index === activeTabIndex ? 0 : -1}
+            disabled={optionDisabled}
             onClick={() => onValueChange(option.value)}
+            onKeyDown={(event) => handleKeyDown(event, index)}
             className={cn(
               "inline-flex min-h-10 max-w-full shrink-0 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[26px]",
               selected

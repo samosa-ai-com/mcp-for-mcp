@@ -221,7 +221,7 @@ export function MachinesSidebar({
         </div>
       ) : (
         <div
-          role="listbox"
+          role="group"
           aria-label="Machine list"
           className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
         >
@@ -231,8 +231,7 @@ export function MachinesSidebar({
               <button
                 key={machine.id}
                 type="button"
-                role="option"
-                aria-selected={isSelected}
+                aria-pressed={isSelected}
                 onClick={() => onSelectMachine(machine.id)}
                 className={cn(
                   "flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-0",

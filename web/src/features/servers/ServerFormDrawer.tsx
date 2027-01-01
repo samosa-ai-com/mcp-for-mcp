@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -17,6 +17,7 @@ import { useDialogFocus } from "@/lib/useDialogFocus";
 import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Checkbox, Input, Label, Select } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { pushToast } from "@/components/ui/toast";
@@ -42,6 +43,88 @@ interface KeyValueRow {
   id: string;
   key: string;
   value: string;
+}
+
+interface ArgRow {
+  id: string;
+  value: string;
+}
+
+interface NumberRule {
+  field: "max_sessions" | "ping_interval_s" | "request_timeout_s";
+  label: string;
+  min: number;
+  max: number;
+}
+
+const NUMBER_RULES: Record<NumberRule["field"], NumberRule> = {
+  max_sessions: {
+    field: "max_sessions",
+    label: "Max sessions",
+    min: 1,
+    max: 64,
+  },
+  ping_interval_s: {
+    field: "ping_interval_s",
+    label: "Ping interval (s)",
+    min: 5,
+    max: 300,
+  },
+  request_timeout_s: {
+    field: "request_timeout_s",
+    label: "Request timeout (s)",
+    min: 5,
+    max: 600,
+  },
+};
+
+function validateIntegerField(
+  raw: string,
+  rule: NumberRule
+): { ok: true; value: number } | { ok: false; error: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: false, error: `${rule.label} is required.` };
+  }
+  const num = Number(trimmed);
+  if (!Number.isInteger(num)) {
+    return { ok: false, error: `${rule.label} must be a whole number.` };
+  }
+  if (num < rule.min || num > rule.max) {
+    return {
+      ok: false,
+      error: `${rule.label} must be between ${rule.min} and ${rule.max}.`,
+    };
+  }
+  return { ok: true, value: num };
+}
+
+function serializeFormSnapshot(input: {
+  transport: UpstreamTransport;
+  displayName: string;
+  slug: string;
+  enabled: boolean;
+  tagsText: string;
+  command: string;
+  args: ArgRow[];
+  cwd: string;
+  url: string;
+  acceptEncodingIdentity: boolean;
+  envRows: KeyValueRow[];
+  headerRows: KeyValueRow[];
+  sessionMode: SessionMode;
+  startupMode: StartupMode;
+  restartPolicy: RestartPolicy;
+  maxSessionsText: string;
+  pingIntervalText: string;
+  requestTimeoutText: string;
+}): string {
+  return JSON.stringify({
+    ...input,
+    args: input.args.map((a) => a.value),
+    envRows: input.envRows.map((r) => [r.key, r.value]),
+    headerRows: input.headerRows.map((r) => [r.key, r.value]),
+  });
 }
 
 function recordToRows(rec: Record<string, string> | undefined): KeyValueRow[] {
@@ -86,9 +169,14 @@ export function ServerFormDrawer({
   const [tagsText, setTagsText] = useState("");
 
   // Stdio fields
+  const nextArgIdRef = useRef(1);
+  const makeArgRow = useCallback((value: string): ArgRow => {
+    return { id: `arg-${nextArgIdRef.current++}`, value };
+  }, []);
+
   const [quickCommand, setQuickCommand] = useState("");
   const [command, setCommand] = useState("");
-  const [args, setArgs] = useState<string[]>([]);
+  const [args, setArgs] = useState<ArgRow[]>([]);
   const [newArg, setNewArg] = useState("");
   const [cwd, setCwd] = useState("");
 
@@ -104,18 +192,88 @@ export function ServerFormDrawer({
   const [sessionMode, setSessionMode] = useState<SessionMode>("shared_pool");
   const [startupMode, setStartupMode] = useState<StartupMode>("eager");
   const [restartPolicy, setRestartPolicy] = useState<RestartPolicy>("on_failure");
-  const [maxSessions, setMaxSessions] = useState(3);
-  const [pingIntervalS, setPingIntervalS] = useState(30);
-  const [requestTimeoutS, setRequestTimeoutS] = useState(60);
-  const dialogRef = useDialogFocus({ open, onClose });
+  const [maxSessionsText, setMaxSessionsText] = useState("3");
+  const [pingIntervalText, setPingIntervalText] = useState("30");
+  const [requestTimeoutText, setRequestTimeoutText] = useState("60");
+  const [initialSnapshot, setInitialSnapshot] = useState("");
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 
   // Errors & Tester state
+  const errorBannerRef = useRef<HTMLDivElement | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [testResult, setTestResult] = useState<ServerTestResponseDTO | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
   const [upgradeCheckResult, setUpgradeCheckResult] = useState<ServerTestResponseDTO | null>(null);
   const [upgradeCheckError, setUpgradeCheckError] = useState<string | null>(null);
+
+  const currentSnapshot = useMemo(
+    () =>
+      serializeFormSnapshot({
+        transport,
+        displayName,
+        slug,
+        enabled,
+        tagsText,
+        command,
+        args,
+        cwd,
+        url,
+        acceptEncodingIdentity,
+        envRows,
+        headerRows,
+        sessionMode,
+        startupMode,
+        restartPolicy,
+        maxSessionsText,
+        pingIntervalText,
+        requestTimeoutText,
+      }),
+    [
+      transport,
+      displayName,
+      slug,
+      enabled,
+      tagsText,
+      command,
+      args,
+      cwd,
+      url,
+      acceptEncodingIdentity,
+      envRows,
+      headerRows,
+      sessionMode,
+      startupMode,
+      restartPolicy,
+      maxSessionsText,
+      pingIntervalText,
+      requestTimeoutText,
+    ]
+  );
+
+  const isDirty = open && initialSnapshot !== "" && currentSnapshot !== initialSnapshot;
+
+  const requestClose = useCallback(() => {
+    if (confirmDiscardOpen) return;
+    if (isDirty) {
+      setConfirmDiscardOpen(true);
+      return;
+    }
+    onClose();
+  }, [confirmDiscardOpen, isDirty, onClose]);
+
+  const dialogRef = useDialogFocus({
+    open,
+    onClose: confirmDiscardOpen ? undefined : requestClose,
+  });
+
+  useEffect(() => {
+    if (!generalError) return;
+    errorBannerRef.current?.scrollIntoView?.({
+      block: "nearest",
+      behavior: "auto",
+    });
+  }, [generalError]);
 
   useEffect(() => {
     if (!open) return;
@@ -127,27 +285,59 @@ export function ServerFormDrawer({
     setUpgradeCheckError(null);
     setQuickCommand("");
     setNewArg("");
+    setConfirmDiscardOpen(false);
 
     if (editingServer) {
+      const nextArgs = (editingServer.args ?? []).map((val) => makeArgRow(val));
+      const nextEnv = recordToRows(editingServer.env_refs);
+      const nextHeaders = recordToRows(editingServer.headers_refs);
+      const nextMax = String(editingServer.max_sessions);
+      const nextPing = String(editingServer.ping_interval_s);
+      const nextTimeout = String(editingServer.request_timeout_s);
+      const nextTags = (editingServer.tags ?? []).join(", ");
+      const nextAccept = editingServer.accept_encoding_identity ?? false;
+
       setTransport(editingServer.transport);
       setDisplayName(editingServer.display_name);
       setSlug(editingServer.slug);
       setSlugTouched(true);
       setEnabled(editingServer.enabled);
-      setTagsText((editingServer.tags ?? []).join(", "));
+      setTagsText(nextTags);
       setCommand(editingServer.command ?? "");
-      setArgs(editingServer.args ?? []);
+      setArgs(nextArgs);
       setCwd(editingServer.cwd ?? "");
       setUrl(editingServer.url ?? "");
-      setAcceptEncodingIdentity(editingServer.accept_encoding_identity ?? false);
-      setEnvRows(recordToRows(editingServer.env_refs));
-      setHeaderRows(recordToRows(editingServer.headers_refs));
+      setAcceptEncodingIdentity(nextAccept);
+      setEnvRows(nextEnv);
+      setHeaderRows(nextHeaders);
       setSessionMode(editingServer.session_mode);
       setStartupMode(editingServer.startup_mode);
       setRestartPolicy(editingServer.restart_policy);
-      setMaxSessions(editingServer.max_sessions);
-      setPingIntervalS(editingServer.ping_interval_s);
-      setRequestTimeoutS(editingServer.request_timeout_s);
+      setMaxSessionsText(nextMax);
+      setPingIntervalText(nextPing);
+      setRequestTimeoutText(nextTimeout);
+      setInitialSnapshot(
+        serializeFormSnapshot({
+          transport: editingServer.transport,
+          displayName: editingServer.display_name,
+          slug: editingServer.slug,
+          enabled: editingServer.enabled,
+          tagsText: nextTags,
+          command: editingServer.command ?? "",
+          args: nextArgs,
+          cwd: editingServer.cwd ?? "",
+          url: editingServer.url ?? "",
+          acceptEncodingIdentity: nextAccept,
+          envRows: nextEnv,
+          headerRows: nextHeaders,
+          sessionMode: editingServer.session_mode,
+          startupMode: editingServer.startup_mode,
+          restartPolicy: editingServer.restart_policy,
+          maxSessionsText: nextMax,
+          pingIntervalText: nextPing,
+          requestTimeoutText: nextTimeout,
+        })
+      );
     } else {
       setTransport("stdio");
       setDisplayName("");
@@ -165,17 +355,39 @@ export function ServerFormDrawer({
       setSessionMode("shared_pool");
       setStartupMode("eager");
       setRestartPolicy("on_failure");
-      setMaxSessions(3);
-      setPingIntervalS(30);
-      setRequestTimeoutS(60);
+      setMaxSessionsText("3");
+      setPingIntervalText("30");
+      setRequestTimeoutText("60");
+      setInitialSnapshot(
+        serializeFormSnapshot({
+          transport: "stdio",
+          displayName: "",
+          slug: "",
+          enabled: true,
+          tagsText: "",
+          command: "",
+          args: [],
+          cwd: "",
+          url: "",
+          acceptEncodingIdentity: false,
+          envRows: [],
+          headerRows: [],
+          sessionMode: "shared_pool",
+          startupMode: "eager",
+          restartPolicy: "on_failure",
+          maxSessionsText: "3",
+          pingIntervalText: "30",
+          requestTimeoutText: "60",
+        })
+      );
     }
-  }, [open, editingServer]);
+  }, [open, editingServer, makeArgRow]);
 
   function applyCommandSplit(raw: string) {
     const parsed = splitCommandLine(raw);
     if (!parsed.command) return;
     setCommand(parsed.command);
-    setArgs(parsed.args);
+    setArgs(parsed.args.map((val) => makeArgRow(val)));
     setQuickCommand("");
     setFieldErrors((prev) => {
       const next = { ...prev };
@@ -184,17 +396,36 @@ export function ServerFormDrawer({
     });
   }
 
+  function handleNumberBlur(field: NumberRule["field"], raw: string) {
+    const result = validateIntegerField(raw, NUMBER_RULES[field]);
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      if (result.ok) {
+        delete next[field];
+      } else {
+        next[field] = result.error;
+      }
+      return next;
+    });
+  }
+
+  function parseNumericFallback(raw: string, fallback: number): number {
+    const parsed = Number(raw.trim());
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+  }
+
   function buildTestPayload(tryUpgrade = false): ServerTestRequestDTO {
+    const timeoutVal = parseNumericFallback(requestTimeoutText, 20);
     const base: ServerTestRequestDTO = {
       server_id: editingServer?.id ?? null,
       slug: slug.trim() || null,
       transport,
-      timeout_s: Math.max(5, Math.min(120, requestTimeoutS || 20)),
+      timeout_s: Math.max(5, Math.min(120, timeoutVal)),
       try_upgrade_streamable_http: tryUpgrade,
     };
     if (transport === "stdio") {
       base.command = command.trim() || null;
-      base.args = args;
+      base.args = args.map((a) => a.value);
       base.cwd = cwd.trim() || null;
       base.env_refs = rowsToRecord(envRows);
     } else {
@@ -230,11 +461,16 @@ export function ServerFormDrawer({
   });
 
   const saveMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (validatedNumbers: {
+      max_sessions: number;
+      ping_interval_s: number;
+      request_timeout_s: number;
+    }) => {
       const parsedTags = tagsText
         .split(",")
         .map((t) => t.trim())
         .filter(Boolean);
+      const argValues = args.map((a) => a.value);
 
       if (isEdit && editingServer) {
         const patchBody: UpstreamServerUpdateRequest = {
@@ -246,14 +482,14 @@ export function ServerFormDrawer({
           session_mode: sessionMode,
           startup_mode: startupMode,
           restart_policy: restartPolicy,
-          max_sessions: maxSessions,
-          ping_interval_s: pingIntervalS,
-          request_timeout_s: requestTimeoutS,
+          max_sessions: validatedNumbers.max_sessions,
+          ping_interval_s: validatedNumbers.ping_interval_s,
+          request_timeout_s: validatedNumbers.request_timeout_s,
           accept_encoding_identity: acceptEncodingIdentity,
           ...(transport === "stdio"
             ? {
                 command: command.trim() || null,
-                args,
+                args: argValues,
                 cwd: cwd.trim() || null,
                 env_refs: rowsToRecord(envRows),
               }
@@ -277,14 +513,14 @@ export function ServerFormDrawer({
         session_mode: sessionMode,
         startup_mode: startupMode,
         restart_policy: restartPolicy,
-        max_sessions: maxSessions,
-        ping_interval_s: pingIntervalS,
-        request_timeout_s: requestTimeoutS,
+        max_sessions: validatedNumbers.max_sessions,
+        ping_interval_s: validatedNumbers.ping_interval_s,
+        request_timeout_s: validatedNumbers.request_timeout_s,
         accept_encoding_identity: acceptEncodingIdentity,
         ...(transport === "stdio"
           ? {
               command: command.trim() || null,
-              args,
+              args: argValues,
               cwd: cwd.trim() || null,
               env_refs: rowsToRecord(envRows),
             }
@@ -302,6 +538,7 @@ export function ServerFormDrawer({
           ? `Updated ${saved.display_name}`
           : `Added ${saved.display_name}`
       );
+      setConfirmDiscardOpen(false);
       onClose();
     },
     onError: (err) => {
@@ -354,7 +591,11 @@ export function ServerFormDrawer({
     pushToast("Switched transport to Streamable HTTP");
   }
 
-  function buildDraftPrompt(gatewayUrl: string, adminPat: string): string {
+  function buildDraftPrompt(
+    gatewayUrl: string,
+    adminPat: string,
+    shell?: "posix" | "powershell" | "both"
+  ): string {
     const parsedTags = tagsText
       .split(",")
       .map((t) => t.trim())
@@ -363,6 +604,7 @@ export function ServerFormDrawer({
     return buildAddServerPrompt({
       gatewayUrl,
       adminPat,
+      shell,
       server: {
         id: editingServer?.id ?? null,
         slug: slug.trim() || null,
@@ -370,19 +612,21 @@ export function ServerFormDrawer({
         transport,
         enabled,
         command: transport === "stdio" ? command.trim() || null : null,
-        args: transport === "stdio" ? args : [],
+        args: transport === "stdio" ? args.map((a) => a.value) : [],
         cwd: transport === "stdio" ? cwd.trim() || null : null,
         env_refs: transport === "stdio" ? rowsToRecord(envRows) : {},
         url: transport !== "stdio" ? url.trim() || null : null,
         headers_refs: transport !== "stdio" ? rowsToRecord(headerRows) : {},
+        oauth_config:
+          transport !== "stdio" ? (editingServer?.oauth_config ?? null) : null,
         accept_encoding_identity:
           transport !== "stdio" ? acceptEncodingIdentity : false,
         session_mode: sessionMode,
         startup_mode: startupMode,
         restart_policy: restartPolicy,
-        max_sessions: maxSessions,
-        ping_interval_s: pingIntervalS,
-        request_timeout_s: requestTimeoutS,
+        max_sessions: parseNumericFallback(maxSessionsText, 3),
+        ping_interval_s: parseNumericFallback(pingIntervalText, 30),
+        request_timeout_s: parseNumericFallback(requestTimeoutText, 60),
         tags: parsedTags,
       },
     });
@@ -397,7 +641,7 @@ export function ServerFormDrawer({
       className="fixed inset-0 z-40 flex justify-end bg-black/45 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          onClose();
+          requestClose();
         }
       }}
     >
@@ -416,7 +660,7 @@ export function ServerFormDrawer({
             type="button"
             variant="ghost"
             size="icon"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Close server drawer"
           >
             <X className="h-4 w-4" />
@@ -427,19 +671,49 @@ export function ServerFormDrawer({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            const nextErrors: Record<string, string> = {};
+            const maxRes = validateIntegerField(
+              maxSessionsText,
+              NUMBER_RULES.max_sessions
+            );
+            const pingRes = validateIntegerField(
+              pingIntervalText,
+              NUMBER_RULES.ping_interval_s
+            );
+            const timeoutRes = validateIntegerField(
+              requestTimeoutText,
+              NUMBER_RULES.request_timeout_s
+            );
+            if (!maxRes.ok) nextErrors.max_sessions = maxRes.error;
+            if (!pingRes.ok) nextErrors.ping_interval_s = pingRes.error;
+            if (!timeoutRes.ok) nextErrors.request_timeout_s = timeoutRes.error;
+
+            if (Object.keys(nextErrors).length > 0) {
+              setFieldErrors(nextErrors);
+              setGeneralError("Fix the highlighted fields before saving.");
+              return;
+            }
+
             setGeneralError(null);
             setFieldErrors({});
-            saveMutation.mutate();
+            saveMutation.mutate({
+              max_sessions: maxRes.ok ? maxRes.value : 3,
+              ping_interval_s: pingRes.ok ? pingRes.value : 30,
+              request_timeout_s: timeoutRes.ok ? timeoutRes.value : 60,
+            });
           }}
           className="flex flex-1 flex-col overflow-hidden"
         >
           <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
             {generalError && (
               <div
+                ref={errorBannerRef}
                 role="alert"
-                className="rounded-md border border-status-failed/40 bg-status-failed/10 px-3.5 py-2.5 text-xs text-status-failed"
+                className="sticky top-0 z-10 rounded-md border border-status-failed/40 bg-card px-3.5 py-2.5 text-xs text-status-failed shadow-sm"
               >
-                {generalError}
+                <div className="rounded-sm bg-status-failed/10 px-2 py-1">
+                  {generalError}
+                </div>
               </div>
             )}
 
@@ -574,9 +848,17 @@ export function ServerFormDrawer({
                   }}
                   placeholder="GitHub MCP"
                   aria-invalid={fieldErrors.display_name ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.display_name
+                      ? "server-display-name-error"
+                      : undefined
+                  }
                 />
                 {fieldErrors.display_name && (
-                  <p className="mt-1 text-xs text-status-failed">
+                  <p
+                    id="server-display-name-error"
+                    className="mt-1 text-xs text-status-failed"
+                  >
                     {fieldErrors.display_name}
                   </p>
                 )}
@@ -606,9 +888,15 @@ export function ServerFormDrawer({
                   placeholder="github"
                   mono
                   aria-invalid={fieldErrors.slug ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.slug ? "server-slug-error" : undefined
+                  }
                 />
                 {fieldErrors.slug && (
-                  <p className="mt-1 text-xs text-status-failed">
+                  <p
+                    id="server-slug-error"
+                    className="mt-1 text-xs text-status-failed"
+                  >
                     {fieldErrors.slug}
                   </p>
                 )}
@@ -686,9 +974,15 @@ export function ServerFormDrawer({
                       placeholder="npx"
                       mono
                       aria-invalid={fieldErrors.command ? true : undefined}
+                      aria-describedby={
+                        fieldErrors.command ? "stdio-command-error" : undefined
+                      }
                     />
                     {fieldErrors.command && (
-                      <p className="mt-1 text-xs text-status-failed">
+                      <p
+                        id="stdio-command-error"
+                        className="mt-1 text-xs text-status-failed"
+                      >
                         {fieldErrors.command}
                       </p>
                     )}
@@ -709,9 +1003,15 @@ export function ServerFormDrawer({
                       placeholder="/srv/workspace"
                       mono
                       aria-invalid={fieldErrors.cwd ? true : undefined}
+                      aria-describedby={
+                        fieldErrors.cwd ? "stdio-cwd-error" : undefined
+                      }
                     />
                     {fieldErrors.cwd && (
-                      <p className="mt-1 text-xs text-status-failed">
+                      <p
+                        id="stdio-cwd-error"
+                        className="mt-1 text-xs text-status-failed"
+                      >
                         {fieldErrors.cwd}
                       </p>
                     )}
@@ -726,29 +1026,37 @@ export function ServerFormDrawer({
                   <div className="flex flex-wrap gap-1.5">
                     {args.map((arg, idx) => (
                       <div
-                        key={`${idx}-${arg}`}
+                        key={arg.id}
                         className="inline-flex items-center gap-1"
                       >
                         <Input
                           type="text"
-                          value={arg}
+                          value={arg.value}
                           aria-label={`Argument ${idx + 1}`}
                           onChange={(e) => {
                             const val = e.target.value;
                             setArgs((prev) =>
-                              prev.map((item, i) => (i === idx ? val : item))
+                              prev.map((item) =>
+                                item.id === arg.id
+                                  ? { ...item, value: val }
+                                  : item
+                              )
                             );
                           }}
-                          style={{ width: `${Math.max(4, arg.length + 1)}ch` }}
+                          style={{
+                            width: `${Math.max(4, arg.value.length + 1)}ch`,
+                          }}
                           controlSize="sm"
                           mono
                           className="max-w-xs"
                         />
                         <button
                           type="button"
-                          aria-label={`Remove argument ${arg}`}
+                          aria-label={`Remove argument ${arg.value || idx + 1}`}
                           onClick={() =>
-                            setArgs((prev) => prev.filter((_, i) => i !== idx))
+                            setArgs((prev) =>
+                              prev.filter((item) => item.id !== arg.id)
+                            )
                           }
                           className="text-muted-foreground hover:text-status-failed"
                         >
@@ -765,7 +1073,7 @@ export function ServerFormDrawer({
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && newArg.trim()) {
                           e.preventDefault();
-                          setArgs((prev) => [...prev, newArg.trim()]);
+                          setArgs((prev) => [...prev, makeArgRow(newArg.trim())]);
                           setNewArg("");
                         }
                       }}
@@ -781,7 +1089,7 @@ export function ServerFormDrawer({
                       disabled={!newArg.trim()}
                       onClick={() => {
                         if (!newArg.trim()) return;
-                        setArgs((prev) => [...prev, newArg.trim()]);
+                        setArgs((prev) => [...prev, makeArgRow(newArg.trim())]);
                         setNewArg("");
                       }}
                       className="h-7 gap-1 text-xs"
@@ -813,9 +1121,15 @@ export function ServerFormDrawer({
                     }
                     mono
                     aria-invalid={fieldErrors.url ? true : undefined}
+                    aria-describedby={
+                      fieldErrors.url ? "http-url-error" : undefined
+                    }
                   />
                   {fieldErrors.url && (
-                    <p className="mt-1 text-xs text-status-failed">
+                    <p
+                      id="http-url-error"
+                      className="mt-1 text-xs text-status-failed"
+                    >
                       {fieldErrors.url}
                     </p>
                   )}
@@ -980,10 +1294,27 @@ export function ServerFormDrawer({
                   type="number"
                   min={1}
                   max={64}
-                  value={maxSessions}
-                  onChange={(e) => setMaxSessions(Number(e.target.value) || 1)}
+                  value={maxSessionsText}
+                  onChange={(e) => setMaxSessionsText(e.target.value)}
+                  onBlur={() =>
+                    handleNumberBlur("max_sessions", maxSessionsText)
+                  }
+                  aria-invalid={fieldErrors.max_sessions ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.max_sessions
+                      ? "server-max-sessions-error"
+                      : undefined
+                  }
                   mono
                 />
+                {fieldErrors.max_sessions && (
+                  <p
+                    id="server-max-sessions-error"
+                    className="mt-1 text-xs text-status-failed"
+                  >
+                    {fieldErrors.max_sessions}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -998,12 +1329,27 @@ export function ServerFormDrawer({
                   type="number"
                   min={5}
                   max={300}
-                  value={pingIntervalS}
-                  onChange={(e) =>
-                    setPingIntervalS(Number(e.target.value) || 30)
+                  value={pingIntervalText}
+                  onChange={(e) => setPingIntervalText(e.target.value)}
+                  onBlur={() =>
+                    handleNumberBlur("ping_interval_s", pingIntervalText)
+                  }
+                  aria-invalid={fieldErrors.ping_interval_s ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.ping_interval_s
+                      ? "server-ping-interval-error"
+                      : undefined
                   }
                   mono
                 />
+                {fieldErrors.ping_interval_s && (
+                  <p
+                    id="server-ping-interval-error"
+                    className="mt-1 text-xs text-status-failed"
+                  >
+                    {fieldErrors.ping_interval_s}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -1018,12 +1364,29 @@ export function ServerFormDrawer({
                   type="number"
                   min={5}
                   max={600}
-                  value={requestTimeoutS}
-                  onChange={(e) =>
-                    setRequestTimeoutS(Number(e.target.value) || 60)
+                  value={requestTimeoutText}
+                  onChange={(e) => setRequestTimeoutText(e.target.value)}
+                  onBlur={() =>
+                    handleNumberBlur("request_timeout_s", requestTimeoutText)
+                  }
+                  aria-invalid={
+                    fieldErrors.request_timeout_s ? true : undefined
+                  }
+                  aria-describedby={
+                    fieldErrors.request_timeout_s
+                      ? "server-request-timeout-error"
+                      : undefined
                   }
                   mono
                 />
+                {fieldErrors.request_timeout_s && (
+                  <p
+                    id="server-request-timeout-error"
+                    className="mt-1 text-xs text-status-failed"
+                  >
+                    {fieldErrors.request_timeout_s}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -1080,8 +1443,8 @@ export function ServerFormDrawer({
                   : "Add server from current form with AI"
               }
               modalDescription="Build a prompt from these form values. Secret references are kept."
-              buildPrompt={({ gatewayUrl, adminPat }) =>
-                buildDraftPrompt(gatewayUrl, adminPat)
+              buildPrompt={({ gatewayUrl, adminPat, shell }) =>
+                buildDraftPrompt(gatewayUrl, adminPat, shell)
               }
             />
             <div className="flex items-center gap-2">
@@ -1089,7 +1452,7 @@ export function ServerFormDrawer({
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={onClose}
+                onClick={requestClose}
                 disabled={saveMutation.isPending}
               >
                 Cancel
@@ -1110,6 +1473,19 @@ export function ServerFormDrawer({
           </div>
         </form>
       </div>
+
+      <ConfirmDialog
+        open={confirmDiscardOpen}
+        title="Discard unsaved changes?"
+        confirmLabel="Discard changes"
+        onCancel={() => setConfirmDiscardOpen(false)}
+        onConfirm={() => {
+          setConfirmDiscardOpen(false);
+          onClose();
+        }}
+      >
+        Closing this drawer discards your edits to this server form.
+      </ConfirmDialog>
     </div>
   );
 }

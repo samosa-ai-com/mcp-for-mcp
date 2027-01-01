@@ -19,6 +19,7 @@ import uvicorn
 from mcp_for_mcp import __version__
 from mcp_for_mcp.app import DEFAULT_BIND_HOST, DEFAULT_BIND_PORT, create_gateway_app
 from mcp_for_mcp.auth.policy import PolicyEngine
+from mcp_for_mcp.cli.auth import run_auth_set_password
 from mcp_for_mcp.cli.config_io import run_export, run_import
 from mcp_for_mcp.cli.connect import (
     DEFAULT_CONNECT_TIMEOUT_S,
@@ -495,6 +496,15 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Machine slug override (default: sanitized local hostname).",
     )
     onboard_parser.add_argument(
+        "--agent-slug",
+        default=None,
+        help=(
+            "Target a specific agent slug (requires a single target client: pass one "
+            "--client or have exactly one client detected; in connect-only mode also "
+            "requires --machine-slug to write /p/<m>/<a>/mcp)."
+        ),
+    )
+    onboard_parser.add_argument(
         "--client",
         dest="clients",
         action="extend",
@@ -531,6 +541,49 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="json_output",
         action="store_true",
         help="Emit machine-readable JSON summary (never includes raw tokens).",
+    )
+
+    auth_parser = subparsers.add_parser(
+        "auth",
+        help="Manage local gateway admin authentication.",
+        description="Set or rotate the local gateway admin password without argv leaks.",
+    )
+    auth_subparsers = auth_parser.add_subparsers(dest="auth_command", required=True)
+    set_password_parser = auth_subparsers.add_parser(
+        "set-password",
+        allow_abbrev=False,
+        help="Set or rotate the admin password interactively or via stdin.",
+        description=(
+            "Set or rotate the gateway admin password in the local state database. "
+            "Never accepts passwords via CLI flags."
+        ),
+        epilog=(
+            "Exit codes: 0 = ok, 1 = wrong current password, "
+            "2 = validation/TTY/config error."
+        ),
+    )
+    set_password_parser.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="Read the new admin password from stdin instead of prompting interactively.",
+    )
+    set_password_parser.add_argument(
+        "--current-password-stdin",
+        action="store_true",
+        help=(
+            "With --password-stdin, read current password on line 1 and new password "
+            "on line 2 when rotating an existing password."
+        ),
+    )
+    set_password_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite an existing admin password without verifying the current one.",
+    )
+    set_password_parser.add_argument(
+        "--keep-sessions",
+        action="store_true",
+        help="Keep existing active browser cookie sessions instead of revoking them.",
     )
 
     return parser
@@ -950,6 +1003,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_rollback(args)
     if args.command == "onboard":
         return run_onboard(args)
+    if args.command == "auth" and args.auth_command == "set-password":
+        return run_auth_set_password(args)
 
     parser.print_help(sys.stderr)
     return EXIT_CONFIG_ERROR

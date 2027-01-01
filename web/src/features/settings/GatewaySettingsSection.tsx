@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, RotateCw, ShieldAlert, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { AlertTriangle, Copy, Plus, RotateCw, ShieldAlert, X } from "lucide-react";
 import { api } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
+import { extractHostFromUrl } from "@/lib/gatewayUrl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -10,13 +13,14 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import {
+  areNetworkDraftsEqual,
   formatErrorMessage,
   networkDraftFromSettings,
   type NetworkDraft,
   type SettingsPatchRequest,
   type SettingsResponseDTO,
 } from "./utils";
-import { useSettingsDraftState } from "./draft";
+import { useSettingsDraftMeta, useSettingsDraftState } from "./draft";
 
 interface StringListEditorProps {
   id: string;
@@ -101,6 +105,7 @@ export function GatewaySettingsSection() {
     "network",
     null
   );
+  const { setKeyDirty } = useSettingsDraftMeta();
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
@@ -117,6 +122,7 @@ export function GatewaySettingsSection() {
       setSavedAt(new Date().toLocaleTimeString());
       queryClient.setQueryData(["settings"], updated);
       updateDraft(null);
+      setKeyDirty("network", false);
       pushToast(
         updated.network_info.restart_required
           ? "Settings saved (gateway restart required)"
@@ -128,9 +134,23 @@ export function GatewaySettingsSection() {
     },
   });
 
-  const current =
-    draft ??
-    (settingsQuery.data ? networkDraftFromSettings(settingsQuery.data) : null);
+  const serverDraft = settingsQuery.data
+    ? networkDraftFromSettings(settingsQuery.data)
+    : null;
+  const current = draft ?? serverDraft;
+  const isDirty = Boolean(
+    draft && serverDraft && !areNetworkDraftsEqual(draft, serverDraft)
+  );
+
+  useEffect(() => {
+    setKeyDirty("network", isDirty);
+  }, [isDirty, setKeyDirty]);
+
+  const handleDiscard = () => {
+    updateDraft(null);
+    setKeyDirty("network", false);
+    setSaveError(null);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -155,11 +175,28 @@ export function GatewaySettingsSection() {
 
   const update = (patch: Partial<NetworkDraft>) => {
     if (!current) return;
-    updateDraft({ ...current, ...patch });
+    const next = { ...current, ...patch };
+    if (serverDraft && areNetworkDraftsEqual(next, serverDraft)) {
+      updateDraft(null);
+    } else {
+      updateDraft(next);
+    }
   };
 
   const restartRequired =
     settingsQuery.data?.network_info.restart_required ?? false;
+  const passwordSet = settingsQuery.data?.network_info.password_set ?? false;
+  const lanCandidateUrls = (
+    settingsQuery.data?.network_info.candidate_urls ?? []
+  ).filter((c) => c.kind !== "loopback");
+  const isHostLoopback = (host: string) => {
+    const h = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
+    return h === "127.0.0.1" || h === "::1" || h === "localhost";
+  };
+  const lanHostMismatch =
+    current !== null &&
+    ((current.lanMode && isHostLoopback(current.bindHost)) ||
+      (!current.lanMode && !isHostLoopback(current.bindHost)));
 
   return (
     <Card className="min-w-0">
@@ -170,6 +207,9 @@ export function GatewaySettingsSection() {
               <h2 className="text-base font-semibold tracking-tight">
                 Network
               </h2>
+              {isDirty && (
+                <Badge variant="degraded">Unsaved changes</Badge>
+              )}
               {restartRequired && (
                 <Badge variant="degraded" className="gap-1">
                   <RotateCw className="h-3 w-3" aria-hidden="true" />
@@ -192,6 +232,59 @@ export function GatewaySettingsSection() {
             </span>
           )}
         </div>
+
+        {restartRequired && settingsQuery.data && (
+          <div
+            role="status"
+            className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-status-degraded/40 bg-status-degraded/10 px-4 py-3 text-xs text-foreground"
+          >
+            <div className="flex items-start gap-2">
+              <RotateCw className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-degraded" />
+              <div className="space-y-1">
+                <p className="font-semibold">
+                  Saved network settings require a gateway restart
+                </p>
+                <p className="text-muted-foreground">
+                  Active:{" "}
+                  <code className="font-mono text-foreground">
+                    {settingsQuery.data.network_info.effective_scheme}://
+                    {settingsQuery.data.network_info.effective_bind_host}:
+                    {settingsQuery.data.network_info.effective_bind_port}
+                  </code>{" "}
+                  → Saved:{" "}
+                  <code className="font-mono text-foreground">
+                    {settingsQuery.data.tls_enabled ? "https" : "http"}://
+                    {settingsQuery.data.bind_host}:{settingsQuery.data.bind_port}
+                  </code>
+                </p>
+                <p className="text-muted-foreground">
+                  Run{" "}
+                  <code className="font-mono text-foreground">
+                    mcp-for-mcp setup --refresh-service
+                  </code>{" "}
+                  (macOS/Linux service) or restart{" "}
+                  <code className="font-mono text-foreground">
+                    mcp-for-mcp serve
+                  </code>
+                  .
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                void copyToClipboard("mcp-for-mcp setup --refresh-service", {
+                  label: "restart command",
+                })
+              }
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Copy restart cmd
+            </Button>
+          </div>
+        )}
 
         {settingsQuery.isLoading ? (
           <div className="space-y-2" aria-label="Loading settings">
@@ -247,6 +340,91 @@ export function GatewaySettingsSection() {
                   ? "Listen on the local network. An admin password is required."
                   : "Listen on this computer only."}
               </p>
+
+              {current.lanMode && !passwordSet && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-degraded/40 bg-status-degraded/10 px-3 py-2 text-xs text-foreground"
+                >
+                  <span className="flex items-center gap-2">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-status-degraded" />
+                    LAN mode requires an admin password before saving.
+                  </span>
+                  <Link
+                    to="/settings/password"
+                    className="font-medium text-primary underline"
+                  >
+                    Set an admin password first
+                  </Link>
+                </div>
+              )}
+
+              {lanHostMismatch && (
+                <p className="text-xs text-status-degraded">
+                  {current.lanMode
+                    ? "LAN mode is on, but bind host is loopback. Change bind host to 0.0.0.0 or a LAN IP for other machines to connect."
+                    : "Local-only mode is selected, but bind host is non-loopback. Change bind host to 127.0.0.1 for loopback-only access."}
+                </p>
+              )}
+
+              {current.lanMode && lanCandidateUrls.length > 0 && (
+                <div className="space-y-1.5 rounded-md border border-border bg-muted/20 p-3">
+                  <div className="text-xs font-medium text-muted-foreground">
+                    Detected LAN / mDNS URLs
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Includes LAN, Tailscale, VPN, and other detected interfaces.
+                  </p>
+                  <ul className="space-y-1.5">
+                    {lanCandidateUrls.map((c) => {
+                      const candidateHost = extractHostFromUrl(c.url);
+                      return (
+                        <li
+                          key={c.url}
+                          className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <span className="font-medium text-foreground">
+                              {c.label}
+                            </span>
+                            <code className="break-all font-mono text-primary">
+                              {c.url}
+                            </code>
+                          </div>
+                          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Copy ${c.label} URL`}
+                              onClick={() =>
+                                void copyToClipboard(c.url, { label: c.label })
+                              }
+                            >
+                              <Copy className="h-3 w-3" />
+                              Copy
+                            </Button>
+                            {candidateHost && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                aria-label={`Use ${c.label} as bind host`}
+                                onClick={() => {
+                                  update({ bindHost: candidateHost });
+                                  pushToast(`Bind host set to ${candidateHost}`);
+                                }}
+                              >
+                                Use as bind host
+                              </Button>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
             </div>
 
             <div className="space-y-4 border-t border-border pt-6">
@@ -346,7 +524,18 @@ export function GatewaySettingsSection() {
               <Button type="submit" size="sm" disabled={patchMutation.isPending}>
                 {patchMutation.isPending ? "Saving…" : "Save settings"}
               </Button>
-              {savedAt && !patchMutation.isPending && (
+              {isDirty && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={patchMutation.isPending}
+                  onClick={handleDiscard}
+                >
+                  Discard changes
+                </Button>
+              )}
+              {savedAt && !isDirty && !patchMutation.isPending && (
                 <span className="text-xs text-muted-foreground">
                   Saved at {savedAt}
                 </span>

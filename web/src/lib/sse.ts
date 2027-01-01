@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export type SseTopic =
   | "server.health"
@@ -123,6 +123,7 @@ export class SseStore {
   private lastEventId: string | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempt = 0;
+  private reconnectingAfterClose = false;
   private currentOptions: SseConnectOptions | undefined;
 
   private readonly topicListeners = new Map<
@@ -137,6 +138,29 @@ export class SseStore {
 
   getLastEventId(): string | null {
     return this.lastEventId;
+  }
+
+  getOptions(): SseConnectOptions | undefined {
+    return this.currentOptions;
+  }
+
+  includesTopic(topic: SseTopic): boolean {
+    if (topic === "system.resync") return true;
+    const topics = this.currentOptions?.topics;
+    if (!topics || topics.length === 0) return true;
+    return topics.includes(topic);
+  }
+
+  private emit<K extends SseTopic>(
+    topic: K,
+    payload: SseTopicPayloadMap[K],
+    eventId: string | null
+  ): void {
+    const listeners = this.topicListeners.get(topic);
+    if (!listeners) return;
+    for (const listener of listeners) {
+      (listener as TopicListener<K>)(payload, eventId);
+    }
   }
 
   private setState(next: SseConnectionState): void {
@@ -171,6 +195,12 @@ export class SseStore {
   }
 
   connect(options?: SseConnectOptions): void {
+    this.reconnectingAfterClose = false;
+    this.reconnectAttempt = 0;
+    this.openConnection(options);
+  }
+
+  private openConnection(options?: SseConnectOptions): void {
     if (typeof EventSource === "undefined") return;
     this.currentOptions = options;
     this.clearReconnectTimer();
@@ -202,8 +232,28 @@ export class SseStore {
     this.source = es;
 
     es.onopen = () => {
+      const lostReplay =
+        this.reconnectingAfterClose && this.lastEventId !== null;
+      const lastSeq = this.lastEventId ? Number(this.lastEventId) : 0;
       this.reconnectAttempt = 0;
+      this.reconnectingAfterClose = false;
       this.setState("open");
+
+      // EventSource cannot set a Last-Event-ID request header on a brand new
+      // instance created after readyState === CLOSED. Surface a synthetic
+      // system.resync so views can refetch and warn about any missed gap.
+      if (lostReplay) {
+        this.emit(
+          "system.resync",
+          {
+            ts: new Date().toISOString(),
+            reason:
+              "Reconnected after connection closed; events emitted during the gap could not be replayed.",
+            current_seq: Number.isFinite(lastSeq) ? lastSeq : 0,
+          },
+          this.lastEventId
+        );
+      }
     };
 
     es.onerror = () => {
@@ -223,14 +273,7 @@ export class SseStore {
         }
         try {
           const parsed = JSON.parse(event.data) as SseTopicPayloadMap[typeof topic];
-          const listeners = this.topicListeners.get(topic);
-          if (!listeners) return;
-          for (const listener of listeners) {
-            (listener as TopicListener<typeof topic>)(
-              parsed,
-              event.lastEventId || null
-            );
-          }
+          this.emit(topic, parsed, event.lastEventId || null);
         } catch {
           // Ignore malformed JSON frames
         }
@@ -248,16 +291,19 @@ export class SseStore {
   private scheduleReconnect(): void {
     this.clearReconnectTimer();
     this.setState("reconnecting");
+    this.reconnectingAfterClose = true;
     const delayMs = Math.min(30_000, 1000 * 2 ** this.reconnectAttempt);
     this.reconnectAttempt += 1;
     this.reconnectTimer = setTimeout(() => {
-      this.connect(this.currentOptions);
+      this.openConnection(this.currentOptions);
     }, delayMs);
   }
 
   disconnect(): void {
     this.clearReconnectTimer();
     this.reconnectAttempt = 0;
+    this.reconnectingAfterClose = false;
+    this.lastEventId = null;
     if (this.source) {
       this.source.close();
       this.source = null;
@@ -284,7 +330,14 @@ export function useSseEvent<K extends SseTopic>(
   topic: K,
   handler: TopicListener<K>
 ): void {
+  const handlerRef = useRef(handler);
+  useLayoutEffect(() => {
+    handlerRef.current = handler;
+  }, [handler]);
+
   useEffect(() => {
-    return sseStore.subscribe(topic, handler);
-  }, [topic, handler]);
+    return sseStore.subscribe(topic, (payload, eventId) => {
+      handlerRef.current(payload, eventId);
+    });
+  }, [topic]);
 }

@@ -753,5 +753,41 @@ describe("Dashboard & AppShell", () => {
       expect(within(dialog).getByText("GitHub MCP")).toBeInTheDocument();
       expect(within(dialog).queryByText("Local Filesystem")).not.toBeInTheDocument();
     });
+    expect(screen.queryByRole("region", { name: "First-run setup" })).not.toBeInTheDocument();
+  });
+
+  it("shows dismissible first-run setup banner when setup_completed is false", async () => {
+    const patchCalls: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({ ...BASE_AUTH_LOOPBACK, setup_completed: false });
+        }
+        if (url === "/readyz") {
+          return jsonResponse(BASE_READYZ);
+        }
+        if (url === "/api/v1/overview") {
+          return jsonResponse(BASE_OVERVIEW);
+        }
+        if (url === "/api/v1/settings" && method === "PATCH") {
+          patchCalls.push(JSON.parse(String(init?.body ?? "{}")));
+          return jsonResponse({ setup_completed: true });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderWithShell("/");
+    const banner = await screen.findByRole("region", { name: "First-run setup" });
+    expect(within(banner).getByRole("link", { name: "Open setup wizard" })).toHaveAttribute("href", "/setup");
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => {
+      expect(patchCalls).toEqual([{ setup_completed: true }]);
+    });
+    expect(screen.queryByRole("region", { name: "First-run setup" })).not.toBeInTheDocument();
   });
 });

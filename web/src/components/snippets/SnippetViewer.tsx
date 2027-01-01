@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -22,6 +22,7 @@ import {
 import { api, ApiClientError, type ApiSchemas } from "@/lib/api";
 import { copyToClipboard } from "@/lib/clipboard";
 import { formatDurationMs } from "@/lib/format";
+import { validateBaseUrlInput } from "@/lib/gatewayUrl";
 import { useSseEvent, type ClientConnectedEvent } from "@/lib/sse";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs } from "@/components/ui/tabs";
+import { TabPanel, Tabs } from "@/components/ui/tabs";
 import { CodeBlock } from "./highlight";
 
 type AgentSnippetsResponseDTO = ApiSchemas["AgentSnippetsResponseDTO"];
@@ -100,31 +101,6 @@ const CODEX_VARIANTS: {
   { variant: "inline_headers", label: "Inline header (http_headers)" },
 ];
 
-function validateBaseUrlInput(raw: string): { ok: true; url: string } | { ok: false; error: string } {
-  const cleaned = raw.trim();
-  if (!cleaned) {
-    return { ok: false, error: "Enter a gateway base URL." };
-  }
-  if (!cleaned.startsWith("http://") && !cleaned.startsWith("https://")) {
-    return { ok: false, error: "URL must start with http:// or https://" };
-  }
-  try {
-    const parsed = new URL(cleaned);
-    if (!parsed.host) {
-      return { ok: false, error: "URL must include a host." };
-    }
-    if (parsed.search || parsed.hash) {
-      return {
-        ok: false,
-        error: "Base URL must not contain query parameters or fragments.",
-      };
-    }
-  } catch {
-    return { ok: false, error: "Invalid URL format." };
-  }
-  return { ok: true, url: cleaned.replace(/\/+$/, "") };
-}
-
 function candidateKindBadge(kind: CandidateBaseUrlDTO["kind"]): string {
   switch (kind) {
     case "loopback":
@@ -149,6 +125,7 @@ export function SnippetViewer({
   initialToken = "",
   compact = false,
 }: SnippetViewerProps) {
+  const snippetTabsId = useId();
   const [selectedBaseUrl, setSelectedBaseUrl] = useState<string | null>(null);
   const [customUrlInput, setCustomUrlInput] = useState("");
   const [customUrlError, setCustomUrlError] = useState<string | null>(null);
@@ -166,16 +143,7 @@ export function SnippetViewer({
     null
   );
 
-  useEffect(() => {
-    if (initialToken) {
-      setLocalToken(initialToken);
-    }
-  }, [initialToken]);
-
-  useEffect(() => {
-    setPulseEvent(null);
-    setChosenTab(null);
-  }, [agentId]);
+  const prevAgentIdRef = useRef(agentId);
 
   const handleClientConnected = useCallback(
     (event: ClientConnectedEvent) => {
@@ -215,6 +183,26 @@ export function SnippetViewer({
     mutationFn: (payload: ServerTestRequestDTO) =>
       api.post<ServerTestResponseDTO>("/api/v1/servers/test", payload),
   });
+  const verifyMutationResetRef = useRef(verifyMutation.reset);
+  verifyMutationResetRef.current = verifyMutation.reset;
+
+  useEffect(() => {
+    const agentChanged = prevAgentIdRef.current !== agentId;
+    prevAgentIdRef.current = agentId;
+    if (agentChanged) {
+      setLocalToken(initialToken);
+      setShowToken(false);
+      setSelectedBaseUrl(null);
+      setCustomUrlInput("");
+      setCustomUrlError(null);
+      setPulseEvent(null);
+      setChosenTab(null);
+      setCopiedSnippetId(null);
+      verifyMutationResetRef.current();
+    } else if (initialToken) {
+      setLocalToken(initialToken);
+    }
+  }, [agentId, initialToken]);
 
   const availableTabs = useMemo(() => {
     const snippets = data?.snippets;
@@ -325,6 +313,11 @@ export function SnippetViewer({
     setCustomUrlInput(res.url);
   }
 
+  function handleResetBaseUrl() {
+    setCustomUrlError(null);
+    setSelectedBaseUrl(null);
+  }
+
   async function handleCopy() {
     if (!activeSnippet) return;
     const res = await copyToClipboard(renderedContent, {
@@ -400,15 +393,22 @@ export function SnippetViewer({
     <div className={cn("space-y-5", compact && "space-y-4")}>
       <div className="space-y-3">
         <Tabs
+          idPrefix={snippetTabsId}
           label="Client config formats"
           value={activeTab}
           onValueChange={setChosenTab}
           items={availableTabs.map((tab) => ({
             value: tab.id,
             label: tab.label,
+            panelId: `${snippetTabsId}-panel-${tab.id}`,
           }))}
         />
 
+        <TabPanel
+          id={`${snippetTabsId}-panel-${activeTab}`}
+          labelledBy={`${snippetTabsId}-tab-${activeTab}`}
+          className="space-y-3"
+        >
         {/* Claude Desktop Variant Toggle */}
         {activeTab === "claude_desktop" &&
           desktopVariantsAvailable.length > 1 && (
@@ -536,10 +536,11 @@ export function SnippetViewer({
                   <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                     <Terminal className="h-3.5 w-3.5 shrink-0" />
                     <span className="min-w-0">
-                      Run a connection test against{" "}
+                      Test from the gateway host against{" "}
                       <code className="break-all font-mono text-foreground">
                         {data.endpoint_url}
-                      </code>
+                      </code>{" "}
+                      (does not verify connectivity from your client machine)
                     </span>
                   </div>
                   <Button
@@ -645,6 +646,7 @@ export function SnippetViewer({
             )}
           </div>
         )}
+        </TabPanel>
       </div>
 
       {/* Address and token controls */}
@@ -714,7 +716,7 @@ export function SnippetViewer({
                     )}
                   >
                     <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">
-                      {candidateKindBadge(candidate.kind)}
+                      {candidate.label || candidateKindBadge(candidate.kind)}
                     </span>
                     <span className="min-w-0 break-all font-mono">{candidate.url}</span>
                   </button>
@@ -744,6 +746,16 @@ export function SnippetViewer({
             <Button type="submit" variant="outline" size="sm">
               Apply URL
             </Button>
+            {selectedBaseUrl !== null && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleResetBaseUrl}
+              >
+                Reset to detected address
+              </Button>
+            )}
           </form>
           {customUrlError && (
             <p className="text-xs text-status-failed" role="alert">

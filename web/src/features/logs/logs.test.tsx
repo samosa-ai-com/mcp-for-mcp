@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -9,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { sseStore } from "@/lib/sse";
 import LogsPage from "./index";
 import type { ApiSchemas } from "@/lib/api";
 
@@ -594,5 +596,170 @@ describe("LogsPage (Screen 8)", () => {
     expect(
       screen.getByRole("button", { name: /resume stream/i })
     ).toBeInTheDocument();
+  });
+
+  it("converts date filters using local day boundaries, shows timezone hint, and debounces audit search", async () => {
+    const auditUrls: URL[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/v1/servers") {
+        return jsonResponse(makeServersResponse());
+      }
+      if (url.pathname === "/api/v1/audit") {
+        auditUrls.push(url);
+        return jsonResponse({
+          items: [],
+          total: 0,
+          limit: 25,
+          offset: 0,
+          has_more: false,
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<LogsPage />);
+    expect(screen.getByText(/Dates use local time/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Filter since date"), {
+      target: { value: "2026-12-16" },
+    });
+    fireEvent.change(screen.getByLabelText("Filter until date"), {
+      target: { value: "2026-12-16" },
+    });
+
+    const expectedStart = new Date(2026, 11, 16, 0, 0, 0, 0).toISOString();
+    const expectedEnd = new Date(2026, 11, 16, 23, 59, 59, 999).toISOString();
+
+    await waitFor(() => {
+      const last = auditUrls.at(-1);
+      expect(last?.searchParams.get("since")).toBe(expectedStart);
+      expect(last?.searchParams.get("until")).toBe(expectedEnd);
+    });
+
+    const baselineCount = auditUrls.length;
+    const search = screen.getByLabelText("Search audit logs");
+    fireEvent.change(search, { target: { value: "a" } });
+    fireEvent.change(search, { target: { value: "ab" } });
+    fireEvent.change(search, { target: { value: "abc" } });
+
+    expect(auditUrls.length).toBe(baselineCount);
+    await waitFor(() => {
+      expect(auditUrls.length).toBe(baselineCount + 1);
+      expect(auditUrls.at(-1)?.searchParams.get("q")).toBe("abc");
+    });
+  });
+
+  it("buffers paused live terminal events, uses fallback stderr stream if omitted globally, and avoids offset jump on audit.entry", async () => {
+    class MockEventSource {
+      static instances: MockEventSource[] = [];
+      static readonly CLOSED = 2;
+      readonly url: string;
+      readyState = 1;
+      onopen: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      private readonly listeners = new Map<string, Array<(ev: MessageEvent<string>) => void>>();
+      constructor(url: string) {
+        this.url = url;
+        MockEventSource.instances.push(this);
+      }
+      addEventListener(type: string, listener: EventListener) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(listener as (ev: MessageEvent<string>) => void);
+        this.listeners.set(type, list);
+      }
+      emit(type: string, data: unknown, lastEventId = "1") {
+        for (const fn of this.listeners.get(type) ?? []) {
+          fn({ data: JSON.stringify(data), lastEventId } as MessageEvent<string>);
+        }
+      }
+      triggerOpen() {
+        this.readyState = 1;
+        this.onopen?.();
+      }
+      close() {
+        this.readyState = MockEventSource.CLOSED;
+      }
+    }
+    vi.stubGlobal("EventSource", MockEventSource);
+    sseStore.connect({ topics: ["server.health", "audit.entry"] });
+
+    let auditFetches = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/v1/servers") {
+        return jsonResponse(makeServersResponse());
+      }
+      if (url.pathname === "/api/v1/audit") {
+        auditFetches += 1;
+        const offset = Number(url.searchParams.get("offset") ?? "0");
+        return jsonResponse({
+          items: [makeAuditEntry({ id: offset + 1 })],
+          total: 50,
+          limit: 25,
+          offset,
+          has_more: offset === 0,
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    try {
+      renderWithQuery(<LogsPage />);
+      await screen.findByText("github__create_issue");
+
+      // Navigate to page 2 (offset = 25); incoming audit.entry should NOT refetch page 2
+      fireEvent.click(screen.getByRole("button", { name: /Next/i }));
+      await waitFor(() => {
+        expect(auditFetches).toBeGreaterThanOrEqual(2);
+      });
+      const fetchesOnPage2 = auditFetches;
+      const globalEs = MockEventSource.instances[0];
+      act(() => {
+        globalEs.emit("audit.entry", { id: 999 }, "10");
+        globalEs.emit("audit.entry", { id: 1000 }, "11");
+      });
+      expect(
+        await screen.findByText(/2 new entries arrived while viewing an older page/i)
+      ).toBeInTheDocument();
+      expect(auditFetches).toBe(fetchesOnPage2);
+
+      // Jump to latest resets offset and fetches
+      fireEvent.click(screen.getByRole("button", { name: "Jump to latest" }));
+      await waitFor(() => {
+        expect(auditFetches).toBeGreaterThan(fetchesOnPage2);
+      });
+
+      // Switch to Live output: fallback EventSource subscribes to server.stderr
+      fireEvent.click(screen.getByRole("tab", { name: "Live output" }));
+      await waitFor(() => {
+        expect(
+          MockEventSource.instances.some((es) =>
+            es.url.includes("topics=server.stderr")
+          )
+        ).toBe(true);
+      });
+      const stderrEs = MockEventSource.instances.find((es) =>
+        es.url.includes("topics=server.stderr")
+      )!;
+
+      fireEvent.click(screen.getByRole("button", { name: /pause stream/i }));
+      act(() => {
+        stderrEs.emit("server.stderr", {
+          ts: "2026-12-16T00:00:00Z",
+          server_id: "srv-1",
+          server_slug: "github",
+          line: "paused stderr event",
+          seq: 1,
+        });
+      });
+      expect(screen.queryByText("paused stderr event")).not.toBeInTheDocument();
+      expect(screen.getByText(/1 buffered/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /resume stream/i }));
+      expect(await screen.findByText("paused stderr event")).toBeInTheDocument();
+    } finally {
+      sseStore.disconnect();
+    }
   });
 });

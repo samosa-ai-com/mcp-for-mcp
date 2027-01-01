@@ -8,7 +8,14 @@ import {
   type SetStateAction,
 } from "react";
 
-export const SettingsDraftContext = createContext<Map<string, unknown> | null>(
+export interface SettingsDraftStore {
+  values: Map<string, unknown>;
+  dirtyKeys: ReadonlySet<string>;
+  setKeyDirty: (key: string, dirty: boolean) => void;
+  clearDraftKey: (key: string) => void;
+}
+
+export const SettingsDraftContext = createContext<SettingsDraftStore | null>(
   null
 );
 
@@ -23,7 +30,7 @@ export function useSettingsDraftState<T>(
   const store = useContext(SettingsDraftContext);
   const initialRef = useRef(initial);
   const [value, setValue] = useState<T>(() =>
-    store?.has(key) ? (store.get(key) as T) : initialRef.current
+    store?.values.has(key) ? (store.values.get(key) as T) : initialRef.current
   );
   const valueRef = useRef(value);
   valueRef.current = value;
@@ -35,11 +42,23 @@ export function useSettingsDraftState<T>(
           ? (next as (previous: T) => T)(valueRef.current)
           : next;
       valueRef.current = resolved;
-      store?.set(key, resolved);
+      store?.values.set(key, resolved);
       setValue(resolved);
     },
     [store, key]
   );
 
   return [value, setDraftValue];
+}
+
+const NOOP = () => {};
+
+export function useSettingsDraftMeta() {
+  const store = useContext(SettingsDraftContext);
+  return {
+    dirtyKeys: store?.dirtyKeys ?? null,
+    hasDirtyDraft: Boolean(store && store.dirtyKeys.size > 0),
+    setKeyDirty: store?.setKeyDirty ?? NOOP,
+    clearDraftKey: store?.clearDraftKey ?? NOOP,
+  };
 }

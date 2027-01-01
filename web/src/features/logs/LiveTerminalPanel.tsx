@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownToLine,
   Pause,
@@ -6,7 +6,13 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { getSseStateLabel, sseStore, useSseEvent, type SseConnectionState } from "@/lib/sse";
+import {
+  getSseStateLabel,
+  SseStore,
+  sseStore,
+  useSseEvent,
+  type SseConnectionState,
+} from "@/lib/sse";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/field";
@@ -66,6 +72,8 @@ export function LiveTerminalPanel({
 }: LiveTerminalPanelProps) {
   const [entries, setEntries] = useState<TerminalLogEntry[]>([]);
   const [paused, setPaused] = useState(false);
+  const [pausedBufferedCount, setPausedBufferedCount] = useState(0);
+  const [pausedDroppedCount, setPausedDroppedCount] = useState(0);
   const [autoScroll, setAutoScroll] = useState(true);
   const [searchText, setSearchText] = useState("");
   const [serverFilter, setServerFilter] = useState("");
@@ -75,41 +83,96 @@ export function LiveTerminalPanel({
 
   const nextIdRef = useRef(1);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const pausedRef = useRef(false);
+  const pausedBufferRef = useRef<TerminalLogEntry[]>([]);
+  const pausedDroppedRef = useRef(0);
+
+  pausedRef.current = paused;
 
   useEffect(() => {
     return sseStore.subscribeState(setSseState);
   }, []);
 
-  const appendEntry = (entry: TerminalLogEntry) => {
+  const appendEntry = useCallback((entry: TerminalLogEntry) => {
+    if (pausedRef.current) {
+      if (pausedBufferRef.current.length >= MAX_ENTRIES) {
+        pausedBufferRef.current.shift();
+        pausedDroppedRef.current += 1;
+        setPausedDroppedCount(pausedDroppedRef.current);
+      }
+      pausedBufferRef.current.push(entry);
+      setPausedBufferedCount(pausedBufferRef.current.length);
+      return;
+    }
     setEntries((prev) => [...prev.slice(-(MAX_ENTRIES - 1)), entry]);
-  };
+  }, []);
+
+  const needsFallbackStderr =
+    sseState !== "idle" &&
+    sseState !== "closed" &&
+    !sseStore.includesTopic("server.stderr");
+
+  // Fallback scoped stderr stream if the global SSE store was connected
+  // without the `server.stderr` topic (avoids duplicates when it IS included).
+  useEffect(() => {
+    if (sseStore.getConnectionState() === "idle") {
+      sseStore.connect();
+      return;
+    }
+    if (!needsFallbackStderr) return;
+
+    const stderrStore = new SseStore();
+    const unsub = stderrStore.subscribe("server.stderr", (event, eventId) => {
+      const id = eventId ?? `stderr-${nextIdRef.current++}`;
+      appendEntry(normalizeStderrEvent(event, id));
+    });
+    stderrStore.connect({
+      topics: ["server.stderr"],
+      includeStderrHistory: false,
+    });
+    return () => {
+      unsub();
+      stderrStore.disconnect();
+    };
+  }, [appendEntry, needsFallbackStderr]);
+
+  const handleTogglePause = useCallback(() => {
+    setPaused((prev) => {
+      const next = !prev;
+      pausedRef.current = next;
+      if (!next && pausedBufferRef.current.length > 0) {
+        const buffered = pausedBufferRef.current;
+        pausedBufferRef.current = [];
+        pausedDroppedRef.current = 0;
+        setPausedBufferedCount(0);
+        setPausedDroppedCount(0);
+        setEntries((curr) => [...curr, ...buffered].slice(-MAX_ENTRIES));
+      }
+      return next;
+    });
+  }, []);
 
   useSseEvent("server.stderr", (event, eventId) => {
-    if (paused) return;
     const id = eventId ?? `stderr-${nextIdRef.current++}`;
     appendEntry(normalizeStderrEvent(event, id));
   });
 
   useSseEvent("server.health", (event, eventId) => {
-    if (paused) return;
     const id = eventId ?? `health-${nextIdRef.current++}`;
     appendEntry(normalizeHealthEvent(event, id));
   });
 
   useSseEvent("client.connected", (event, eventId) => {
-    if (paused) return;
     const id = eventId ?? `client-${nextIdRef.current++}`;
     appendEntry(normalizeClientEvent(event, id));
   });
 
   useSseEvent("policy.changed", (event, eventId) => {
-    if (paused) return;
     const id = eventId ?? `policy-${nextIdRef.current++}`;
     appendEntry(normalizePolicyEvent(event, id));
   });
 
   useSseEvent("system.resync", (event, eventId) => {
-    if (paused) return;
     const id = eventId ?? `resync-${nextIdRef.current++}`;
     appendEntry(normalizeResyncEvent(event, id));
   });
@@ -171,6 +234,12 @@ export function LiveTerminalPanel({
                 className="shrink-0 whitespace-nowrap text-xs"
               >
                 Paused
+                {pausedBufferedCount > 0
+                  ? ` · ${pausedBufferedCount} buffered`
+                  : ""}
+                {pausedDroppedCount > 0
+                  ? ` · ${pausedDroppedCount} dropped`
+                  : ""}
               </Badge>
             )}
           </div>
@@ -185,13 +254,18 @@ export function LiveTerminalPanel({
             type="button"
             variant={paused ? "default" : "outline"}
             size="sm"
-            onClick={() => setPaused((p) => !p)}
+            onClick={handleTogglePause}
             aria-label={paused ? "Resume stream" : "Pause stream"}
+            title={
+              paused
+                ? "Resume stream and append buffered events"
+                : `Pause display (buffers up to ${MAX_ENTRIES} incoming events)`
+            }
           >
             {paused ? (
               <>
                 <Play className="h-3.5 w-3.5" />
-                Resume
+                Resume{pausedBufferedCount > 0 ? ` (${pausedBufferedCount})` : ""}
               </>
             ) : (
               <>
@@ -216,8 +290,14 @@ export function LiveTerminalPanel({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setEntries([])}
-            disabled={entries.length === 0}
+            onClick={() => {
+              setEntries([]);
+              pausedBufferRef.current = [];
+              pausedDroppedRef.current = 0;
+              setPausedBufferedCount(0);
+              setPausedDroppedCount(0);
+            }}
+            disabled={entries.length === 0 && pausedBufferedCount === 0}
           >
             <Trash2 className="h-3.5 w-3.5" />
             Clear view

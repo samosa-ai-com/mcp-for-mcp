@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { AlertCircle, Clock, Code2, Play } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
 import { formatDurationMs } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Checkbox, Input, Label, Select, Textarea } from "@/components/ui/field";
 import type {
@@ -26,10 +28,32 @@ interface ToolRunnerProps {
   previewAgentId: string | null;
 }
 
+function AuditIdLink({ auditId }: { auditId: number }) {
+  const inRouter = useInRouterContext();
+  const className =
+    "font-mono text-xs text-primary underline underline-offset-2 hover:text-primary/80";
+  if (inRouter) {
+    return (
+      <Link to="/logs?view=calls" className={className}>
+        audit #{auditId}
+      </Link>
+    );
+  }
+  return (
+    <a href="/logs?view=calls" className={className}>
+      audit #{auditId}
+    </a>
+  );
+}
+
 export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
   const fields = useMemo(
     () => parseSchemaFields(tool.input_schema),
     [tool.input_schema]
+  );
+  const fieldNameSet = useMemo(
+    () => new Set(fields.map((f) => f.name)),
+    [fields]
   );
 
   const [mode, setMode] = useState<"form" | "raw">(
@@ -38,27 +62,47 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
   const [formState, setFormState] = useState<FormFieldState>(() =>
     buildInitialFormState(fields)
   );
+  const [touchedBooleans, setTouchedBooleans] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [extraRawArgs, setExtraRawArgs] = useState<Record<string, unknown>>({});
+  const [formDirtySinceRaw, setFormDirtySinceRaw] = useState(false);
   const [rawJson, setRawJson] = useState<string>("{}");
   const [validationError, setValidationError] = useState<string | null>(null);
   const [simulateAsAgent, setSimulateAsAgent] = useState<boolean>(false);
+  const [pendingDestructivePayload, setPendingDestructivePayload] =
+    useState<ToolInvokeRequestDTO | null>(null);
   const [invokeResult, setInvokeResult] =
     useState<ToolInvokeResponseDTO | null>(null);
   const [invokeError, setInvokeError] = useState<ApiClientError | null>(null);
 
-  // Reset runner state when switching to another tool
+  const isDestructive = tool.annotations?.destructiveHint === true;
+
+  const schemaKey = useMemo(
+    () => JSON.stringify(tool.input_schema ?? {}),
+    [tool.input_schema]
+  );
+
+  // Reset runner state when switching to another tool (ignore identical schema
+  // object identity changes caused by background catalog refetches).
   useEffect(() => {
     const nextFields = parseSchemaFields(tool.input_schema);
     const initial = buildInitialFormState(nextFields);
     setFormState(initial);
+    setTouchedBooleans(new Set());
+    setExtraRawArgs({});
+    setFormDirtySinceRaw(false);
     const converted = formStateToArguments(nextFields, initial);
     setRawJson(
       converted.ok ? JSON.stringify(converted.args, null, 2) : "{}"
     );
     setMode(nextFields.length > 0 ? "form" : "raw");
     setValidationError(null);
+    setPendingDestructivePayload(null);
     setInvokeResult(null);
     setInvokeError(null);
-  }, [tool.exposed_name, tool.input_schema]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tool.exposed_name, schemaKey]);
 
   const invokeMutation = useMutation({
     mutationFn: (payload: ToolInvokeRequestDTO) =>
@@ -88,9 +132,17 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
     setValidationError(null);
 
     if (nextMode === "raw") {
-      const converted = formStateToArguments(fields, formState);
-      if (converted.ok) {
-        setRawJson(JSON.stringify(converted.args, null, 2));
+      if (formDirtySinceRaw) {
+        const converted = formStateToArguments(
+          fields,
+          formState,
+          touchedBooleans
+        );
+        if (converted.ok) {
+          setRawJson(
+            JSON.stringify({ ...extraRawArgs, ...converted.args }, null, 2)
+          );
+        }
       }
       setMode("raw");
     } else {
@@ -100,9 +152,26 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           setValidationError("Raw JSON must be a JSON object.");
           return;
         }
-        setFormState(
-          argumentsToFormState(fields, parsed as Record<string, unknown>)
-        );
+        const parsedObj = parsed as Record<string, unknown>;
+        const nextExtras: Record<string, unknown> = {};
+        const nextTouched = new Set<string>();
+        for (const [k, v] of Object.entries(parsedObj)) {
+          if (!fieldNameSet.has(k)) {
+            nextExtras[k] = v;
+          }
+        }
+        for (const field of fields) {
+          if (
+            field.kind === "boolean" &&
+            Object.prototype.hasOwnProperty.call(parsedObj, field.name)
+          ) {
+            nextTouched.add(field.name);
+          }
+        }
+        setExtraRawArgs(nextExtras);
+        setTouchedBooleans(nextTouched);
+        setFormState(argumentsToFormState(fields, parsedObj));
+        setFormDirtySinceRaw(false);
         setMode("form");
       } catch {
         setValidationError("Fix invalid JSON before switching to form mode.");
@@ -116,12 +185,16 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
 
     let args: Record<string, unknown> = {};
     if (mode === "form") {
-      const converted = formStateToArguments(fields, formState);
+      const converted = formStateToArguments(
+        fields,
+        formState,
+        touchedBooleans
+      );
       if (!converted.ok) {
         setValidationError(converted.error);
         return;
       }
-      args = converted.args;
+      args = { ...extraRawArgs, ...converted.args };
     } else {
       try {
         const parsed = JSON.parse(rawJson || "{}");
@@ -136,15 +209,23 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
       }
     }
 
-    invokeMutation.mutate({
+    const payload: ToolInvokeRequestDTO = {
       exposed_name: tool.exposed_name,
       arguments: args,
       simulate_agent_id:
         previewAgentId && simulateAsAgent ? previewAgentId : null,
-    });
+    };
+
+    if (isDestructive) {
+      setPendingDestructivePayload(payload);
+      return;
+    }
+
+    invokeMutation.mutate(payload);
   }
 
   const simulatedAsAgent = Boolean(previewAgentId && simulateAsAgent);
+  const extraKeys = Object.keys(extraRawArgs);
 
   return (
     <div className="space-y-4">
@@ -155,7 +236,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           </h3>
           <Badge variant="outline" className="text-xs">
             {simulatedAsAgent
-              ? "Runs as the previewed agent"
+              ? "Real run with previewed agent's permissions"
               : "Runs as you, not as an agent"}
           </Badge>
         </div>
@@ -174,11 +255,35 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
       <form onSubmit={handleSubmit} className="space-y-3">
         {mode === "form" ? (
           fields.length === 0 ? (
-            <p className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-              This tool takes no input parameters.
-            </p>
+            <div className="space-y-2">
+              <p className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+                This tool takes no input parameters.
+              </p>
+              {extraKeys.length > 0 && (
+                <div
+                  role="status"
+                  className="rounded-md border border-status-degraded/35 bg-status-degraded/10 px-3 py-2 text-xs text-status-degraded"
+                >
+                  Preserving {extraKeys.length} extra JSON{" "}
+                  {extraKeys.length === 1 ? "key" : "keys"} not in the schema (
+                  <code className="font-mono">{extraKeys.join(", ")}</code>).
+                  Switch to Raw JSON to edit.
+                </div>
+              )}
+            </div>
           ) : (
             <div className="space-y-3">
+              {extraKeys.length > 0 && (
+                <div
+                  role="status"
+                  className="rounded-md border border-status-degraded/35 bg-status-degraded/10 px-3 py-2 text-xs text-status-degraded"
+                >
+                  Preserving {extraKeys.length} extra JSON{" "}
+                  {extraKeys.length === 1 ? "key" : "keys"} not in the schema (
+                  <code className="font-mono">{extraKeys.join(", ")}</code>).
+                  Switch to Raw JSON to edit.
+                </div>
+              )}
               {fields.map((field) => {
                 const inputId = `tool-arg-${field.name}`;
                 const val = formState[field.name];
@@ -202,12 +307,19 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                         <Checkbox
                           id={inputId}
                           checked={Boolean(val)}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setFormDirtySinceRaw(true);
+                            setTouchedBooleans((prev) => {
+                              const next = new Set(prev);
+                              next.add(field.name);
+                              return next;
+                            });
                             setFormState((prev) => ({
                               ...prev,
-                              [field.name]: e.target.checked,
-                            }))
-                          }
+                              [field.name]: checked,
+                            }));
+                          }}
                         />
                         <Label htmlFor={inputId} className="cursor-pointer">
                           {val ? "true" : "false"}
@@ -217,12 +329,13 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                       <Select
                         id={inputId}
                         value={typeof val === "string" ? val : ""}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          setFormDirtySinceRaw(true);
                           setFormState((prev) => ({
                             ...prev,
                             [field.name]: e.target.value,
-                          }))
-                        }
+                          }));
+                        }}
                       >
                         {!field.required && (
                           <option value="">(optional)</option>
@@ -238,12 +351,13 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                         id={inputId}
                         rows={3}
                         value={typeof val === "string" ? val : ""}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          setFormDirtySinceRaw(true);
                           setFormState((prev) => ({
                             ...prev,
                             [field.name]: e.target.value,
-                          }))
-                        }
+                          }));
+                        }}
                         placeholder='{"key": "value"}'
                         mono
                       />
@@ -257,12 +371,13 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                         }
                         step={field.kind === "integer" ? "1" : "any"}
                         value={typeof val === "string" ? val : ""}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          setFormDirtySinceRaw(true);
                           setFormState((prev) => ({
                             ...prev,
                             [field.name]: e.target.value,
-                          }))
-                        }
+                          }));
+                        }}
                         placeholder={
                           field.defaultValue !== undefined
                             ? String(field.defaultValue)
@@ -290,7 +405,10 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
               id="raw-json-args"
               rows={6}
               value={rawJson}
-              onChange={(e) => setRawJson(e.target.value)}
+              onChange={(e) => {
+                setRawJson(e.target.value);
+                setFormDirtySinceRaw(false);
+              }}
               mono
             />
           </div>
@@ -302,7 +420,10 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
               checked={simulateAsAgent}
               onChange={(e) => setSimulateAsAgent(e.target.checked)}
             />
-            <span>Check access as the previewed agent</span>
+            <span>
+              Run with previewed agent&apos;s permissions (real execution, not a
+              dry run)
+            </span>
           </Label>
         )}
 
@@ -319,6 +440,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
         <Button
           type="submit"
           size="sm"
+          variant={isDestructive ? "destructive" : "default"}
           disabled={invokeMutation.isPending}
           className="w-full sm:w-auto"
         >
@@ -326,6 +448,26 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           {invokeMutation.isPending ? "Running…" : "Run tool"}
         </Button>
       </form>
+
+      <ConfirmDialog
+        open={Boolean(pendingDestructivePayload)}
+        title={`Run destructive tool ${tool.exposed_name}?`}
+        confirmLabel="Run tool"
+        busy={invokeMutation.isPending}
+        onCancel={() => setPendingDestructivePayload(null)}
+        onConfirm={() => {
+          if (!pendingDestructivePayload) return;
+          const payload = pendingDestructivePayload;
+          setPendingDestructivePayload(null);
+          invokeMutation.mutate(payload);
+        }}
+      >
+        This tool is marked destructive and will execute for real{" "}
+        {simulatedAsAgent
+          ? "using the previewed agent's permissions"
+          : "with your permissions"}
+        . Confirm that you want to run it now.
+      </ConfirmDialog>
 
       {invokeError && (
         <div
@@ -369,9 +511,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                 {formatDurationMs(invokeResult.duration_ms)}
               </span>
             </div>
-            <span className="font-mono text-xs text-muted-foreground">
-              audit #{invokeResult.audit_id}
-            </span>
+            <AuditIdLink auditId={invokeResult.audit_id} />
           </div>
 
           {invokeResult.error_message && (

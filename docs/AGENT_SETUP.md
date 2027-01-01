@@ -39,24 +39,29 @@ generated for you in the UI (Settings → **API tokens** → **Agent setup promp
 ```text
 Install MCP for MCP on this machine and connect all my coding agents.
 
-1. Install `mcp-for-mcp` (alias `mfm`) if it is not already on PATH: use the GitHub Release
-   wheel or `install/install.sh` (Linux/macOS) / `install/install.ps1` (Windows).
-2. Start the gateway with `mcp-for-mcp serve` and wait until `GET http://127.0.0.1:8765/healthz`
-   returns 200.
-3. Run: mcp-for-mcp onboard --url http://127.0.0.1:8765 --grant-all
-4. Verify: run `mcp-for-mcp doctor` (local CLI/env/vault/DB/port checks on this host), confirm
-   `GET http://127.0.0.1:8765/healthz` and `/readyz` return healthy, and confirm every detected
-   client reports CONFIGURED and verified (an empty `tools/list` / `0` tools is valid when no
-   servers are configured or granted yet under deny-by-default).
+1. Install `mcp-for-mcp` (alias `mfm`) if it is not already on PATH:
+   - Any OS with `uv`: `uv tool install mcp-for-mcp`
+   - macOS / Linux: `curl -fsSL https://github.com/samosa-ai-com/mcp-for-mcp/releases/latest/download/install.sh | sh`
+   - Windows PowerShell: `powershell -ExecutionPolicy Bypass -c "irm https://github.com/samosa-ai-com/mcp-for-mcp/releases/latest/download/install.ps1 | iex"`
+2. Run guided setup (starts the background service, moves local MCP servers and secrets into the
+   gateway, connects detected apps, and verifies):
+     mcp-for-mcp setup --dry-run
+     mcp-for-mcp setup --yes
+   (On Windows, install the service with `install.ps1 -Service` then run
+   `mcp-for-mcp setup --no-service --yes`, or run `mcp-for-mcp serve` + `mcp-for-mcp onboard`.)
+   If an admin password is already set, STOP and ask the user for a short-lived admin PAT from
+   Settings → API tokens and set `MFM_ADMIN_PAT` (POSIX: `export MFM_ADMIN_PAT='<PAT>'`,
+   PowerShell: `$env:MFM_ADMIN_PAT = '<PAT>'`). Never run with literal `<ADMIN_PAT>`.
+3. Verify: run `mcp-for-mcp status` and `mcp-for-mcp doctor` (local host only), confirm
+   `GET http://127.0.0.1:8765/healthz` and `/readyz` return HTTP 200 (`status: "ok"`), and confirm
+   every target client reports CONFIGURED and verified.
 
-Never print, log or commit tokens (pass credentials via `MFM_ADMIN_PAT` / `MFM_TOKEN` env vars,
-never CLI flags). Secret values stay write-only; reference them as ${secret:NAME} and never try
-to read them back.
+Never print, log or commit tokens or passwords (pass credentials via `MFM_ADMIN_PAT` / `MFM_TOKEN`
+env vars, never CLI flags). Secret values stay write-only; reference them as ${secret:NAME}.
 ```
 
-If an admin password is already set on that gateway (or it is not loopback), export
-`MFM_ADMIN_PAT="<ADMIN_PAT>"` before running `onboard` so provisioning authenticates without
-putting the credential in CLI flags.
+To set or rotate an admin password locally (for LAN mode or reverse proxies), run
+`mcp-for-mcp auth set-password` (interactive or `--password-stdin`; never passed via argv).
 
 **Connect this machine to an existing gateway (do not start a second gateway):**
 
@@ -125,8 +130,14 @@ The prompts above collapse to these commands. Run them in order if you are doing
 | Inputs | Mode | What happens |
 |---|---|---|
 | `--admin-pat` / `MFM_ADMIN_PAT` (with or without `--token`) | **provision** | creates/reuses machine + one agent per target client, issues a client token per agent, optionally grants wildcard rules, writes `/p/<machine>/<agent>/mcp` configs |
-| `--token` / `MFM_TOKEN` and **no** admin PAT | **connect** | no provisioning; writes the unscoped `/mcp` endpoint with the token you supplied |
+| `--token` / `MFM_TOKEN` and **no** admin PAT | **connect** | no provisioning; writes the unscoped `/mcp` endpoint (or explicit `/p/<machine>/<agent>/mcp` when both `--machine-slug` and `--agent-slug` are supplied for a single `--client`) |
+| `--agent-slug <slug>` (with single `--client`) | **provision / connect** | targets the exact wizard-created agent slug instead of the client default; exits `2` if multiple clients are targeted or if `--machine-slug` is omitted in connect mode |
 | neither | **provision** (anonymous) | works only against a loopback gateway whose admin password is unset (`loopback_unlocked`); otherwise the admin API answers `401`/`403` |
+
+Also available: `mcp-for-mcp auth set-password` (interactive or `--password-stdin`, optional
+`--current-password-stdin`, `--force`, `--keep-sessions`) to set or rotate the local admin
+password without argv leaks. PowerShell env syntax: `$env:MFM_ADMIN_PAT = '<PAT>'` and
+`$env:MFM_TOKEN = '<TOKEN>'`.
 
 Supply one credential type, not both: when both are present the admin PAT wins and `--token`
 is ignored. `--grant-all` is provisioning-only; using it in connect mode exits `2` with a usage
@@ -474,7 +485,10 @@ to other local users in `ps`.
 
 ## Supported clients, config targets and merge behaviour
 
-`onboard` supports the 11 clients below — the same set the Snippets page generates entries for.
+`onboard` supports the 11 built-in clients below — the same set the Snippets page generates entries
+for. This list is **not exhaustive**: custom apps, forks, or newer MCP-capable agents (for example,
+clients using Streamable HTTP/SSE like OpenCode or stdio-only clients) can still connect via the
+[custom/other agent fallback](#custom-or-other-agents-not-in-the-11-built-in-clis) below.
 
 | ID | Client | Config file it writes | Detection |
 |---|---|---|---|
@@ -509,6 +523,29 @@ Merge rules:
 - **Refusal over corruption.** Invalid JSON/JSONC/TOML or a non-object container key fails that
   client with an actionable error (exit `1`); other clients are still processed. Existing
   backups are never deleted.
+
+### Custom or other agents (not in the 11 built-in CLIs)
+
+When setting up an MCP-capable app outside the 11 built-in `onboard` IDs:
+
+1. Gather app name, config file path, format (JSON/JSONC/TOML/YAML/other), transport
+   (`Streamable HTTP`, legacy `SSE`, or `stdio`-only), auth/header convention, and desired
+   machine/agent slug.
+2. Provision via the Admin API:
+   - `GET /api/v1/machines` or `POST /api/v1/machines`
+   - `POST /api/v1/machines/{machine_id}/agents` with `"client_type": "custom"`
+   - `POST /api/v1/agents/{agent_id}/tokens` (one-time token — never print, log, or commit)
+   - `PUT /api/v1/rules/machine/{machine_id}` and `PUT /api/v1/rules/agent/{agent_id}` (passing
+     `expected_policy_version` from `GET /api/v1/rules/matrix`)
+   - `GET /api/v1/agents/{agent_id}/snippets?base_url=<url>` (always returns `<YOUR_MFM_TOKEN>`
+     placeholder)
+3. Configure by transport:
+   - **Streamable HTTP / SSE:** back up the config first and merge only the new entry (or present
+     the exact snippet with `<YOUR_MFM_TOKEN>` if the schema is unclear — never guess or overwrite).
+   - **Stdio-only:** launch `mcp-for-mcp connect --url <gateway>/p/<machine>/<agent>/mcp` with
+     `MFM_TOKEN` in the environment (never `--token` in argv).
+4. Do not pass `--agent-slug` to `mcp-for-mcp onboard` for an unmapped `client_type: "custom"`
+   agent, and verify via live MCP `initialize` + `tools/list` before reporting success.
 
 ## What an AI agent may and may not do
 
@@ -569,17 +606,36 @@ PAT; stored secret values are never available to it.
 
 | Screen | Button label(s) | Prompt it builds |
 |---|---|---|
-| **Setup** wizard header | **Open AI prompt** | bootstrap prompt with the three modes (install-local, connect-existing, both) |
-| **Snippets** | **Setup prompt**, **Connect this agent with AI** | bootstrap prompt; per-agent connect/provision prompt |
-| **Servers** | **Ask AI to add a server**, **Copy prompt for AI** (empty state and form drawer) | add/update upstream server via `POST/PATCH /api/v1/servers` + sync/test |
-| **Tools** | **Copy prompt for AI** (tool detail) | inspect visibility, grant/deny via rules, test-invoke |
-| **Clients** | **Connect a client with AI**, **Copy prompt for AI** (machine limits, agent permissions) | provision machine/agent/token; replace rules atomically |
-| **Settings → API tokens** | **Agent setup prompt** | bootstrap prompt with mode tabs and an in-modal PAT creator |
+| **Setup** wizard header | **Ask AI to run setup** | minimal bootstrap prompt seeded with Step 1-3 wizard defaults, candidate URLs (LAN/Tailscale/VPN), and servers |
+| **Setup Step 1** | **Copy network & install prompt** | minimal network/install prompt seeded with Step 1 exposure, port, allowed hosts, TLS, and password status |
+| **Setup Step 2** | **Ask AI to add this server**, **Ask AI to import servers** | template/custom add-server prompt (including `headers_refs` / `oauth_config`) and import prompt (`mcp-for-mcp setup` + importer API) |
+| **Setup Step 3** | **Copy prompt for AI** | minimal targeted `alreadyProvisioned` connect-only prompt using exact machine/agent slugs, mapped `--client`, selected servers, CIDRs, and optional in-memory client token |
+| **Snippets** | **Setup prompt**, **Connect this agent with AI** | minimal bootstrap prompt; targeted connect-only prompt with optional client token |
+| **Servers** | **Ask AI to add a server**, **Copy prompt for AI** (empty state and form drawer) | add/update upstream server via `POST/PATCH /api/v1/servers` (including `oauth_config`) + sync/test |
+| **Tools** | **Copy prompt for AI** (tool detail) | inspect visibility, grant/deny via rules, test-invoke (POSIX / PowerShell / Both) |
+| **Clients** | **Connect a client with AI**, **Copy prompt for AI** (machine limits, agent permissions) | targeted connect/provision prompt; concrete permissions prompt with loaded servers, rules, `policy_version`, and CIDRs |
+| **Settings → API tokens** | **Agent setup prompt** | minimal bootstrap prompt with mode tabs, detected candidate URL chips (LAN/Tailscale/VPN/etc.), in-modal PAT creator, and compact secondary shell selector |
 
 Modal behaviour:
 
-- The admin PAT field is **memory only** — never `localStorage`/`sessionStorage`, cleared when the
-  dialog closes. It starts as the literal `<ADMIN_PAT>` placeholder if you leave it empty.
+- **Minimal UI (no options wall):** setup prompt modals show only the essentials — setup mode
+  (`Install`, `Connect`, or `Both`), Gateway URL with detected candidate chips (including LAN,
+  Tailscale, VPN, or custom URLs), optional memory-only Admin PAT (plus Client token where
+  relevant), and the live prompt preview + **Copy prompt**. Current wizard settings flow in as
+  starting context rather than forcing pre-selections in the modal.
+- **Adaptive AI interview (`Step 0`):** generated bootstrap and client-connect prompts instruct
+  the coding agent to inspect read-only first (`--version`, `/healthz`, `/readyz`,
+  `onboard --list-clients`, network interfaces), treat header values as starting context to
+  confirm, ask concisely only for what cannot be inferred (install vs connect, LAN/Tailscale/bind/
+  TLS/service, admin password/PAT, server imports & `--keep-originals`, built-in clients vs
+  **custom/other agents**, `--grant-all` vs least privilege, slugs/CIDRs), wait for confirmation
+  before changing anything, and report changes + backup paths + undo/revoke commands.
+- Both **Admin PAT** and optional **Client token** fields are **memory only** — never
+  `localStorage`/`sessionStorage`, cleared when the dialog closes. They keep literal
+  `<ADMIN_PAT>` / `<CLIENT_TOKEN>` placeholders with explicit stop-and-ask safety rules.
+- **Compact shell / platform selector:** `macOS / Linux (sh)`, `Windows (PowerShell)`, or `Both`
+  (auto-detected default) lives in the preview toolbar, using strict single-quote escaping on both
+  POSIX and PowerShell.
 - **Create admin PAT** posts to `/api/v1/auth/pats` with the label and TTL you pick (24 h / 7 days /
   30 days). The token is shown once, its prefix is displayed, and it is immediately usable in the
   prompt preview.

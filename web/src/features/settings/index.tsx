@@ -1,11 +1,20 @@
-import { useEffect, useRef } from "react";
-import { Link, Navigate, NavLink, useLocation } from "react-router-dom";
+import { useContext, useEffect, useRef } from "react";
+import {
+  Link,
+  Navigate,
+  NavLink,
+  UNSAFE_DataRouterContext,
+  useBlocker,
+  useLocation,
+} from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AdminPasswordSection } from "./AdminPasswordSection";
 import { AdminPatsSection } from "./AdminPatsSection";
 import { BackupSection } from "./BackupSection";
 import { GatewaySettingsSection } from "./GatewaySettingsSection";
 import { SecretsVaultSection } from "./SecretsVaultSection";
+import { useSettingsDraftMeta } from "./draft";
 import { SettingsDraftProvider } from "./draft-provider";
 
 const SETTINGS_SECTIONS = [
@@ -24,6 +33,48 @@ function getSectionFromPath(pathname: string): SettingsSectionId | null {
   const raw = (match[1] ?? "").replace(/\/+$/, "");
   const section = SETTINGS_SECTIONS.find((item) => item.id === raw);
   return section?.id ?? null;
+}
+
+function DataRouterLeaveBlocker({ dirty }: { dirty: boolean }) {
+  const { clearDraftKey } = useSettingsDraftMeta();
+  const blocker = useBlocker(
+    ({ nextLocation }) => dirty && !nextLocation.pathname.startsWith("/settings")
+  );
+
+  return (
+    <ConfirmDialog
+      open={blocker.state === "blocked"}
+      title="Discard unsaved settings?"
+      confirmLabel="Leave without saving"
+      onCancel={() => blocker.reset?.()}
+      onConfirm={() => {
+        clearDraftKey("network");
+        blocker.proceed?.();
+      }}
+    >
+      Your unsaved Network settings changes will be lost if you leave this page.
+    </ConfirmDialog>
+  );
+}
+
+function SettingsRouteLeaveGuard() {
+  const { hasDirtyDraft } = useSettingsDraftMeta();
+  const inDataRouter = Boolean(useContext(UNSAFE_DataRouterContext));
+
+  useEffect(() => {
+    if (!hasDirtyDraft) return;
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [hasDirtyDraft]);
+
+  if (!inDataRouter) return null;
+  return <DataRouterLeaveBlocker dirty={hasDirtyDraft} />;
 }
 
 export default function SettingsPage() {
@@ -45,6 +96,7 @@ export default function SettingsPage() {
 
   return (
     <SettingsDraftProvider>
+      <SettingsRouteLeaveGuard />
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>

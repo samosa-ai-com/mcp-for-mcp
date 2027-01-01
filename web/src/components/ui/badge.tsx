@@ -13,8 +13,9 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default: "text-primary",
-        secondary: "text-muted-foreground",
-        outline: "text-muted-foreground",
+        // Secondary stays medium-weight high-contrast neutral; outline stays lighter-weight muted text.
+        secondary: "text-secondary-foreground",
+        outline: "font-normal text-muted-foreground",
         healthy:
           "text-status-healthy before:inline-block before:h-1.5 before:w-1.5 before:shrink-0 before:rounded-full before:bg-status-healthy before:content-[''] has-[svg]:before:hidden",
         degraded:

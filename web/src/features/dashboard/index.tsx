@@ -1,12 +1,13 @@
-import { useCallback, useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { AlertCircle, Plus, RefreshCw } from "lucide-react";
+import { AlertCircle, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
+import { pushToast } from "@/components/ui/toast";
 import { useSseEvent } from "@/lib/sse";
 import { cn } from "@/lib/utils";
 import { AccessMap } from "./AccessMap";
@@ -16,6 +17,7 @@ import { formatMetric } from "./format";
 
 type OverviewResponseDTO = ApiSchemas["OverviewResponseDTO"];
 type OverviewKpisDTO = ApiSchemas["OverviewKpisDTO"];
+type AuthStatusResponse = ApiSchemas["AuthStatusResponse"];
 
 const EMPTY_CALLS: OverviewResponseDTO["recent_calls"] = [];
 const EMPTY_BUCKETS: OverviewResponseDTO["sparkline_24h"] = [];
@@ -47,6 +49,24 @@ function healthSummary(
 
 export function DashboardPage() {
   const queryClient = useQueryClient();
+  const [setupDismissed, setSetupDismissed] = useState(false);
+
+  const authStatusQuery = useQuery({
+    queryKey: ["auth", "status"],
+    queryFn: () => api.get<AuthStatusResponse>("/api/v1/auth/status"),
+    retry: false,
+  });
+
+  const dismissSetupMutation = useMutation({
+    mutationFn: () =>
+      api.patch("/api/v1/settings", { setup_completed: true }),
+    onSuccess: () => {
+      setSetupDismissed(true);
+      pushToast("Setup banner dismissed — re-run anytime from Settings");
+      void queryClient.invalidateQueries({ queryKey: ["auth", "status"] });
+      void queryClient.invalidateQueries({ queryKey: ["settings"] });
+    },
+  });
 
   const overviewQuery = useQuery({
     queryKey: ["overview"],
@@ -129,9 +149,44 @@ export function DashboardPage() {
 
   const data = overviewQuery.data;
   const kpis = data.kpis;
+  const showSetupBanner =
+    !setupDismissed && authStatusQuery.data?.setup_completed === false;
 
   return (
     <div className="space-y-6">
+      {showSetupBanner && (
+        <div
+          role="region"
+          aria-label="First-run setup"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-accent/30 px-4 py-3 text-sm"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>
+              <strong>Finish setting up MCP for MCP</strong> — run the 3-step
+              wizard to configure network access, servers, and your first agent.
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Link
+              to="/setup"
+              className={buttonVariants({ size: "sm", variant: "default" })}
+            >
+              Open setup wizard
+            </Link>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={dismissSetupMutation.isPending}
+              onClick={() => dismissSetupMutation.mutate()}
+            >
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      )}
+
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>

@@ -6,6 +6,7 @@ export interface TabItem<T extends string> {
   value: T;
   label: React.ReactNode;
   icon?: LucideIcon;
+  id?: string;
   panelId?: string;
 }
 
@@ -14,7 +15,30 @@ export interface TabsProps<T extends string> {
   value: T;
   onValueChange: (value: T) => void;
   items: TabItem<T>[];
+  idPrefix?: string;
   className?: string;
+}
+
+export interface TabPanelProps extends React.HTMLAttributes<HTMLDivElement> {
+  id: string;
+  labelledBy: string;
+}
+
+export function TabPanel({
+  id,
+  labelledBy,
+  className,
+  ...props
+}: TabPanelProps) {
+  return (
+    <div
+      id={id}
+      role="tabpanel"
+      aria-labelledby={labelledBy}
+      className={className}
+      {...props}
+    />
+  );
 }
 
 const EDGE_FADE_PX = 24;
@@ -24,8 +48,11 @@ export function Tabs<T extends string>({
   value,
   onValueChange,
   items,
+  idPrefix,
   className,
 }: TabsProps<T>) {
+  const generatedPrefix = React.useId();
+  const resolvedPrefix = idPrefix ?? generatedPrefix;
   const buttonsRef = React.useRef<Array<HTMLButtonElement | null>>([]);
   const listRef = React.useRef<HTMLDivElement | null>(null);
   const [overflow, setOverflow] = React.useState({ left: false, right: false });
@@ -133,9 +160,11 @@ export function Tabs<T extends string>({
       {items.map((item, index) => {
         const selected = item.value === value;
         const Icon = item.icon;
+        const tabId = item.id ?? `${resolvedPrefix}-tab-${item.value}`;
         return (
           <button
             key={item.value}
+            id={tabId}
             ref={(node) => {
               buttonsRef.current[index] = node;
             }}

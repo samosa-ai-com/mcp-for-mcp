@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import SnippetsPage, { SnippetDrawer } from "./index";
+import SnippetsPage, { SnippetDrawer, SnippetViewer } from "./index";
 import * as clipboardLib from "@/lib/clipboard";
 import type { ApiSchemas } from "@/lib/api";
 
@@ -525,7 +525,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       expect(codePre.textContent).toContain("http://192.168.1.24:8765/mcp");
     });
 
-    const explicitBtn = screen.getByRole("button", {
+    const explicitBtn = screen.getByRole("radio", {
       name: /Explicit/i,
     });
     fireEvent.click(explicitBtn);
@@ -594,7 +594,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     ).toContain('"url": "http://127.0.0.1:8765/mcp"');
 
     fireEvent.click(
-      screen.getByRole("button", { name: "mcp-for-mcp connect (stdio)" })
+      screen.getByRole("radio", { name: "mcp-for-mcp connect (stdio)" })
     );
     const stdioPre = screen.getByLabelText(
       "Claude Desktop (Stdio via mcp-for-mcp connect) config snippet"
@@ -603,7 +603,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     expect(stdioPre.textContent).toContain("MFM_TOKEN");
 
     fireEvent.click(
-      screen.getByRole("button", { name: "uvx mcp-proxy (fallback)" })
+      screen.getByRole("radio", { name: "uvx mcp-proxy (fallback)" })
     );
     const uvxPre = screen.getByLabelText(
       "Claude Desktop (Stdio Fallback via uvx mcp-proxy) config snippet"
@@ -656,7 +656,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     expect(codexEnvPre.textContent).toContain('bearer_token_env_var = "MFM_TOKEN"');
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Inline header (http_headers)" })
+      screen.getByRole("radio", { name: "Inline header (http_headers)" })
     );
     const codexHeadersPre = screen.getByLabelText(
       "Codex CLI (Inline Header) config snippet"
@@ -705,6 +705,19 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       screen.getByRole("button", { name: "Setup prompt" })
     ).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "Setup prompt" }));
+    const promptPreview = (await screen.findByLabelText(
+      "Generated AI agent prompt"
+    )) as HTMLTextAreaElement;
+    expect(screen.queryByText("Setup options")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "cursor" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Grant all (--grant-all)" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy prompt" })).toBeInTheDocument();
+    expect(promptPreview.value).toContain("Step 0 — Before you start: inspect & interview the user");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
     const addressHeading = screen.getByRole("heading", {
       name: "Address and token",
     });
@@ -736,7 +749,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       screen.getByLabelText("Cline config snippet").textContent
     ).toContain('"type": "streamableHttp"');
     fireEvent.click(
-      screen.getByRole("button", { name: "Roo Code (streamable-http)" })
+      screen.getByRole("radio", { name: "Roo Code (streamable-http)" })
     );
     expect(
       screen.getByLabelText("Roo Code config snippet").textContent
@@ -752,7 +765,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     expect(zedPre.textContent).toContain('"context_servers"');
     expect(zedPre.textContent).toContain("<YOUR_MFM_TOKEN>");
 
-    fireEvent.click(screen.getByRole("button", { name: /Explicit/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /Explicit/i }));
     await waitFor(() => {
       expect(screen.getByLabelText("Zed config snippet").textContent).toContain(
         "http://127.0.0.1:8765/p/macbook-pro/cursor/mcp"
@@ -851,5 +864,171 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       expect(params.get("agent_id")).toBe("agent-2");
       expect(params.get("keep")).toBe("1");
     });
+  });
+
+  it("displays Tailscale and interface labels on candidate preset buttons and switches base URL", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const urlStr = typeof input === "string" ? input : input.toString();
+      const parsed = new URL(urlStr, "http://localhost");
+      if (parsed.pathname === "/api/v1/agents") {
+        return jsonResponse(makeAgentsResponse());
+      }
+      if (parsed.pathname === "/api/v1/agents/agent-1/snippets") {
+        const baseUrl =
+          parsed.searchParams.get("base_url") ?? "http://127.0.0.1:8765";
+        return jsonResponse({
+          ...makeSnippetsResponse(baseUrl),
+          candidate_base_urls: [
+            {
+              label: "LAN (eno1)",
+              url: "http://192.168.1.24:8765",
+              kind: "lan_ip",
+            },
+            {
+              label: "Tailscale (tailscale0)",
+              url: "http://100.64.12.34:8765",
+              kind: "lan_ip",
+            },
+            {
+              label: "Interface (wg0)",
+              url: "http://10.8.0.2:8765",
+              kind: "lan_ip",
+            },
+            {
+              label: "Localhost (127.0.0.1)",
+              url: "http://127.0.0.1:8765",
+              kind: "loopback",
+            },
+          ],
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<SnippetsPage />);
+    const tsBtn = await screen.findByRole("button", {
+      name: /Tailscale \(tailscale0\).*100\.64\.12\.34:8765/i,
+    });
+    expect(screen.getByText("LAN (eno1)")).toBeInTheDocument();
+    expect(screen.getByText("Interface (wg0)")).toBeInTheDocument();
+
+    fireEvent.click(tsBtn);
+    await waitFor(() => {
+      expect(
+        screen.getByLabelText("Cursor config snippet").textContent
+      ).toContain("http://100.64.12.34:8765/mcp");
+    });
+  });
+
+  it("clears bearer token and selected base URL when switching agents and offers reset to detected address", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const urlStr = typeof input === "string" ? input : input.toString();
+      const parsed = new URL(urlStr, "http://localhost");
+      const baseUrl =
+        parsed.searchParams.get("base_url") ?? "http://127.0.0.1:8765";
+      if (parsed.pathname === "/api/v1/agents/agent-1/snippets") {
+        return jsonResponse(makeSnippetsResponse(baseUrl));
+      }
+      if (parsed.pathname === "/api/v1/agents/agent-2/snippets") {
+        return jsonResponse({
+          ...makeSnippetsResponse(baseUrl),
+          agent_id: "agent-2",
+          agent_slug: "claude-code",
+          agent_display_name: "Claude Code",
+          client_type: "claude_code",
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <SnippetViewer agentId="agent-1" />
+      </QueryClientProvider>
+    );
+
+    const tokenInput = (await screen.findByLabelText(
+      "Client bearer token"
+    )) as HTMLInputElement;
+    fireEvent.change(tokenInput, { target: { value: "mfm_agent_one_secret" } });
+    expect(tokenInput.value).toBe("mfm_agent_one_secret");
+
+    fireEvent.click(screen.getByRole("button", { name: /192\.168\.1\.24:8765/i }));
+    const resetBtn = await screen.findByRole("button", {
+      name: "Reset to detected address",
+    });
+    fireEvent.click(resetBtn);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Reset to detected address" })
+      ).not.toBeInTheDocument()
+    );
+    expect(
+      screen.getByLabelText("Cursor config snippet").textContent
+    ).toContain("http://127.0.0.1:8765/mcp");
+
+    // Re-select preset and switch agentId -> both token and override clear
+    fireEvent.click(screen.getByRole("button", { name: /192\.168\.1\.24:8765/i }));
+    rerender(
+      <QueryClientProvider client={client}>
+        <SnippetViewer agentId="agent-2" />
+      </QueryClientProvider>
+    );
+
+    await screen.findByRole("tab", { name: "Claude Code CLI" });
+    expect(
+      (screen.getByLabelText("Client bearer token") as HTMLInputElement).value
+    ).toBe("");
+    expect(
+      screen.getByLabelText("Claude Code CLI config snippet").textContent
+    ).toContain("<YOUR_MFM_TOKEN>");
+    expect(
+      screen.getByLabelText("Claude Code CLI config snippet").textContent
+    ).not.toContain("mfm_agent_one_secret");
+    expect(
+      screen.getByLabelText("Claude Code CLI config snippet").textContent
+    ).toContain("http://127.0.0.1:8765/mcp");
+  });
+
+  it("shows readable client labels in dropdown, warns when settings fail, and clarifies gateway-host test copy", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const urlStr = typeof input === "string" ? input : input.toString();
+      const parsed = new URL(urlStr, "http://localhost");
+      if (parsed.pathname === "/api/v1/agents") {
+        return jsonResponse({
+          total: 1,
+          items: [
+            {
+              ...makeAgentsResponse().items[0],
+              client_type: "claude_code",
+            },
+          ],
+        });
+      }
+      if (parsed.pathname === "/api/v1/settings") {
+        return jsonResponse({ error: { code: "ERR", message: "down" } }, 500);
+      }
+      if (parsed.pathname === "/api/v1/agents/agent-1/snippets") {
+        return jsonResponse(makeSnippetsResponse());
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<SnippetsPage />);
+    const select = await screen.findByLabelText("Select agent");
+    expect(select).toHaveTextContent("MacBook Pro / Cursor (Claude Code)");
+    expect(select).not.toHaveTextContent("(claude_code)");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Couldn't load gateway network settings/i
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "curl verify" }));
+    expect(
+      screen.getByText(/Test from the gateway host against/i)
+    ).toBeInTheDocument();
   });
 });

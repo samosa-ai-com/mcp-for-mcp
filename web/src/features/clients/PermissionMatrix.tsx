@@ -8,6 +8,7 @@ import {
   FileCode2,
   Lock,
   MessageSquare,
+  RefreshCw,
   ShieldCheck,
   Wrench,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import { ApiClientError, api } from "@/lib/api";
 import { getServerStatusVisual } from "@/lib/serverStatus";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Checkbox, Label } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,16 +28,18 @@ import {
   buildRulesForMode,
   deriveServerMode,
   getCapabilityKey,
+  isCapabilityAllowedForScope,
   type AccessRuleBatchReplaceRequest,
   type AccessRuleBatchReplaceResponse,
   type AccessRuleInputDTO,
   type MatrixCapabilityItemDTO,
   type MatrixServerEntryDTO,
   type PermissionMatrixResponseDTO,
+  type RuleScopeType,
 } from "./utils";
 
 interface PermissionMatrixProps {
-  scopeType: "agent" | "machine";
+  scopeType: RuleScopeType;
   scopeId: string;
 }
 
@@ -51,6 +55,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
   const [expandedServers, setExpandedServers] = useState<
     Record<string, boolean>
   >({});
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const queryKey = ["rules-matrix", scopeType, scopeId] as const;
 
@@ -79,6 +84,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
       );
     },
     onMutate: async (variables) => {
+      setSaveError(null);
       await queryClient.cancelQueries({ queryKey });
       const previous =
         queryClient.getQueryData<PermissionMatrixResponseDTO>(queryKey);
@@ -118,16 +124,16 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
       }
       if (err instanceof ApiClientError && err.status === 409) {
         void queryClient.invalidateQueries({ queryKey });
-        pushToast(
-          "Permissions changed elsewhere. Reloaded the latest rules.",
-          "destructive"
-        );
+        const message =
+          "Permissions changed elsewhere. Reloaded the latest rules.";
+        setSaveError(message);
+        pushToast(message, "destructive");
         return;
       }
-      pushToast(
-        err instanceof Error ? err.message : "Failed to save permissions",
-        "destructive"
-      );
+      const message =
+        err instanceof Error ? err.message : "Failed to save permissions";
+      setSaveError(message);
+      pushToast(message, "destructive");
     },
   });
 
@@ -151,7 +157,8 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
       serverId: server.server_id,
       rules,
       expectedPolicyVersion: matrix.policy_version,
-      optimisticUpdate: (srv) => applyOptimisticServerMode(srv, nextMode),
+      optimisticUpdate: (srv) =>
+        applyOptimisticServerMode(srv, nextMode, scopeType),
     });
   }
 
@@ -162,19 +169,20 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
   ) {
     const matrix = matrixQuery.data;
     if (!matrix) return;
-    if (item.locked_by_machine_ceiling) return;
+    if (scopeType === "agent" && item.locked_by_machine_ceiling) return;
 
     const targetKey = getCapabilityKey(capType, item);
     if (!targetKey) return;
 
-    const nextAllowed = !item.agent_allowed;
+    const nextAllowed = !isCapabilityAllowedForScope(item, scopeType);
     const optimisticServer = applyOptimisticCapabilityToggle(
       server,
       capType,
       targetKey,
-      nextAllowed
+      nextAllowed,
+      scopeType
     );
-    const rules = buildRulesFromServerItems(optimisticServer);
+    const rules = buildRulesFromServerItems(optimisticServer, scopeType);
 
     saveRulesMutation.mutate({
       serverId: server.server_id,
@@ -196,13 +204,27 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
 
   if (matrixQuery.isError) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-status-failed">
-        <AlertCircle className="h-4 w-4 shrink-0" />
-        <span>
-          {matrixQuery.error instanceof Error
-            ? matrixQuery.error.message
-            : "Failed to load permission matrix."}
-        </span>
+      <div
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-status-failed"
+      >
+        <div className="flex items-center gap-2">
+          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            {matrixQuery.error instanceof Error
+              ? matrixQuery.error.message
+              : "Failed to load permission matrix."}
+          </span>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => void matrixQuery.refetch()}
+        >
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          Retry
+        </Button>
       </div>
     );
   }
@@ -228,13 +250,33 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
           : "Blocked unless you allow it. Machine limits cannot be overridden by an agent."}
       </p>
 
+      {saveError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-status-failed"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{saveError}</span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => setSaveError(null)}
+          >
+            Dismiss
+          </Button>
+        </div>
+      )}
+
       <div
         data-testid="permission-matrix-accordion"
         className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
       >
         {matrix.servers.map((server) => {
           const isExpanded = Boolean(expandedServers[server.server_id]);
-          const derived = deriveServerMode(server);
+          const derived = deriveServerMode(server, scopeType);
           const isCeilingBlocked =
             scopeType === "agent" && server.machine_ceiling_blocked;
           const totalCapabilities =
@@ -307,10 +349,10 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                     <p className="text-xs tabular-nums text-muted-foreground">
                       {derived.allowedTools} of {derived.totalTools} tools
                       {server.resources.length > 0
-                        ? ` · ${server.allowed_resource_count} of ${server.resources.length} resources`
+                        ? ` · ${derived.allowedResources} of ${derived.totalResources} resources`
                         : ""}
                       {server.prompts.length > 0
-                        ? ` · ${server.allowed_prompt_count} of ${server.prompts.length} prompts`
+                        ? ` · ${derived.allowedPrompts} of ${derived.totalPrompts} prompts`
                         : ""}
                     </p>
                   </div>
@@ -362,6 +404,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                       title="Tools"
                       icon={<Wrench className="h-3.5 w-3.5" />}
                       capType="tool"
+                      scopeType={scopeType}
                       items={server.tools}
                       onToggle={(item) =>
                         handleCapabilityToggle(server, "tool", item)
@@ -374,6 +417,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                       title="Resources"
                       icon={<FileCode2 className="h-3.5 w-3.5" />}
                       capType="resource"
+                      scopeType={scopeType}
                       items={server.resources}
                       onToggle={(item) =>
                         handleCapabilityToggle(server, "resource", item)
@@ -386,6 +430,7 @@ export function PermissionMatrix({ scopeType, scopeId }: PermissionMatrixProps) 
                       title="Prompts"
                       icon={<MessageSquare className="h-3.5 w-3.5" />}
                       capType="prompt"
+                      scopeType={scopeType}
                       items={server.prompts}
                       onToggle={(item) =>
                         handleCapabilityToggle(server, "prompt", item)
@@ -406,6 +451,7 @@ interface CapabilitySectionProps {
   title: string;
   icon: React.ReactNode;
   capType: "tool" | "resource" | "prompt";
+  scopeType: RuleScopeType;
   items: MatrixCapabilityItemDTO[];
   onToggle: (item: MatrixCapabilityItemDTO) => void;
 }
@@ -414,6 +460,7 @@ function CapabilitySection({
   title,
   icon,
   capType,
+  scopeType,
   items,
   onToggle,
 }: CapabilitySectionProps) {
@@ -427,8 +474,11 @@ function CapabilitySection({
       <div className="divide-y divide-border border-t border-border">
         {items.map((item) => {
           const key = getCapabilityKey(capType, item);
-          const locked = item.locked_by_machine_ceiling;
-          const checked = locked ? false : item.agent_allowed;
+          const locked =
+            scopeType === "agent" && item.locked_by_machine_ceiling;
+          const checked = locked
+            ? false
+            : isCapabilityAllowedForScope(item, scopeType);
 
           return (
             <div

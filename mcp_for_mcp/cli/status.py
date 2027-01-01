@@ -15,6 +15,7 @@ import argparse
 import asyncio
 import json
 import os
+import sqlite3
 import sys
 from collections.abc import Mapping
 from typing import Any, TextIO
@@ -129,6 +130,79 @@ async def _check_servers(gateway: LocalGateway, admin_pat: str | None) -> dict[s
     }
 
 
+def _read_saved_network_settings(cfg: EnvConfig | None) -> dict[str, Any] | None:
+    """Read persisted network settings from local SQLite when admin API is unavailable."""
+    if cfg is None or not cfg.db_path.is_file():
+        return None
+    try:
+        conn = sqlite3.connect(f"{cfg.db_path.absolute().as_uri()}?mode=ro", uri=True)
+        try:
+            row = conn.execute(
+                "SELECT bind_host, bind_port, tls_enabled, lan_mode_enabled "
+                "FROM app_settings WHERE id = 1"
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+    if row is None:
+        return None
+    return {
+        "bind_host": str(row[0]),
+        "bind_port": int(row[1]),
+        "tls_enabled": bool(row[2]),
+        "lan_mode_enabled": bool(row[3]),
+    }
+
+
+async def _check_network_settings(
+    gateway: LocalGateway,
+    admin_pat: str | None,
+    cfg: EnvConfig | None = None,
+) -> dict[str, Any] | None:
+    """Return runtime/saved network status, falling back to local DB without admin access."""
+    try:
+        async with _AdminApiClient(
+            base_url=gateway.base_url,
+            admin_pat=admin_pat,
+            secrets_to_scrub=[admin_pat] if admin_pat else [],
+        ) as api:
+            settings = await api.request_json("GET", "/api/v1/settings")
+        network_info = settings.get("network_info")
+        if isinstance(network_info, Mapping):
+            return {
+                "source": "api",
+                "restart_required": bool(network_info.get("restart_required", False)),
+                "lan_mode_enabled": bool(settings.get("lan_mode_enabled", False)),
+                "bind_host": settings.get("bind_host"),
+                "bind_port": settings.get("bind_port"),
+                "tls_enabled": bool(settings.get("tls_enabled", False)),
+                "effective_bind_host": network_info.get("effective_bind_host"),
+                "effective_bind_port": network_info.get("effective_bind_port"),
+                "effective_scheme": network_info.get("effective_scheme"),
+            }
+    except OnboardApiError:
+        pass
+
+    saved = _read_saved_network_settings(cfg)
+    if saved is None:
+        return None
+    restart_required = (
+        saved["bind_port"] != gateway.port or saved["tls_enabled"] != gateway.tls
+    )
+    return {
+        "source": "db_fallback",
+        "restart_required": restart_required,
+        "lan_mode_enabled": saved["lan_mode_enabled"],
+        "bind_host": saved["bind_host"],
+        "bind_port": saved["bind_port"],
+        "tls_enabled": saved["tls_enabled"],
+        "effective_bind_host": None,
+        "effective_bind_port": gateway.port,
+        "effective_scheme": "https" if gateway.tls else "http",
+    }
+
+
 async def _collect(
     gateway: LocalGateway, clients: list[DetectedClient], admin_pat: str | None, *, running: bool
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
@@ -151,6 +225,14 @@ def _print_human(report: dict[str, Any], out: TextIO, *, platform: str) -> None:
         write_line(out, "✗ Background service: installed, but not running")
     elif not platform.startswith("win"):
         write_line(out, "- Background service: not installed")
+
+    network = report.get("network")
+    if isinstance(network, Mapping) and network.get("restart_required"):
+        write_line(
+            out,
+            "✗ Network: saved settings require restart "
+            "(run mcp-for-mcp setup --refresh-service or restart mcp-for-mcp serve)",
+        )
 
     if servers is not None:
         total, problems = servers["enabled"], servers["problems"]
@@ -220,18 +302,26 @@ def run_status(
         runner=runner,
     )
     clients = [client for client in detect_clients(active_roots) if client.detected]
+    admin_pat = _resolve_env_value(None, "MFM_ADMIN_PAT", env)
     servers, apps = asyncio.run(
         _collect(
             gateway,
             clients,
-            _resolve_env_value(None, "MFM_ADMIN_PAT", env),
+            admin_pat,
             running=version is not None,
         )
     )
+    network = (
+        asyncio.run(_check_network_settings(gateway, admin_pat, cfg))
+        if version is not None
+        else None
+    )
     service_ok = not service.installed or service.running
+    restart_pending = isinstance(network, Mapping) and bool(network.get("restart_required"))
     healthy = (
         version is not None
         and service_ok
+        and not restart_pending
         and not (servers and servers["problems"])
         and not any(app["state"] == "error" for app in apps)
     )
@@ -247,6 +337,7 @@ def run_status(
             "running": service.running,
             "path": str(service.path) if service.installed else None,
         },
+        "network": network,
         "servers": servers,
         "apps": apps,
     }

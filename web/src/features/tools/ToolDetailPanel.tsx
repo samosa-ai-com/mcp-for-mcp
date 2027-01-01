@@ -79,10 +79,11 @@ export function ToolDetailPanel({
               label="Copy prompt for AI"
               modalTitle={`Prompt for ${tool.exposed_name}`}
               modalDescription="Inspect this tool, choose who can use it, or try it through the gateway API."
-              buildPrompt={({ gatewayUrl, adminPat }) =>
+              buildPrompt={({ gatewayUrl, adminPat, shell }) =>
                 buildToolPrompt({
                   gatewayUrl,
                   adminPat,
+                  shell,
                   toolName: tool.exposed_name,
                   originalName: tool.original_name,
                   serverSlug: tool.server_slug,

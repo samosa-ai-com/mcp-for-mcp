@@ -32,4 +32,18 @@ describe("Badge", () => {
       unmount();
     }
   });
+
+  it("differentiates secondary and outline variants visually", () => {
+    const secondary = render(<Badge variant="secondary">Secondary</Badge>);
+    const secondaryClass = secondary.container.querySelector("span")?.className;
+    secondary.unmount();
+
+    const outline = render(<Badge variant="outline">Outline</Badge>);
+    const outlineClass = outline.container.querySelector("span")?.className;
+    outline.unmount();
+
+    expect(secondaryClass).toBeTruthy();
+    expect(outlineClass).toBeTruthy();
+    expect(secondaryClass).not.toBe(outlineClass);
+  });
 });

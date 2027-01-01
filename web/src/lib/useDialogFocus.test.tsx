@@ -151,6 +151,15 @@ describe("useDialogFocus & accessible modals/drawers", () => {
     expect(document.activeElement).toBe(closeIcon);
 
     fireEvent.keyDown(closeIcon, { key: "Escape" });
+    // Uncopied one-time tokens require explicit confirmation before closing
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(
+      screen.getByText(/haven't copied this token yet/i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Close without copying" })
+    );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(document.activeElement).toBe(trigger);
   });

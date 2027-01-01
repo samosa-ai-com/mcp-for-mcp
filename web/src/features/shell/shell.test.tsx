@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ToastViewport } from "@/components/ui/toast";
 import AppShell from "./index";
+import { LoginGate } from "./LoginGate";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -298,5 +300,346 @@ describe("AppShell navigation and footer", () => {
     expect(
       screen.getAllByRole("button", { name: /^Theme:/ }).length
     ).toBeGreaterThan(0);
+  });
+
+  it("renders an explicit error card with Retry when auth status fails and does not poll /readyz", async () => {
+    let authAttempts = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/auth/status")) {
+        authAttempts += 1;
+        if (authAttempts === 1) {
+          return Promise.resolve(
+            jsonResponse(
+              { error: { code: "SERVER_ERROR", message: "Gateway unavailable" } },
+              500
+            )
+          );
+        }
+        return Promise.resolve(jsonResponse(AUTH_LOOPBACK));
+      }
+      if (url.endsWith("/readyz")) {
+        return Promise.resolve(jsonResponse(makeReadyz({ healthy: 1, enabled: 1 })));
+      }
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/"]}>
+          <Routes>
+            <Route path="/" element={<AppShell />}>
+              <Route index element={<div>Overview</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(
+      await screen.findByText("Unable to verify authentication")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Gateway unavailable");
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith("/readyz"))
+    ).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByRole("link", { name: "Overview" })
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([url]) => String(url).endsWith("/readyz"))
+      ).toBe(true);
+    });
+  });
+
+  it("does not poll /readyz while unauthenticated", async () => {
+    const { fetchMock } = renderShell("/", {
+      auth: {
+        ...AUTH_LOOPBACK,
+        auth_mode: "unauthenticated",
+        authenticated: false,
+        password_set: true,
+      },
+    });
+
+    expect(await screen.findByLabelText("Admin password")).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith("/readyz"))
+    ).toBe(false);
+  });
+
+  it("includes server.stderr in the shell SSE subscription topics", async () => {
+    class MockEventSource {
+      static instances: MockEventSource[] = [];
+      static readonly CLOSED = 2;
+      readonly url: string;
+      readyState = 1;
+      onopen: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      addEventListener() {}
+      close() {
+        this.readyState = MockEventSource.CLOSED;
+      }
+      constructor(url: string) {
+        this.url = url;
+        MockEventSource.instances.push(this);
+      }
+    }
+    vi.stubGlobal("EventSource", MockEventSource);
+
+    renderShell("/");
+    await screen.findByRole("link", { name: "Overview" });
+    await waitFor(() => {
+      expect(MockEventSource.instances.length).toBeGreaterThan(0);
+    });
+    const last = MockEventSource.instances[MockEventSource.instances.length - 1];
+    expect(last.url).toContain("server.stderr");
+  });
+
+  it("gates CommandPalette server restart behind ConfirmDialog, respects editable Cmd+K targets, matches tool limit 30, shows loading state, and shows per-query errors", async () => {
+    let resolveServers!: (res: Response) => void;
+    let restartCalls = 0;
+    let toolsUrl = "";
+    const manyTools = Array.from({ length: 40 }, (_, i) => ({
+      exposed_name: `fs__tool_${i}`,
+      original_name: `tool_${i}`,
+      full_namespaced_name: `fs__tool_${i}`,
+      server_slug: "filesystem",
+    }));
+
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url.includes("/api/v1/auth/status")) {
+        return Promise.resolve(jsonResponse(AUTH_LOOPBACK));
+      }
+      if (url.endsWith("/readyz")) {
+        return Promise.resolve(jsonResponse(makeReadyz({ healthy: 1, enabled: 1 })));
+      }
+      if (url.includes("/api/v1/servers/") && url.endsWith("/restart") && method === "POST") {
+        restartCalls += 1;
+        return Promise.resolve(jsonResponse({ ok: true }));
+      }
+      if (url.endsWith("/api/v1/servers")) {
+        return new Promise<Response>((resolve) => {
+          resolveServers = resolve;
+        });
+      }
+      if (url.includes("/api/v1/tools")) {
+        toolsUrl = url;
+        return Promise.resolve(
+          jsonResponse({ items: manyTools, total: 40, limit: 30, offset: 0, has_more: true })
+        );
+      }
+      if (url.includes("/api/v1/machines")) {
+        return Promise.resolve(
+          jsonResponse({ error: { code: "SERVER_ERROR", message: "boom" } }, 500)
+        );
+      }
+      if (url.includes("/api/v1/agents")) {
+        return Promise.resolve(jsonResponse({ items: [], total: 0 }));
+      }
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/"]}>
+          <Routes>
+            <Route path="/" element={<AppShell />}>
+              <Route
+                index
+                element={
+                  <div>
+                    <input aria-label="Text field" />
+                    <textarea aria-label="Textarea field" />
+                    <div data-testid="editable" contentEditable="true" />
+                  </div>
+                }
+              />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+        <ToastViewport />
+      </QueryClientProvider>
+    );
+
+    const textInput = await screen.findByLabelText("Text field");
+    const textarea = screen.getByLabelText("Textarea field");
+    const editable = screen.getByTestId("editable");
+
+    // Cmd/Ctrl+K inside editable elements should not preventDefault or open palette
+    for (const el of [textInput, textarea, editable]) {
+      const ev = new KeyboardEvent("keydown", {
+        key: "k",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      el.dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(false);
+      expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
+    }
+
+    // Open palette outside editable targets
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+
+    // Loading state visible while servers query is pending
+    expect(within(palette).getByRole("status", { name: "Loading gateway items" })).toBeInTheDocument();
+
+    // Per-query error visible for failed machines query
+    expect(await within(palette).findByText("Failed to load machines.")).toBeInTheDocument();
+    expect(within(palette).getByRole("button", { name: "Retry machines" })).toBeInTheDocument();
+
+    // Fetch limit matches display cap of 30
+    expect(toolsUrl).toContain("limit=30");
+    expect(within(palette).getByText("fs__tool_29")).toBeInTheDocument();
+    expect(within(palette).queryByText("fs__tool_30")).toBeNull();
+
+    // Resolve servers query and trigger restart -> ConfirmDialog required
+    await act(async () => {
+      resolveServers(
+        jsonResponse({
+          items: [
+            {
+              id: "srv-1",
+              slug: "filesystem",
+              display_name: "Filesystem",
+              transport: "stdio",
+              enabled: true,
+              runtime: { health_state: "healthy" },
+            },
+          ],
+          total: 1,
+        })
+      );
+    });
+    await waitFor(() => {
+      expect(within(palette).queryByRole("status", { name: "Loading gateway items" })).toBeNull();
+    });
+
+    const restartItem = await within(palette).findByText(/Restart/i);
+    fireEvent.click(restartItem);
+
+    await screen.findByRole("dialog", { name: "Restart filesystem?" });
+    expect(restartCalls).toBe(0);
+
+    // Escape closes only ConfirmDialog, leaving CommandPalette open
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Restart filesystem?" })).toBeNull();
+    });
+    expect(screen.getByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
+    expect(restartCalls).toBe(0);
+
+    // Confirm restarts server
+    fireEvent.click(within(palette).getByText(/Restart/i));
+    const confirmAgain = await screen.findByRole("dialog", { name: "Restart filesystem?" });
+    fireEvent.click(within(confirmAgain).getByRole("button", { name: "Restart server" }));
+    await waitFor(() => {
+      expect(restartCalls).toBe(1);
+    });
+  });
+
+  it("disables LoginGate submit during rate limit with countdown, toggles password visibility, and gates autoFocus on fine pointer", async () => {
+    vi.useFakeTimers();
+    try {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        writable: true,
+        value: vi.fn((query: string) => ({
+          media: query,
+          matches: false,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        })),
+      });
+
+      const fetchMock = vi.fn(() =>
+        Promise.resolve(
+          jsonResponse(
+            {
+              error: {
+                code: "RATE_LIMITED",
+                message: "Too many failed attempts",
+                details: { retry_after_s: 2 },
+              },
+            },
+            429
+          )
+        )
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const { unmount } = render(<LoginGate lanModeEnabled onSuccess={vi.fn()} />);
+      const passwordInput = screen.getByLabelText("Admin password");
+      expect(passwordInput).not.toHaveFocus();
+      expect(passwordInput).toHaveAttribute("type", "password");
+
+      const toggleBtn = screen.getByRole("button", { name: "Show password" });
+      fireEvent.click(toggleBtn);
+      expect(passwordInput).toHaveAttribute("type", "text");
+      expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute(
+        "aria-pressed",
+        "true"
+      );
+
+      fireEvent.change(passwordInput, { target: { value: "wrong" } });
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveTextContent("Too many failed attempts. Try again in 2s.");
+      const submitBtn = screen.getByRole("button", { name: "Try again in 2s" });
+      expect(submitBtn).toBeDisabled();
+
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Too many failed attempts. Try again in 1s."
+      );
+      expect(screen.getByRole("button", { name: "Try again in 1s" })).toBeDisabled();
+
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
+      unmount();
+
+      // Fine pointer enables autofocus
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        writable: true,
+        value: vi.fn((query: string) => ({
+          media: query,
+          matches: query === "(pointer: fine)",
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        })),
+      });
+      render(<LoginGate lanModeEnabled={false} onSuccess={vi.fn()} />);
+      expect(screen.getByLabelText("Admin password")).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+      delete (window as { matchMedia?: unknown }).matchMedia;
+    }
   });
 });

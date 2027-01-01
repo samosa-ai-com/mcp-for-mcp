@@ -59,37 +59,52 @@ function QuickToggle({
   }
 
   const allowed = preview.agent_allowed;
+  const actionLabel = allowed ? "Deny" : "Allow";
+  const stateLabel = allowed ? "Allowed" : "Denied";
   return (
-    <Button
-      type="button"
-      size="sm"
-      variant={allowed ? "secondary" : "outline"}
-      disabled={isToggling}
-      aria-label={`${allowed ? "Deny" : "Allow"} ${itemLabel}`}
-      aria-pressed={allowed}
-      onClick={(e) => {
-        e.stopPropagation();
-        onToggle(!allowed);
-      }}
-      className={cn(
-        "gap-1.5 px-2.5 text-xs font-medium",
-        allowed
-          ? "border border-status-healthy/40 bg-status-healthy/10 text-status-healthy hover:bg-status-healthy/20"
-          : "border border-border text-muted-foreground hover:text-foreground"
-      )}
+    <div
+      className="inline-flex shrink-0 items-center gap-2"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
     >
-      {allowed ? (
-        <>
-          <Eye className="h-3 w-3" />
-          Allow
-        </>
-      ) : (
-        <>
-          <EyeOff className="h-3 w-3" />
-          Deny
-        </>
-      )}
-    </Button>
+      <span
+        className={cn(
+          "whitespace-nowrap text-xs font-medium",
+          allowed ? "text-status-healthy" : "text-muted-foreground"
+        )}
+      >
+        {stateLabel}
+      </span>
+      <Button
+        type="button"
+        size="sm"
+        variant={allowed ? "outline" : "secondary"}
+        disabled={isToggling}
+        aria-label={`${actionLabel} ${itemLabel}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle(!allowed);
+        }}
+        className={cn(
+          "gap-1.5 px-2.5 text-xs font-medium",
+          allowed
+            ? "border border-border text-muted-foreground hover:text-foreground"
+            : "border border-status-healthy/40 bg-status-healthy/10 text-status-healthy hover:bg-status-healthy/20"
+        )}
+      >
+        {allowed ? (
+          <>
+            <EyeOff className="h-3 w-3" aria-hidden="true" />
+            Deny
+          </>
+        ) : (
+          <>
+            <Eye className="h-3 w-3" aria-hidden="true" />
+            Allow
+          </>
+        )}
+      </Button>
+    </div>
   );
 }
 
@@ -192,75 +207,71 @@ export function CatalogList({
           return (
             <div
               key={tool.exposed_name}
-              role="button"
-              tabIndex={0}
-              onClick={() => onSelect({ kind: "tool", item: tool })}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onSelect({ kind: "tool", item: tool });
-                }
-              }}
               className={cn(
-                "flex w-full cursor-pointer items-start justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                "flex w-full items-start justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-muted/40",
                 isSelected && "bg-accent hover:bg-accent",
                 tool.preview && !tool.preview.visible && "opacity-65"
               )}
             >
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                  <Wrench className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <span className="break-all font-mono text-sm font-medium text-foreground">
-                    {tool.exposed_name}
-                  </span>
-                  {over64 && (
-                    <Badge variant="degraded" className="text-xs">
-                      <AlertTriangle className="h-3 w-3" />
-                      Name shortened
-                    </Badge>
+              <button
+                type="button"
+                onClick={() => onSelect({ kind: "tool", item: tool })}
+                className="flex min-w-0 flex-1 cursor-pointer items-start justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                    <Wrench className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    <span className="break-all font-mono text-sm font-medium text-foreground">
+                      {tool.exposed_name}
+                    </span>
+                    {over64 && (
+                      <Badge variant="degraded" className="text-xs">
+                        <AlertTriangle className="h-3 w-3" />
+                        Name shortened
+                      </Badge>
+                    )}
+                    {annotationBadges.map((b) => (
+                      <Badge
+                        key={b.key}
+                        variant={b.variant}
+                        className="text-xs"
+                      >
+                        {b.label}
+                      </Badge>
+                    ))}
+                  </div>
+                  {tool.description ? (
+                    <p className="line-clamp-1 text-xs text-muted-foreground">
+                      {tool.description}
+                    </p>
+                  ) : (
+                    <p className="text-xs italic text-muted-foreground">
+                      No description
+                    </p>
                   )}
-                  {annotationBadges.map((b) => (
-                    <Badge
-                      key={b.key}
-                      variant={b.variant}
-                      className="text-xs"
-                    >
-                      {b.label}
-                    </Badge>
-                  ))}
                 </div>
-                {tool.description ? (
-                  <p className="line-clamp-1 text-xs text-muted-foreground">
-                    {tool.description}
-                  </p>
-                ) : (
-                  <p className="text-xs italic text-muted-foreground">
-                    No description
-                  </p>
-                )}
-              </div>
 
-              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+                <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
                   {formatTokens(tool.estimated_tokens)} tok
                 </span>
-                {previewAgentId && (
-                  <QuickToggle
-                    preview={tool.preview}
-                    itemLabel={tool.exposed_name}
-                    isToggling={togglingKey === key}
-                    onToggle={(nextAllowed) =>
-                      onToggleRule({
-                        serverId: tool.server_id,
-                        capabilityType: "tool",
-                        targetPattern: tool.original_name,
-                        displayName: tool.exposed_name,
-                        nextAllowed,
-                      })
-                    }
-                  />
-                )}
-              </div>
+              </button>
+
+              {previewAgentId && (
+                <QuickToggle
+                  preview={tool.preview}
+                  itemLabel={tool.exposed_name}
+                  isToggling={togglingKey === key}
+                  onToggle={(nextAllowed) =>
+                    onToggleRule({
+                      serverId: tool.server_id,
+                      capabilityType: "tool",
+                      targetPattern: tool.original_name,
+                      displayName: tool.exposed_name,
+                      nextAllowed,
+                    })
+                  }
+                />
+              )}
             </div>
           );
         }}
@@ -281,22 +292,17 @@ export function CatalogList({
           return (
             <div
               key={res.exposed_uri}
-              role="button"
-              tabIndex={0}
-              onClick={() => onSelect({ kind: "resource", item: res })}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onSelect({ kind: "resource", item: res });
-                }
-              }}
               className={cn(
-                "flex w-full cursor-pointer items-start justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                "flex w-full items-start justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-muted/40",
                 isSelected && "bg-accent hover:bg-accent",
                 res.preview && !res.preview.visible && "opacity-65"
               )}
             >
-              <div className="min-w-0 flex-1 space-y-1">
+              <button
+                type="button"
+                onClick={() => onSelect({ kind: "resource", item: res })}
+                className="min-w-0 flex-1 cursor-pointer space-y-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="break-all font-mono text-sm font-medium text-foreground">
                     {res.exposed_uri}
@@ -315,25 +321,23 @@ export function CatalogList({
                 <p className="line-clamp-1 text-xs text-muted-foreground">
                   {res.description || res.title || res.name}
                 </p>
-              </div>
+              </button>
 
               {previewAgentId && (
-                <div className="shrink-0">
-                  <QuickToggle
-                    preview={res.preview}
-                    itemLabel={res.exposed_uri}
-                    isToggling={togglingKey === key}
-                    onToggle={(nextAllowed) =>
-                      onToggleRule({
-                        serverId: res.server_id,
-                        capabilityType: "resource",
-                        targetPattern: res.original_uri,
-                        displayName: res.exposed_uri,
-                        nextAllowed,
-                      })
-                    }
-                  />
-                </div>
+                <QuickToggle
+                  preview={res.preview}
+                  itemLabel={res.exposed_uri}
+                  isToggling={togglingKey === key}
+                  onToggle={(nextAllowed) =>
+                    onToggleRule({
+                      serverId: res.server_id,
+                      capabilityType: "resource",
+                      targetPattern: res.original_uri,
+                      displayName: res.exposed_uri,
+                      nextAllowed,
+                    })
+                  }
+                />
               )}
             </div>
           );
@@ -354,22 +358,17 @@ export function CatalogList({
         return (
           <div
             key={prompt.exposed_name}
-            role="button"
-            tabIndex={0}
-            onClick={() => onSelect({ kind: "prompt", item: prompt })}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onSelect({ kind: "prompt", item: prompt });
-              }
-            }}
             className={cn(
-              "flex w-full cursor-pointer items-start justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              "flex w-full items-start justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-muted/40",
               isSelected && "bg-accent hover:bg-accent",
               prompt.preview && !prompt.preview.visible && "opacity-65"
             )}
           >
-            <div className="min-w-0 flex-1 space-y-1">
+            <button
+              type="button"
+              onClick={() => onSelect({ kind: "prompt", item: prompt })}
+              className="min-w-0 flex-1 cursor-pointer space-y-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="break-all font-mono text-sm font-medium text-foreground">
                   {prompt.exposed_name}
@@ -384,25 +383,23 @@ export function CatalogList({
               <p className="line-clamp-1 text-xs text-muted-foreground">
                 {prompt.description || prompt.title || "No description"}
               </p>
-            </div>
+            </button>
 
             {previewAgentId && (
-              <div className="shrink-0">
-                <QuickToggle
-                  preview={prompt.preview}
-                  itemLabel={prompt.exposed_name}
-                  isToggling={togglingKey === key}
-                  onToggle={(nextAllowed) =>
-                    onToggleRule({
-                      serverId: prompt.server_id,
-                      capabilityType: "prompt",
-                      targetPattern: prompt.original_name,
-                      displayName: prompt.exposed_name,
-                      nextAllowed,
-                    })
-                  }
-                />
-              </div>
+              <QuickToggle
+                preview={prompt.preview}
+                itemLabel={prompt.exposed_name}
+                isToggling={togglingKey === key}
+                onToggle={(nextAllowed) =>
+                  onToggleRule({
+                    serverId: prompt.server_id,
+                    capabilityType: "prompt",
+                    targetPattern: prompt.original_name,
+                    displayName: prompt.exposed_name,
+                    nextAllowed,
+                  })
+                }
+              />
             )}
           </div>
         );

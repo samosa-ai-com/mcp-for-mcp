@@ -4,6 +4,7 @@ import { useDialogFocus } from "@/lib/useDialogFocus";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Input, Label, Select } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { SLUG_ERROR_MESSAGE, isValidSlug } from "@/lib/slug";
 import {
   CLIENT_TYPE_LABELS,
   slugify,
@@ -81,10 +82,8 @@ export function AgentFormModal({
       setError("Display name is required.");
       return;
     }
-    if (!finalSlug || !/^[a-z0-9][a-z0-9_-]*$/.test(finalSlug)) {
-      setError(
-        "Slug must start with a letter or digit and contain only lowercase letters, digits, '-' or '_'."
-      );
+    if (!finalSlug || !isValidSlug(finalSlug)) {
+      setError(SLUG_ERROR_MESSAGE);
       return;
     }
 
@@ -123,30 +122,32 @@ export function AgentFormModal({
       <div className="w-full max-w-md rounded-lg border border-border bg-card p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-secondary">
-              <Bot className="h-4 w-4 text-primary" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary">
+              <Bot className="h-4 w-4 text-primary" aria-hidden="true" />
             </div>
             <div>
-              <h3
+              <h2
                 id="agent-form-title"
                 className="text-base font-semibold tracking-tight"
               >
                 {editingAgent ? "Edit agent" : "Create agent"}
-              </h3>
+              </h2>
               <p className="text-xs text-muted-foreground">
                 Machine: <span className="font-medium text-foreground">{machineName}</span>
               </p>
             </div>
           </div>
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             aria-label="Close agent dialog"
             onClick={onClose}
-            className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="h-10 w-10 shrink-0 sm:h-8 sm:w-8"
           >
-            <X className="h-4 w-4" />
-          </button>
+            <X className="h-4 w-4" aria-hidden="true" />
+          </Button>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
@@ -197,6 +198,16 @@ export function AgentFormModal({
               </Select>
             </div>
           </div>
+
+          {editingAgent && slug.trim().toLowerCase() !== editingAgent.slug && (
+            <p className="text-xs text-status-degraded">
+              Apps with{" "}
+              <code className="break-all font-mono">
+                /p/{editingAgent.machine_slug}/{editingAgent.slug}/
+              </code>{" "}
+              in their address stop connecting until you copy their new snippet.
+            </p>
+          )}
 
           <div className="space-y-1.5">
             <span className="text-xs font-medium text-muted-foreground">

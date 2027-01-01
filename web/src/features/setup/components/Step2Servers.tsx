@@ -9,8 +9,13 @@ import {
   Trash2,
 } from "lucide-react";
 import { ApiClientError, api } from "@/lib/api";
+import {
+  buildAddServerPrompt,
+  buildImportServersPrompt,
+} from "@/lib/agentPrompts";
 import { tokenizeCommandLine } from "@/lib/commandArgs";
 import { cn } from "@/lib/utils";
+import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,8 +25,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Checkbox, Input, Label, Select, Textarea } from "@/components/ui/field";
 import { Tabs } from "@/components/ui/tabs";
 import { pushToast } from "@/components/ui/toast";
+import {
+  extractSecretValueFromContent,
+  rewriteSecretRef,
+} from "../../importer/utils";
 import {
   FALLBACK_TEMPLATES,
   slugify,
@@ -38,7 +48,10 @@ import {
   type UpstreamServerDTO,
   type UpstreamTransport,
 } from "../types";
-import { Checkbox, Input, Label, Select, Textarea } from "@/components/ui/field";
+
+type ParseOrigin =
+  | { kind: "local_scan"; sourceId: string; sourceLabel: string }
+  | { kind: "inline"; content: string; sourceLabel: string };
 
 interface Step2ServersProps {
   servers: UpstreamServerDTO[];
@@ -62,6 +75,18 @@ function mergeTemplates(apiItems: ServerTemplateDTO[]): ServerTemplateDTO[] {
   return merged;
 }
 
+function rowsToRecord(
+  rows: Array<{ key: string; ref: string }>
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const row of rows) {
+    if (row.key.trim() && row.ref.trim()) {
+      out[row.key.trim()] = row.ref.trim();
+    }
+  }
+  return out;
+}
+
 export function Step2Servers({
   servers,
   onServersChanged,
@@ -69,7 +94,9 @@ export function Step2Servers({
   onNext,
 }: Step2ServersProps) {
   const [method, setMethod] = useState<"templates" | "import">("templates");
-  const [templates, setTemplates] = useState<ServerTemplateDTO[]>(FALLBACK_TEMPLATES);
+  const [templates, setTemplates] =
+    useState<ServerTemplateDTO[]>(FALLBACK_TEMPLATES);
+  const [templatesFallback, setTemplatesFallback] = useState(false);
   const [draft, setDraft] = useState<ServerDraft>(() =>
     templateToDraft(FALLBACK_TEMPLATES[0])
   );
@@ -78,14 +105,19 @@ export function Step2Servers({
 
   // Importer state
   const [pasteContent, setPasteContent] = useState("");
-  const [scanSources, setScanSources] = useState<LocalScanSourceDTO[] | null>(null);
+  const [scanSources, setScanSources] = useState<LocalScanSourceDTO[] | null>(
+    null
+  );
   const [scanning, setScanning] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [committing, setCommitting] = useState(false);
-  const [parsedResult, setParsedResult] = useState<ImportParseResponseDTO | null>(
-    null
+  const [parsedResult, setParsedResult] =
+    useState<ImportParseResponseDTO | null>(null);
+  const [parseOrigin, setParseOrigin] = useState<ParseOrigin | null>(null);
+  const [promoteSecrets, setPromoteSecrets] = useState(true);
+  const [selectedSlugs, setSelectedSlugs] = useState<Record<string, boolean>>(
+    {}
   );
-  const [selectedSlugs, setSelectedSlugs] = useState<Record<string, boolean>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -94,11 +126,12 @@ export function Step2Servers({
       .get<ServerTemplateListResponse>("/api/v1/servers/templates")
       .then((res) => {
         if (!active) return;
-        const merged = mergeTemplates(res.items ?? []);
-        setTemplates(merged);
+        setTemplatesFallback(false);
+        setTemplates(mergeTemplates(res.items ?? []));
       })
       .catch(() => {
-        // Keep FALLBACK_TEMPLATES silently if templates endpoint fails
+        if (!active) return;
+        setTemplatesFallback(true);
       });
     return () => {
       active = false;
@@ -129,13 +162,10 @@ export function Step2Servers({
       return;
     }
 
-    const env_refs: Record<string, string> = {};
-    for (const row of draft.envRefs) {
-      if (row.key.trim() && row.ref.trim()) {
-        env_refs[row.key.trim()] = row.ref.trim();
-      }
-    }
-
+    const env_refs =
+      draft.transport === "stdio" ? rowsToRecord(draft.envRefs) : {};
+    const headers_refs =
+      draft.transport !== "stdio" ? rowsToRecord(draft.headersRefs) : {};
     const args = tokenizeCommandLine(draft.argsText);
 
     const payload: UpstreamServerCreateRequest = {
@@ -146,10 +176,10 @@ export function Step2Servers({
       args: draft.transport === "stdio" ? args : [],
       url: draft.transport !== "stdio" ? draft.url.trim() : null,
       env_refs,
-      headers_refs: {},
+      headers_refs,
       enabled: true,
       accept_encoding_identity: false,
-      max_sessions: 8,
+      max_sessions: 3,
       ping_interval_s: 30,
       request_timeout_s: 60,
       restart_policy: "on_failure",
@@ -193,8 +223,13 @@ export function Step2Servers({
     }
   };
 
-  const applyParsedResponse = (res: ImportParseResponseDTO) => {
+  const applyParsedResponse = (
+    res: ImportParseResponseDTO,
+    origin: ParseOrigin
+  ) => {
     setParsedResult(res);
+    setParseOrigin(origin);
+    setPromoteSecrets(true);
     const initial: Record<string, boolean> = {};
     for (const c of res.candidates ?? []) {
       initial[c.source_key] = c.default_action !== "skip";
@@ -202,18 +237,22 @@ export function Step2Servers({
     setSelectedSlugs(initial);
   };
 
-  const handleParseSource = async (sourceId: string) => {
+  const handleParseSource = async (src: LocalScanSourceDTO) => {
     setErrorMsg(null);
     setParsing(true);
     try {
       const res = await api.post<ImportParseResponseDTO>(
         "/api/v1/importers/parse",
         {
-          source_id: sourceId,
+          source_id: src.source_id,
           format: "auto",
         }
       );
-      applyParsedResponse(res);
+      applyParsedResponse(res, {
+        kind: "local_scan",
+        sourceId: src.source_id,
+        sourceLabel: src.display_name,
+      });
     } catch (err) {
       const msg =
         err instanceof ApiClientError ? err.message : "Failed to parse config.";
@@ -229,17 +268,22 @@ export function Step2Servers({
       setErrorMsg("Paste a JSON or TOML MCP configuration first.");
       return;
     }
+    const contentSnapshot = pasteContent;
     setErrorMsg(null);
     setParsing(true);
     try {
       const res = await api.post<ImportParseResponseDTO>(
         "/api/v1/importers/parse",
         {
-          content: pasteContent,
+          content: contentSnapshot,
           format: "auto",
         }
       );
-      applyParsedResponse(res);
+      applyParsedResponse(res, {
+        kind: "inline",
+        content: contentSnapshot,
+        sourceLabel: "pasted config",
+      });
     } catch (err) {
       const msg =
         err instanceof ApiClientError
@@ -252,33 +296,100 @@ export function Step2Servers({
     }
   };
 
+  const totalDetectedSecrets = (parsedResult?.candidates ?? []).reduce(
+    (sum, c) =>
+      selectedSlugs[c.source_key]
+        ? sum + (c.detected_secrets?.length ?? 0)
+        : sum,
+    0
+  );
+
   const handleCommitImport = async () => {
-    if (!parsedResult?.candidates || parsedResult.candidates.length === 0) return;
+    if (!parsedResult?.candidates || parsedResult.candidates.length === 0) {
+      return;
+    }
     setErrorMsg(null);
+
+    const createSecrets: Array<{ name: string; value: string }> = [];
+    const promoteLocalSecrets: Array<{
+      source_id: string;
+      source_key: string;
+      field: "env_refs" | "headers_refs";
+      key: string;
+      secret_name: string;
+    }> = [];
+    const seenSecretNames = new Set<string>();
 
     const items = parsedResult.candidates
       .filter((c: ImportCandidateDTO) => selectedSlugs[c.source_key])
-      .map((c: ImportCandidateDTO) => ({
-        action:
-          c.collision_status === "collision" && c.suggested_rename_slug
-            ? ("rename" as const)
-            : ("create" as const),
-        slug:
-          c.collision_status === "collision" && c.suggested_rename_slug
-            ? c.suggested_rename_slug
-            : c.slug,
-        display_name: c.display_name,
-        transport: c.transport,
-        command: c.command ?? null,
-        args: c.args ?? [],
-        cwd: c.cwd ?? null,
-        url: c.url ?? null,
-        env_refs: c.env_refs ?? {},
-        headers_refs: c.headers_refs ?? {},
-        session_mode: c.session_mode,
-        startup_mode: c.startup_mode,
-        enabled: true,
-      }));
+      .map((c: ImportCandidateDTO) => {
+        let envRefs = { ...(c.env_refs ?? {}) };
+        let headersRefs = { ...(c.headers_refs ?? {}) };
+
+        if (promoteSecrets && parseOrigin) {
+          for (const sec of c.detected_secrets ?? []) {
+            if (sec.already_in_vault) continue;
+            const trimmedName = sec.secret_name.trim();
+            if (!trimmedName) continue;
+
+            if (sec.field === "env_refs") {
+              envRefs = rewriteSecretRef(envRefs, sec.key, trimmedName);
+            } else {
+              headersRefs = rewriteSecretRef(headersRefs, sec.key, trimmedName);
+            }
+
+            if (seenSecretNames.has(trimmedName)) continue;
+
+            if (parseOrigin.kind === "local_scan") {
+              seenSecretNames.add(trimmedName);
+              promoteLocalSecrets.push({
+                source_id: parseOrigin.sourceId,
+                source_key: c.source_key,
+                field: sec.field,
+                key: sec.key,
+                secret_name: trimmedName,
+              });
+            } else {
+              const rawVal = extractSecretValueFromContent(
+                parseOrigin.content,
+                parsedResult.detected_format,
+                c.source_key,
+                sec.field,
+                sec.key,
+                sec.field === "env_refs"
+                  ? envRefs[sec.key]
+                  : headersRefs[sec.key]
+              );
+              if (rawVal !== null) {
+                seenSecretNames.add(trimmedName);
+                createSecrets.push({ name: trimmedName, value: rawVal });
+              }
+            }
+          }
+        }
+
+        return {
+          action:
+            c.collision_status === "collision" && c.suggested_rename_slug
+              ? ("rename" as const)
+              : ("create" as const),
+          slug:
+            c.collision_status === "collision" && c.suggested_rename_slug
+              ? c.suggested_rename_slug
+              : c.slug,
+          display_name: c.display_name,
+          transport: c.transport,
+          command: c.command ?? null,
+          args: c.args ?? [],
+          cwd: c.cwd ?? null,
+          url: c.url ?? null,
+          env_refs: envRefs,
+          headers_refs: headersRefs,
+          session_mode: c.session_mode,
+          startup_mode: c.startup_mode,
+          enabled: true,
+        };
+      });
 
     if (items.length === 0) {
       setErrorMsg("Select at least one candidate server to import.");
@@ -291,14 +402,39 @@ export function Step2Servers({
         "/api/v1/importers/commit",
         {
           items,
-          create_secrets: [],
-          promote_local_secrets: [],
+          create_secrets: createSecrets,
+          promote_local_secrets: promoteLocalSecrets,
           test_before_import: false,
           commit_on_test_failure: true,
         }
       );
-      pushToast(`Imported ${res.imported_count} ${res.imported_count === 1 ? "server" : "servers"}`);
+      const failedItems = (res.results ?? []).filter(
+        (r) => r.status === "failed"
+      );
+      const failedCount = Math.max(res.failed_count ?? 0, failedItems.length);
+
+      if (failedCount > 0) {
+        const details = failedItems
+          .map((r) => `${r.slug}${r.error ? ` (${r.error})` : ""}`)
+          .join(", ");
+        const summary = details
+          ? `Failed to import ${failedCount} ${failedCount === 1 ? "server" : "servers"}: ${details}`
+          : `Failed to import ${failedCount} ${failedCount === 1 ? "server" : "servers"}.`;
+        setErrorMsg(summary);
+        pushToast(summary, "destructive");
+        if (res.imported_count > 0) {
+          await onServersChanged();
+        }
+        return;
+      }
+
+      pushToast(
+        `Imported ${res.imported_count} ${res.imported_count === 1 ? "server" : "servers"}`
+      );
+      // Clear raw pasted config and extracted secret references immediately.
       setParsedResult(null);
+      setParseOrigin(null);
+      setPasteContent("");
       await onServersChanged();
     } catch (err) {
       const msg =
@@ -310,13 +446,74 @@ export function Step2Servers({
     }
   };
 
+  const isStdio = draft.transport === "stdio";
+  const activeRefRows = isStdio ? draft.envRefs : draft.headersRefs;
+
+  const updateActiveRefRows = (
+    updater: (
+      rows: Array<{ key: string; ref: string }>
+    ) => Array<{ key: string; ref: string }>
+  ) => {
+    setDraft((prev) =>
+      prev.transport === "stdio"
+        ? { ...prev, envRefs: updater(prev.envRefs) }
+        : { ...prev, headersRefs: updater(prev.headersRefs) }
+    );
+  };
+
   return (
     <Card>
       <CardHeader className="border-b border-border/60">
-        <CardTitle>Step 2: Add servers</CardTitle>
-        <CardDescription>
-          Start from a quick template or import an existing Claude Desktop, Cursor, VS Code, OpenCode, or Codex config.
-        </CardDescription>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle>Step 2: Add servers</CardTitle>
+            <CardDescription className="mt-1">
+              Start from a quick template or import an existing Claude Desktop, Cursor, VS Code, OpenCode, or Codex config.
+            </CardDescription>
+          </div>
+          {method === "templates" ? (
+            <AgentPromptButton
+              label="Ask AI to add this server"
+              modalTitle="Add server from Step 2 draft with AI"
+              modalDescription="Pre-filled from your current template/custom draft (secret values redacted)."
+              buildPrompt={({ gatewayUrl, adminPat, shell }) =>
+                buildAddServerPrompt({
+                  gatewayUrl,
+                  adminPat,
+                  shell,
+                  server: {
+                    slug: slugify(draft.slug || draft.display_name) || null,
+                    display_name: draft.display_name.trim() || null,
+                    transport: draft.transport,
+                    command: isStdio ? draft.command.trim() || null : null,
+                    args: isStdio ? tokenizeCommandLine(draft.argsText) : [],
+                    url: !isStdio ? draft.url.trim() || null : null,
+                    env_refs: isStdio ? rowsToRecord(draft.envRefs) : {},
+                    headers_refs: !isStdio
+                      ? rowsToRecord(draft.headersRefs)
+                      : {},
+                    max_sessions: 3,
+                  },
+                })
+              }
+            />
+          ) : (
+            <AgentPromptButton
+              label="Ask AI to import servers"
+              modalTitle="Import existing MCP servers with AI"
+              modalDescription="Use mcp-for-mcp setup or the importer Admin API while keeping secrets write-only."
+              buildPrompt={({ gatewayUrl, adminPat, shell }) =>
+                buildImportServersPrompt({
+                  gatewayUrl,
+                  adminPat,
+                  shell,
+                  sourceLabel: parseOrigin?.sourceLabel ?? null,
+                  candidateCount: parsedResult?.candidates?.length ?? null,
+                })
+              }
+            />
+          )}
+        </div>
       </CardHeader>
 
       <CardContent className="space-y-6 pt-5">
@@ -339,6 +536,14 @@ export function Step2Servers({
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Templates
               </div>
+              {templatesFallback && (
+                <p
+                  role="status"
+                  className="rounded-md border border-status-degraded/30 bg-status-degraded/10 px-2.5 py-1.5 text-xs text-muted-foreground"
+                >
+                  Could not load server templates — using built-in templates.
+                </p>
+              )}
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
                 {templates.map((tpl) => {
                   const selected = draft.templateId === tpl.id;
@@ -355,12 +560,14 @@ export function Step2Servers({
                       )}
                     >
                       <div className="flex w-full items-center justify-between gap-2">
-                        <span className="text-sm font-medium">{tpl.display_name}</span>
+                        <span className="text-sm font-medium">
+                          {tpl.display_name}
+                        </span>
                         <Badge variant="outline" className="font-mono text-xs">
                           {tpl.transport}
                         </Badge>
                       </div>
-                      <p className="text-xs text-muted-foreground line-clamp-2">
+                      <p className="line-clamp-2 text-xs text-muted-foreground">
                         {tpl.description}
                       </p>
                     </button>
@@ -408,6 +615,7 @@ export function Step2Servers({
                   <Input
                     id="draft-slug"
                     mono
+                    maxLength={32}
                     value={draft.slug}
                     onChange={(e) => {
                       setSlugTouched(true);
@@ -436,7 +644,7 @@ export function Step2Servers({
                 </Select>
               </div>
 
-              {draft.transport === "stdio" ? (
+              {isStdio ? (
                 <div className="grid gap-3 sm:grid-cols-3">
                   <div className="space-y-1.5">
                     <Label htmlFor="draft-command">Command</Label>
@@ -445,19 +653,27 @@ export function Step2Servers({
                       mono
                       value={draft.command}
                       onChange={(e) =>
-                        setDraft((prev) => ({ ...prev, command: e.target.value }))
+                        setDraft((prev) => ({
+                          ...prev,
+                          command: e.target.value,
+                        }))
                       }
                       placeholder="npx"
                     />
                   </div>
                   <div className="space-y-1.5 sm:col-span-2">
-                    <Label htmlFor="draft-args">Arguments (quotes supported)</Label>
+                    <Label htmlFor="draft-args">
+                      Arguments (quotes supported)
+                    </Label>
                     <Input
                       id="draft-args"
                       mono
                       value={draft.argsText}
                       onChange={(e) =>
-                        setDraft((prev) => ({ ...prev, argsText: e.target.value }))
+                        setDraft((prev) => ({
+                          ...prev,
+                          argsText: e.target.value,
+                        }))
                       }
                       placeholder="-y @modelcontextprotocol/server-github"
                     />
@@ -481,71 +697,98 @@ export function Step2Servers({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium leading-none text-foreground">
-                    <KeyRound className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                    Environment variables (secret references, never raw secrets)
+                    <KeyRound
+                      className="h-3.5 w-3.5 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    {isStdio
+                      ? "Environment variables (secret references, never raw secrets)"
+                      : "HTTP headers (headers_refs, never raw secrets)"}
                   </span>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
                     onClick={() =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        envRefs: [...prev.envRefs, { key: "", ref: "${secret:secret_name}" }],
-                      }))
+                      updateActiveRefRows((rows) => [
+                        ...rows,
+                        {
+                          key: isStdio ? "" : "Authorization",
+                          ref: isStdio
+                            ? "${secret:secret_name}"
+                            : "Bearer ${secret:api_token}",
+                        },
+                      ])
                     }
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Add env var
+                    {isStdio ? "Add env var" : "Add header"}
                   </Button>
                 </div>
 
-                {draft.envRefs.length === 0 ? (
+                {activeRefRows.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
-                    No environment variables configured.
+                    {isStdio
+                      ? "No environment variables configured."
+                      : "No HTTP headers configured."}
                   </p>
                 ) : (
                   <div className="space-y-2">
-                    {draft.envRefs.map((row, idx) => (
+                    {activeRefRows.map((row, idx) => (
                       <div key={idx} className="flex items-center gap-2">
                         <Input
-                          aria-label={`Env key ${idx + 1}`}
+                          aria-label={
+                            isStdio
+                              ? `Env key ${idx + 1}`
+                              : `Header key ${idx + 1}`
+                          }
                           mono
                           value={row.key}
                           onChange={(e) =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              envRefs: prev.envRefs.map((r, i) =>
+                            updateActiveRefRows((rows) =>
+                              rows.map((r, i) =>
                                 i === idx ? { ...r, key: e.target.value } : r
-                              ),
-                            }))
+                              )
+                            )
                           }
-                          placeholder="ENV_VAR_NAME"
+                          placeholder={
+                            isStdio ? "ENV_VAR_NAME" : "Authorization"
+                          }
                         />
                         <Input
-                          aria-label={`Secret placeholder ${idx + 1}`}
+                          aria-label={
+                            isStdio
+                              ? `Secret placeholder ${idx + 1}`
+                              : `Header value ${idx + 1}`
+                          }
                           mono
                           value={row.ref}
                           onChange={(e) =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              envRefs: prev.envRefs.map((r, i) =>
+                            updateActiveRefRows((rows) =>
+                              rows.map((r, i) =>
                                 i === idx ? { ...r, ref: e.target.value } : r
-                              ),
-                            }))
+                              )
+                            )
                           }
-                          placeholder="${secret:secret_name}"
+                          placeholder={
+                            isStdio
+                              ? "${secret:secret_name}"
+                              : "Bearer ${secret:api_token}"
+                          }
                         />
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon"
-                          aria-label={`Remove env ref ${idx + 1}`}
+                          aria-label={
+                            isStdio
+                              ? `Remove env ref ${idx + 1}`
+                              : `Remove header ref ${idx + 1}`
+                          }
                           onClick={() =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              envRefs: prev.envRefs.filter((_, i) => i !== idx),
-                            }))
+                            updateActiveRefRows((rows) =>
+                              rows.filter((_, i) => i !== idx)
+                            )
                           }
                         >
                           <Trash2 className="h-4 w-4 text-muted-foreground" />
@@ -568,7 +811,9 @@ export function Step2Servers({
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-4">
               <div>
-                <h3 className="text-sm font-medium">Auto-detect local client configs</h3>
+                <h3 className="text-sm font-medium">
+                  Auto-detect local client configs
+                </h3>
                 <p className="text-xs text-muted-foreground">
                   Read-only scan of Claude Desktop, Cursor, VS Code, OpenCode, and Codex config paths.
                 </p>
@@ -602,9 +847,16 @@ export function Step2Servers({
                       >
                         <div className="space-y-0.5">
                           <div className="flex items-center gap-3">
-                            <span className="font-medium">{src.display_name}</span>
-                            <Badge variant={src.exists ? "healthy" : "outline"} className="tabular-nums">
-                              {src.exists ? `${src.server_count} servers` : "Not found"}
+                            <span className="font-medium">
+                              {src.display_name}
+                            </span>
+                            <Badge
+                              variant={src.exists ? "healthy" : "outline"}
+                              className="tabular-nums"
+                            >
+                              {src.exists
+                                ? `${src.server_count} servers`
+                                : "Not found"}
                             </Badge>
                           </div>
                           <div className="font-mono text-xs text-muted-foreground">
@@ -616,7 +868,7 @@ export function Step2Servers({
                           size="sm"
                           variant="secondary"
                           disabled={!src.exists || !src.readable || parsing}
-                          onClick={() => handleParseSource(src.source_id)}
+                          onClick={() => void handleParseSource(src)}
                         >
                           Parse
                         </Button>
@@ -636,7 +888,9 @@ export function Step2Servers({
                 mono
                 value={pasteContent}
                 onChange={(e) => setPasteContent(e.target.value)}
-                placeholder={'{\n  "mcpServers": {\n    "fetch": { "command": "uvx", "args": ["mcp-server-fetch"] }\n  }\n}'}
+                placeholder={
+                  '{\n  "mcpServers": {\n    "fetch": { "command": "uvx", "args": ["mcp-server-fetch"] }\n  }\n}'
+                }
               />
               <div className="flex justify-end">
                 <Button
@@ -685,30 +939,36 @@ export function Step2Servers({
                                 }))
                               }
                             />
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                              <span className="font-medium">{cand.display_name}</span>
-                              <span className="font-mono text-muted-foreground">
-                                {cand.slug}
-                              </span>
-                              <Badge variant="outline" className="font-mono text-xs">
-                                {cand.transport}
-                              </Badge>
-                              {cand.collision_status === "collision" && (
-                                <Badge variant="degraded">collision</Badge>
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <span className="font-medium">
+                                  {cand.display_name}
+                                </span>
+                                <span className="font-mono text-muted-foreground">
+                                  {cand.slug}
+                                </span>
+                                <Badge
+                                  variant="outline"
+                                  className="font-mono text-xs"
+                                >
+                                  {cand.transport}
+                                </Badge>
+                                {cand.collision_status === "collision" && (
+                                  <Badge variant="degraded">collision</Badge>
+                                )}
+                              </div>
+                              <div className="font-mono text-xs text-muted-foreground">
+                                {cand.transport === "stdio"
+                                  ? `${cand.command ?? ""} ${(cand.args ?? []).join(" ")}`
+                                  : cand.url}
+                              </div>
+                              {(cand.detected_secrets?.length ?? 0) > 0 && (
+                                <div className="text-xs text-status-degraded">
+                                  {cand.detected_secrets?.length} secret
+                                  reference(s) detected (redacted)
+                                </div>
                               )}
                             </div>
-                            <div className="font-mono text-xs text-muted-foreground">
-                              {cand.transport === "stdio"
-                                ? `${cand.command ?? ""} ${(cand.args ?? []).join(" ")}`
-                                : cand.url}
-                            </div>
-                            {(cand.detected_secrets?.length ?? 0) > 0 && (
-                              <div className="text-xs text-status-degraded">
-                                {cand.detected_secrets?.length} secret reference(s) detected (redacted)
-                              </div>
-                            )}
-                          </div>
                           </div>
                         </Label>
                       </div>
@@ -716,11 +976,29 @@ export function Step2Servers({
                   </div>
                 )}
 
+                {totalDetectedSecrets > 0 && (
+                  <Label className="flex cursor-pointer items-start gap-2 rounded-md border border-status-degraded/30 bg-status-degraded/10 px-3 py-2 text-xs font-normal">
+                    <Checkbox
+                      className="mt-0.5"
+                      checked={promoteSecrets}
+                      onChange={(e) => setPromoteSecrets(e.target.checked)}
+                    />
+                    <span>
+                      Encrypt and store {totalDetectedSecrets} detected secret
+                      {totalDetectedSecrets === 1 ? "" : "s"} in the gateway
+                      vault (values stay hidden and are cleared after import).
+                    </span>
+                  </Label>
+                )}
+
                 <div className="flex justify-end">
                   <Button
                     type="button"
                     onClick={handleCommitImport}
-                    disabled={committing || (parsedResult.candidates?.length ?? 0) === 0}
+                    disabled={
+                      committing ||
+                      (parsedResult.candidates?.length ?? 0) === 0
+                    }
                   >
                     {committing ? "Importing…" : "Import selected servers"}
                   </Button>

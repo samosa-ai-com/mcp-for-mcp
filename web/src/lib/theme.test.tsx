@@ -1,5 +1,6 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ThemeButton } from "@/components/ui/theme-button";
 import { useTheme } from "./theme";
 
 const STORAGE_KEY = "mfm-theme";
@@ -57,6 +58,7 @@ describe("useTheme", () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.restoreAllMocks();
     delete (window as { matchMedia?: unknown }).matchMedia;
     localStorage.clear();
@@ -164,5 +166,49 @@ describe("useTheme", () => {
       "change",
       expect.any(Function)
     );
+  });
+
+  it("keeps multiple ThemeButton instances synchronized with storage and DOM", () => {
+    installMatchMedia(false);
+    render(
+      <>
+        <ThemeButton />
+        <ThemeButton />
+      </>
+    );
+
+    const buttons = screen.getAllByRole("button", { name: /^Theme:/ });
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toHaveAttribute("aria-label", "Theme: System");
+    expect(buttons[1]).toHaveAttribute("aria-label", "Theme: System");
+
+    fireEvent.click(buttons[0]);
+    expect(buttons[0]).toHaveAttribute("aria-label", "Theme: Light");
+    expect(buttons[1]).toHaveAttribute("aria-label", "Theme: Light");
+    expect(localStorage.getItem(STORAGE_KEY)).toBe("light");
+    expect(document.documentElement).not.toHaveClass("dark");
+
+    fireEvent.click(buttons[1]);
+    expect(buttons[0]).toHaveAttribute("aria-label", "Theme: Dark");
+    expect(buttons[1]).toHaveAttribute("aria-label", "Theme: Dark");
+    expect(localStorage.getItem(STORAGE_KEY)).toBe("dark");
+    expect(document.documentElement).toHaveClass("dark");
+  });
+
+  it("syncs preference updates received via storage events", () => {
+    installMatchMedia(false);
+    const { result } = renderHook(() => useTheme());
+    expect(result.current.preference).toBe("system");
+
+    act(() => {
+      localStorage.setItem(STORAGE_KEY, "dark");
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: STORAGE_KEY, newValue: "dark" })
+      );
+    });
+
+    expect(result.current.preference).toBe("dark");
+    expect(result.current.theme).toBe("dark");
+    expect(document.documentElement).toHaveClass("dark");
   });
 });

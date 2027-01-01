@@ -1,5 +1,8 @@
 import { formatCommandArgs } from "@/lib/commandArgs";
+import { slugify } from "@/lib/slug";
 import type { ApiSchemas } from "@/lib/api";
+
+export { slugify };
 
 export type AuthStatusResponse = ApiSchemas["AuthStatusResponse"];
 export type SettingsResponseDTO = ApiSchemas["SettingsResponseDTO"];
@@ -36,6 +39,7 @@ export interface ServerDraft {
   argsText: string;
   url: string;
   envRefs: Array<{ key: string; ref: string }>;
+  headersRefs: Array<{ key: string; ref: string }>;
   hostLocalityNotice?: string | null;
 }
 
@@ -165,17 +169,12 @@ export const FALLBACK_TEMPLATES: ServerTemplateDTO[] = [
   },
 ];
 
-export function slugify(input: string): string {
-  return input
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
-}
-
 export function templateToDraft(tpl: ServerTemplateDTO): ServerDraft {
   const envRefs = Object.entries(tpl.env_refs ?? {}).map(([key, ref]) => ({
+    key,
+    ref,
+  }));
+  const headersRefs = Object.entries(tpl.headers_refs ?? {}).map(([key, ref]) => ({
     key,
     ref,
   }));
@@ -199,6 +198,7 @@ export function templateToDraft(tpl: ServerTemplateDTO): ServerDraft {
     argsText: formatCommandArgs(tpl.args ?? []),
     url: tpl.url ?? "",
     envRefs,
+    headersRefs,
     hostLocalityNotice: tpl.host_locality_notice ?? null,
   };
 }

@@ -77,6 +77,9 @@ export default function ImporterPage() {
   const [commitError, setCommitError] = useState<{ code: string; message: string } | null>(
     null
   );
+  const [rowErrorsBySourceKey, setRowErrorsBySourceKey] = useState<
+    Record<string, string[]>
+  >({});
   const [commitResponse, setCommitResponse] = useState<ImportCommitResponse | null>(null);
 
   const commitResultsBySlug = useMemo(() => {
@@ -86,6 +89,31 @@ export default function ImporterPage() {
     }
     return map;
   }, [commitResponse]);
+
+  function clearRowErrors(sourceKey: string) {
+    setRowErrorsBySourceKey((prev) => {
+      if (!(sourceKey in prev)) return prev;
+      const next = { ...prev };
+      delete next[sourceKey];
+      return next;
+    });
+  }
+
+  function resetReviewState() {
+    setParseOrigin(null);
+    setParseResult(null);
+    setRows([]);
+    setCommitError(null);
+    setRowErrorsBySourceKey({});
+    setCommitResponse(null);
+  }
+
+  function handleStartNewImport() {
+    resetReviewState();
+    setRawContent("");
+    setDroppedFileName(null);
+    setParseError(null);
+  }
 
   async function handleLocalScan() {
     setIsScanning(true);
@@ -103,8 +131,7 @@ export default function ImporterPage() {
   async function handleParseSource(source: LocalScanSource) {
     setParsingSourceId(source.source_id);
     setParseError(null);
-    setCommitError(null);
-    setCommitResponse(null);
+    resetReviewState();
     try {
       const payload: ImportParseRequest = {
         source_id: source.source_id,
@@ -123,6 +150,7 @@ export default function ImporterPage() {
       setParseResult(res);
       setRows(buildRowStates(res.candidates ?? []));
     } catch (err) {
+      resetReviewState();
       setParseError(toErrorPair(err, "Failed to parse local config."));
     } finally {
       setParsingSourceId(null);
@@ -133,8 +161,7 @@ export default function ImporterPage() {
     if (!rawContent.trim()) return;
     setIsParsingInline(true);
     setParseError(null);
-    setCommitError(null);
-    setCommitResponse(null);
+    resetReviewState();
     try {
       const payload: ImportParseRequest = {
         content: rawContent,
@@ -150,6 +177,7 @@ export default function ImporterPage() {
       setRawContent("");
       setDroppedFileName(null);
     } catch (err) {
+      resetReviewState();
       setParseError(toErrorPair(err, "Failed to parse configuration."));
     } finally {
       setIsParsingInline(false);
@@ -161,15 +189,12 @@ export default function ImporterPage() {
     setDroppedFileName(null);
     setParseError(null);
     if (parseOrigin?.kind === "inline") {
-      setParseOrigin(null);
-      setParseResult(null);
-      setRows([]);
-      setCommitResponse(null);
-      setCommitError(null);
+      resetReviewState();
     }
   }
 
   function handleActionChange(sourceKey: string, action: RowAction) {
+    clearRowErrors(sourceKey);
     setRows((prev) =>
       prev.map((row) =>
         row.candidate.source_key === sourceKey ? { ...row, action } : row
@@ -178,6 +203,7 @@ export default function ImporterPage() {
   }
 
   function handleRenameSlugChange(sourceKey: string, nextSlug: string) {
+    clearRowErrors(sourceKey);
     setRows((prev) =>
       prev.map((row) =>
         row.candidate.source_key === sourceKey
@@ -188,6 +214,7 @@ export default function ImporterPage() {
   }
 
   function handleToggleSecretPromote(sourceKey: string, secretId: string) {
+    clearRowErrors(sourceKey);
     setRows((prev) =>
       prev.map((row) =>
         row.candidate.source_key === sourceKey
@@ -207,6 +234,7 @@ export default function ImporterPage() {
     secretId: string,
     nextName: string
   ) {
+    clearRowErrors(sourceKey);
     setRows((prev) =>
       prev.map((row) =>
         row.candidate.source_key === sourceKey
@@ -222,88 +250,124 @@ export default function ImporterPage() {
   }
 
   async function handleCommit(testBeforeImport: boolean) {
-    if (!parseResult || !parseOrigin) return;
-    setIsCommitting(true);
+    if (!parseResult || !parseOrigin || commitResponse) return;
     setCommitError(null);
+    setRowErrorsBySourceKey({});
 
-    try {
-      const createSecrets: NonNullable<ImportCommitRequest["create_secrets"]> = [];
-      const promoteLocalSecrets: NonNullable<
-        ImportCommitRequest["promote_local_secrets"]
-      > = [];
-      const seenSecretNames = new Set<string>();
+    const createSecrets: NonNullable<ImportCommitRequest["create_secrets"]> = [];
+    const promoteLocalSecrets: NonNullable<
+      ImportCommitRequest["promote_local_secrets"]
+    > = [];
+    const seenSecretNames = new Set<string>();
+    const nextRowErrors: Record<string, string[]> = {};
 
-      const items: ImportCommitItem[] = rows.map((row) => {
-        const { candidate, action, renameSlug, secrets } = row;
-        let envRefs = { ...(candidate.env_refs ?? {}) };
-        let headersRefs = { ...(candidate.headers_refs ?? {}) };
+    const addRowError = (sourceKey: string, message: string) => {
+      nextRowErrors[sourceKey] = [...(nextRowErrors[sourceKey] ?? []), message];
+    };
 
-        if (action !== "skip") {
-          for (const sec of secrets) {
-            if (!sec.promote) continue;
-            const trimmedName = sec.secretName.trim();
-            if (!trimmedName) continue;
+    const items: ImportCommitItem[] = rows.map((row) => {
+      const { candidate, action, renameSlug, secrets } = row;
+      let envRefs = { ...(candidate.env_refs ?? {}) };
+      let headersRefs = { ...(candidate.headers_refs ?? {}) };
 
-            if (trimmedName !== sec.originalSecretName) {
-              if (sec.field === "env_refs") {
-                envRefs = rewriteSecretRef(envRefs, sec.key, trimmedName);
-              } else {
-                headersRefs = rewriteSecretRef(headersRefs, sec.key, trimmedName);
-              }
+      if (action === "rename" && !renameSlug.trim()) {
+        addRowError(candidate.source_key, "Slug is required when renaming.");
+      }
+
+      if (action !== "skip") {
+        for (const sec of secrets) {
+          if (!sec.promote) continue;
+          const trimmedName = sec.secretName.trim();
+          if (!trimmedName) {
+            addRowError(
+              candidate.source_key,
+              `Enter a secret name for "${sec.key}" or uncheck "Save in Secrets".`
+            );
+            continue;
+          }
+
+          if (trimmedName !== sec.originalSecretName) {
+            if (sec.field === "env_refs") {
+              envRefs = rewriteSecretRef(envRefs, sec.key, trimmedName);
+            } else {
+              headersRefs = rewriteSecretRef(headersRefs, sec.key, trimmedName);
             }
+          }
 
+          if (parseOrigin.kind === "local_scan") {
             if (!seenSecretNames.has(trimmedName)) {
-              if (parseOrigin.kind === "local_scan") {
-                seenSecretNames.add(trimmedName);
-                promoteLocalSecrets.push({
-                  source_id: parseOrigin.sourceId,
-                  source_key: candidate.source_key,
-                  field: sec.field,
-                  key: sec.key,
-                  secret_name: trimmedName,
-                });
-              } else {
-                const rawSecretVal = extractSecretValueFromContent(
-                  parseOrigin.content,
-                  parseResult.detected_format,
-                  candidate.source_key,
-                  sec.field,
-                  sec.key
-                );
-                if (rawSecretVal !== null) {
-                  seenSecretNames.add(trimmedName);
-                  createSecrets.push({
-                    name: trimmedName,
-                    value: rawSecretVal,
-                  });
-                }
-              }
+              seenSecretNames.add(trimmedName);
+              promoteLocalSecrets.push({
+                source_id: parseOrigin.sourceId,
+                source_key: candidate.source_key,
+                field: sec.field,
+                key: sec.key,
+                secret_name: trimmedName,
+              });
+            }
+          } else {
+            const candidateRef =
+              sec.field === "env_refs"
+                ? candidate.env_refs?.[sec.key]
+                : candidate.headers_refs?.[sec.key];
+            const rawSecretVal = extractSecretValueFromContent(
+              parseOrigin.content,
+              parseResult.detected_format,
+              candidate.source_key,
+              sec.field,
+              sec.key,
+              candidateRef
+            );
+            if (rawSecretVal === null) {
+              addRowError(
+                candidate.source_key,
+                `Could not extract secret value for "${sec.key}" (${trimmedName}) from the pasted config. Uncheck "Save in Secrets" or re-parse the config before importing.`
+              );
+              continue;
+            }
+            if (!seenSecretNames.has(trimmedName)) {
+              seenSecretNames.add(trimmedName);
+              createSecrets.push({
+                name: trimmedName,
+                value: rawSecretVal,
+              });
             }
           }
         }
+      }
 
-        const effectiveSlug =
-          action === "rename"
-            ? renameSlug.trim() || candidate.slug
-            : candidate.slug;
+      const effectiveSlug =
+        action === "rename" ? renameSlug.trim() : candidate.slug;
 
-        return {
-          action,
-          slug: effectiveSlug,
-          display_name: candidate.display_name,
-          transport: candidate.transport,
-          command: candidate.command ?? null,
-          args: candidate.args ?? [],
-          cwd: candidate.cwd ?? null,
-          env_refs: envRefs,
-          url: candidate.url ?? null,
-          headers_refs: headersRefs,
-          session_mode: candidate.session_mode,
-          startup_mode: candidate.startup_mode,
-          enabled: true,
-        };
+      return {
+        action,
+        slug: effectiveSlug,
+        display_name: candidate.display_name,
+        transport: candidate.transport,
+        command: candidate.command ?? null,
+        args: candidate.args ?? [],
+        cwd: candidate.cwd ?? null,
+        env_refs: envRefs,
+        url: candidate.url ?? null,
+        headers_refs: headersRefs,
+        session_mode: candidate.session_mode,
+        startup_mode: candidate.startup_mode,
+        enabled: true,
+      };
+    });
+
+    if (Object.keys(nextRowErrors).length > 0) {
+      setRowErrorsBySourceKey(nextRowErrors);
+      setCommitError({
+        code: "VALIDATION_ERROR",
+        message:
+          "Resolve the highlighted row issues before importing so no invalid slugs or missing secret references are created.",
       });
+      return;
+    }
 
+    setIsCommitting(true);
+    try {
       const payload: ImportCommitRequest = {
         items,
         create_secrets: createSecrets,
@@ -383,17 +447,22 @@ export default function ImporterPage() {
           warnings={parseResult.warnings ?? []}
           rows={rows}
           isCommitting={isCommitting}
+          isCommitted={Boolean(commitResponse)}
           commitError={commitError}
+          rowErrorsBySourceKey={rowErrorsBySourceKey}
           commitResultsBySlug={commitResultsBySlug}
           onActionChange={handleActionChange}
           onRenameSlugChange={handleRenameSlugChange}
           onToggleSecretPromote={handleToggleSecretPromote}
           onSecretNameChange={handleSecretNameChange}
           onCommit={handleCommit}
+          onReset={handleStartNewImport}
         />
       )}
 
-      {commitResponse && <CommitSummary response={commitResponse} />}
+      {commitResponse && (
+        <CommitSummary response={commitResponse} onReset={handleStartNewImport} />
+      )}
     </div>
   );
 }
