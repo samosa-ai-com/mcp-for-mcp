@@ -216,10 +216,8 @@ export function Step1Network({
             <AgentPromptButton
               label="Copy network & install prompt"
               modalTitle="Install and configure network with AI"
-              modalDescription="Pre-filled with your Step 1 exposure, port, allowed hosts, and password status."
+              modalDescription="Minimal prompt seeded with your Step 1 settings as starting context. Your AI agent will confirm choices and ask questions before making changes."
               showBootstrapModes
-              showSetupOptions
-              defaultSetupOptionsExpanded
               initialBootstrapMode="install-local"
               candidateGatewayUrls={candidateUrls}
               authRequired={passwordAlreadySet || mode === "lan"}

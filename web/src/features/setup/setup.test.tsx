@@ -1332,4 +1332,68 @@ describe("SetupPage wizard", () => {
     const promptArea = screen.getByLabelText("Generated AI agent prompt") as HTMLTextAreaElement;
     expect(promptArea.value).toContain("https://my-box.ts.net");
   });
+
+  it("opens minimal AI setup prompt modals without Setup options wall while keeping wizard context defaults", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "cookie",
+            authenticated: true,
+            lan_mode_enabled: true,
+            password_set: true,
+            password_updated_at: "2026-12-16T00:00:00Z",
+            session: null,
+            setup_completed: false,
+          });
+        }
+        if (url === "/api/v1/settings") {
+          return jsonResponse(
+            createMockSettings({
+              lan_mode_enabled: true,
+              bind_host: "0.0.0.0",
+              bind_port: 9009,
+              network_info: {
+                ...createMockSettings().network_info,
+                password_set: true,
+                candidate_urls: [
+                  { kind: "loopback", label: "Localhost", url: "http://127.0.0.1:9009" },
+                  { kind: "lan_ip", label: "Tailscale (tailscale0)", url: "http://100.64.12.34:9009" },
+                ],
+              },
+            })
+          );
+        }
+        if (url === "/api/v1/servers") {
+          return jsonResponse({ items: [createMockServer("srv-1", "github", "GitHub")], total: 1 });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+
+    for (const buttonName of ["Ask AI to run setup", "Copy network & install prompt"]) {
+      fireEvent.click(screen.getByRole("button", { name: buttonName }));
+      const preview = (await screen.findByLabelText(
+        "Generated AI agent prompt"
+      )) as HTMLTextAreaElement;
+      expect(screen.queryByText("Setup options")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "cursor" })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Grant all (--grant-all)" })
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Copy prompt" })).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Tailscale (tailscale0): http://100.64.12.34:9009" })
+      ).toBeInTheDocument();
+      expect(preview.value).toContain("Step 0 — Before you start: inspect & interview the user");
+      expect(preview.value).toContain("LAN Access Configuration");
+      expect(preview.value).toContain("9009");
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    }
+  });
 });

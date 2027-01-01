@@ -4,8 +4,6 @@ import {
   AlertTriangle,
   Bot,
   Check,
-  ChevronDown,
-  ChevronUp,
   Copy,
   Eye,
   EyeOff,
@@ -17,7 +15,6 @@ import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
 import {
   ADMIN_PAT_PLACEHOLDER,
   CLIENT_TOKEN_PLACEHOLDER,
-  SUPPORTED_CLIENTS,
   detectDefaultPromptShell,
   getDefaultGatewayUrl,
   type BootstrapMode,
@@ -26,10 +23,8 @@ import {
 import { copyToClipboard } from "@/lib/clipboard";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { Checkbox, Input, Label, Select, Textarea } from "@/components/ui/field";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Tabs } from "@/components/ui/tabs";
 import { pushToast } from "@/components/ui/toast";
 
@@ -90,7 +85,9 @@ export interface AgentPromptModalProps {
   candidateGatewayUrls?: CandidateGatewayUrl[];
   showBootstrapModes?: boolean;
   initialBootstrapMode?: BootstrapMode;
+  /** @deprecated Ignored; setup prompts are minimal and let the AI agent ask questions. */
   showSetupOptions?: boolean;
+  /** @deprecated Ignored; setup prompts are minimal and let the AI agent ask questions. */
   defaultSetupOptionsExpanded?: boolean;
   showShellSelector?: boolean;
   showClientTokenField?: boolean;
@@ -125,14 +122,12 @@ export function AgentPromptModal({
   open,
   onClose,
   title = "Prompt for your AI agent",
-  description = "Copy this prompt into Claude Code, Codex, Cursor, OpenCode, or another coding agent.",
+  description = "Copy this minimal prompt into Claude Code, Codex, Cursor, OpenCode, or another coding agent. The agent will inspect your setup and ask relevant questions before making changes.",
   buildPrompt,
   defaultGatewayUrl,
   candidateGatewayUrls,
   showBootstrapModes = false,
   initialBootstrapMode = "both",
-  showSetupOptions = false,
-  defaultSetupOptionsExpanded = false,
   showShellSelector = true,
   showClientTokenField = false,
   initialClientToken = "",
@@ -147,11 +142,8 @@ export function AgentPromptModal({
   const patInputId = useId();
   const clientTokenInputId = useId();
   const ttlSelectId = useId();
+  const shellSelectId = useId();
   const previewId = useId();
-  const portInputId = useId();
-  const serverNameId = useId();
-  const machineSlugId = useId();
-  const agentSlugId = useId();
 
   const resolvedDefaultUrl =
     initialOptions?.gatewayUrl ?? defaultGatewayUrl ?? getDefaultGatewayUrl();
@@ -172,42 +164,8 @@ export function AgentPromptModal({
   const [shell, setShell] = useState<PromptShell>(
     () => initialOptions?.shell ?? detectDefaultPromptShell()
   );
-  const [useSetupCommand, setUseSetupCommand] = useState(
-    initialOptions?.useSetupCommand ?? true
-  );
-  const [installService, setInstallService] = useState(
-    initialOptions?.installService ?? true
-  );
-  const [importLocalServers, setImportLocalServers] = useState(
-    initialOptions?.importLocalServers ?? true
-  );
-  const [keepOriginals, setKeepOriginals] = useState(
-    initialOptions?.keepOriginals ?? false
-  );
-  const [lanMode, setLanMode] = useState(initialOptions?.lanMode ?? false);
   const [bindPort, setBindPort] = useState(
     initialOptions?.bindPort ?? getDefaultPort(resolvedDefaultUrl)
-  );
-  const [clientIds, setClientIds] = useState<string[]>(
-    initialOptions?.clientIds ?? []
-  );
-  const [grantAll, setGrantAll] = useState(initialOptions?.grantAll ?? true);
-  const [serverName, setServerName] = useState(
-    initialOptions?.serverName ?? ""
-  );
-  const [machineSlug, setMachineSlug] = useState(
-    initialOptions?.machineSlug ?? ""
-  );
-  const [agentSlug, setAgentSlug] = useState(initialOptions?.agentSlug ?? "");
-  const [setupExpanded, setSetupExpanded] = useState(
-    defaultSetupOptionsExpanded
-  );
-  const [advancedExpanded, setAdvancedExpanded] = useState(
-    Boolean(
-      initialOptions?.serverName ||
-        initialOptions?.machineSlug ||
-        initialOptions?.agentSlug
-    )
   );
 
   const [creatingPat, setCreatingPat] = useState(false);
@@ -223,7 +181,6 @@ export function AgentPromptModal({
     defaultGatewayUrl,
     initialBootstrapMode,
     defaultTtlHours,
-    defaultSetupOptionsExpanded,
     initialClientToken,
     initialOptions,
   });
@@ -234,7 +191,6 @@ export function AgentPromptModal({
       defaultGatewayUrl,
       initialBootstrapMode,
       defaultTtlHours,
-      defaultSetupOptionsExpanded,
       initialClientToken,
       initialOptions,
     };
@@ -268,25 +224,7 @@ export function AgentPromptModal({
         latest.initialOptions?.bootstrapMode ?? latest.initialBootstrapMode
       );
       setShell(latest.initialOptions?.shell ?? detectDefaultPromptShell());
-      setUseSetupCommand(latest.initialOptions?.useSetupCommand ?? true);
-      setInstallService(latest.initialOptions?.installService ?? true);
-      setImportLocalServers(latest.initialOptions?.importLocalServers ?? true);
-      setKeepOriginals(latest.initialOptions?.keepOriginals ?? false);
-      setLanMode(latest.initialOptions?.lanMode ?? false);
       setBindPort(latest.initialOptions?.bindPort ?? getDefaultPort(nextUrl));
-      setClientIds(latest.initialOptions?.clientIds ?? []);
-      setGrantAll(latest.initialOptions?.grantAll ?? true);
-      setServerName(latest.initialOptions?.serverName ?? "");
-      setMachineSlug(latest.initialOptions?.machineSlug ?? "");
-      setAgentSlug(latest.initialOptions?.agentSlug ?? "");
-      setSetupExpanded(latest.defaultSetupOptionsExpanded);
-      setAdvancedExpanded(
-        Boolean(
-          latest.initialOptions?.serverName ||
-            latest.initialOptions?.machineSlug ||
-            latest.initialOptions?.agentSlug
-        )
-      );
       setIncludeInitialClientToken(Boolean(latest.initialClientToken));
       setClientToken(latest.initialClientToken || "");
       setTtlHours(latest.defaultTtlHours);
@@ -304,7 +242,17 @@ export function AgentPromptModal({
   }, [open]);
 
   const isHttpsUrl = gatewayUrl.trim().toLowerCase().startsWith("https://");
-  const effectiveUseSetupCommand = isHttpsUrl ? false : useSetupCommand;
+  const defaultUseSetupCommand = initialOptions?.useSetupCommand ?? true;
+  const effectiveUseSetupCommand = isHttpsUrl ? false : defaultUseSetupCommand;
+  const defaultInstallService = initialOptions?.installService ?? true;
+  const defaultImportLocalServers = initialOptions?.importLocalServers ?? true;
+  const defaultKeepOriginals = initialOptions?.keepOriginals ?? false;
+  const defaultLanMode = initialOptions?.lanMode ?? false;
+  const defaultClientIds = initialOptions?.clientIds;
+  const defaultGrantAll = initialOptions?.grantAll ?? true;
+  const defaultServerName = initialOptions?.serverName ?? "";
+  const defaultMachineSlug = initialOptions?.machineSlug ?? "";
+  const defaultAgentSlug = initialOptions?.agentSlug ?? "";
 
   const promptText = useMemo(
     () =>
@@ -315,16 +263,16 @@ export function AgentPromptModal({
         bootstrapMode,
         shell,
         useSetupCommand: effectiveUseSetupCommand,
-        installService,
-        importLocalServers,
-        keepOriginals,
-        lanMode,
+        installService: defaultInstallService,
+        importLocalServers: defaultImportLocalServers,
+        keepOriginals: defaultKeepOriginals,
+        lanMode: defaultLanMode,
         bindPort,
-        clientIds,
-        grantAll,
-        serverName,
-        machineSlug,
-        agentSlug,
+        clientIds: defaultClientIds ?? [],
+        grantAll: defaultGrantAll,
+        serverName: defaultServerName,
+        machineSlug: defaultMachineSlug,
+        agentSlug: defaultAgentSlug,
       }),
     [
       buildPrompt,
@@ -335,26 +283,20 @@ export function AgentPromptModal({
       bootstrapMode,
       shell,
       effectiveUseSetupCommand,
-      installService,
-      importLocalServers,
-      keepOriginals,
-      lanMode,
+      defaultInstallService,
+      defaultImportLocalServers,
+      defaultKeepOriginals,
+      defaultLanMode,
       bindPort,
-      clientIds,
-      grantAll,
-      serverName,
-      machineSlug,
-      agentSlug,
+      defaultClientIds,
+      defaultGrantAll,
+      defaultServerName,
+      defaultMachineSlug,
+      defaultAgentSlug,
     ]
   );
 
   if (!open) return null;
-
-  function toggleClientId(id: string) {
-    setClientIds((prev) =>
-      prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]
-    );
-  }
 
   async function handleCreatePat() {
     if (creatingPat) return;
@@ -421,28 +363,6 @@ export function AgentPromptModal({
 
   const hasPat = Boolean(adminPat.trim());
   const hasClientToken = Boolean(clientToken.trim());
-  const summaryPills: string[] = [];
-  if (showSetupOptions) {
-    summaryPills.push(
-      effectiveUseSetupCommand && bootstrapMode !== "connect-existing"
-        ? "Setup CLI"
-        : "Onboard CLI"
-    );
-    summaryPills.push(`${lanMode ? "LAN" : "Local"} :${bindPort}`);
-    summaryPills.push(grantAll ? "Grant all" : "Least privilege");
-    if (clientIds.length > 0) {
-      summaryPills.push(`${clientIds.length} client(s)`);
-    }
-  }
-  if (showShellSelector) {
-    summaryPills.push(
-      shell === "powershell"
-        ? "PowerShell"
-        : shell === "both"
-          ? "sh + PowerShell"
-          : "sh"
-    );
-  }
 
   const modalContent = (
     <div
@@ -485,7 +405,7 @@ export function AgentPromptModal({
 
         {/* Body */}
         <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3 sm:space-y-3.5 sm:px-5 sm:py-4">
-          {/* Zone 1: Goal & Platform bar */}
+          {/* Zone 1: Setup mode */}
           {showBootstrapModes && (
             <div className="space-y-1.5">
               <span className="block text-xs font-medium text-muted-foreground">
@@ -503,21 +423,7 @@ export function AgentPromptModal({
             </div>
           )}
 
-          {showShellSelector && (
-            <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-muted-foreground">
-                Shell / platform
-              </span>
-              <SegmentedControl
-                label="Shell syntax"
-                value={shell}
-                onValueChange={setShell}
-                options={SHELL_OPTIONS}
-              />
-            </div>
-          )}
-
-          {/* Zone 2: Gateway URL & Setup options */}
+          {/* Zone 2: Gateway URL */}
           <div className="space-y-1.5">
             <Label htmlFor={gatewayUrlId} className="block">
               Gateway URL
@@ -553,225 +459,6 @@ export function AgentPromptModal({
               </div>
             )}
           </div>
-
-          {showSetupOptions && (
-            <div className="rounded-lg border border-border bg-muted/20">
-              <button
-                type="button"
-                aria-expanded={setupExpanded}
-                onClick={() => setSetupExpanded((prev) => !prev)}
-                className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-semibold text-foreground"
-              >
-                <span>Setup options</span>
-                {setupExpanded ? (
-                  <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                )}
-              </button>
-
-              {setupExpanded && (
-                <div className="space-y-4 border-t border-border/60 px-3.5 py-3 text-xs">
-                  {bootstrapMode !== "connect-existing" && (
-                    <div className="space-y-2">
-                      <Label className="flex cursor-pointer items-start gap-2 font-normal">
-                        <Checkbox
-                          className="mt-0.5"
-                          disabled={isHttpsUrl}
-                          checked={!isHttpsUrl && useSetupCommand && installService}
-                          onChange={(e) => {
-                            const checked = e.target.checked;
-                            setUseSetupCommand(checked);
-                            setInstallService(checked);
-                            setImportLocalServers(checked);
-                          }}
-                        />
-                        <span>
-                          Install as background service &amp; import existing
-                          local app servers (
-                          <code className="font-mono">mcp-for-mcp setup</code>)
-                          {isHttpsUrl && (
-                            <span className="mt-0.5 block text-muted-foreground">
-                              HTTPS gateways use serve + onboard (setup is local
-                              HTTP only).
-                            </span>
-                          )}
-                        </span>
-                      </Label>
-
-                      {!isHttpsUrl && useSetupCommand && importLocalServers && (
-                        <Label className="ml-6 flex cursor-pointer items-start gap-2 font-normal text-muted-foreground">
-                          <Checkbox
-                            className="mt-0.5"
-                            checked={keepOriginals}
-                            onChange={(e) => setKeepOriginals(e.target.checked)}
-                          />
-                          <span>
-                            Keep original server entries in local apps (
-                            <code className="font-mono">--keep-originals</code>)
-                          </span>
-                        </Label>
-                      )}
-
-                      <div className="flex flex-wrap items-center gap-3 pt-1">
-                        <div className="space-y-1">
-                          <span className="block text-xs font-medium text-muted-foreground">
-                            Exposure
-                          </span>
-                          <SegmentedControl
-                            label="Network exposure"
-                            value={lanMode ? "lan" : "local"}
-                            onValueChange={(v) => setLanMode(v === "lan")}
-                            options={[
-                              { value: "local", label: "Local only" },
-                              { value: "lan", label: "LAN (0.0.0.0)" },
-                            ]}
-                          />
-                        </div>
-                        <div className="w-28 space-y-1">
-                          <Label htmlFor={portInputId}>Port</Label>
-                          <Input
-                            id={portInputId}
-                            type="number"
-                            min={1}
-                            max={65535}
-                            controlSize="sm"
-                            mono
-                            value={bindPort}
-                            onChange={(e) => {
-                              const parsed = Number.parseInt(
-                                e.target.value,
-                                10
-                              );
-                              if (
-                                Number.isFinite(parsed) &&
-                                parsed >= 1 &&
-                                parsed <= 65535
-                              ) {
-                                setBindPort(parsed);
-                              }
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-medium text-foreground">
-                        Target clients
-                      </span>
-                      {clientIds.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setClientIds([])}
-                          className="text-xs text-primary underline"
-                        >
-                          All detected
-                        </button>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {SUPPORTED_CLIENTS.map((cid) => {
-                        const active = clientIds.includes(cid);
-                        return (
-                          <button
-                            key={cid}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => toggleClientId(cid)}
-                            className={cn(
-                              "rounded-md border px-2 py-1 font-mono text-xs transition-colors",
-                              active
-                                ? "border-primary bg-primary-action text-primary-foreground"
-                                : "border-border bg-card text-muted-foreground hover:text-foreground"
-                            )}
-                          >
-                            {cid}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <span className="block font-medium text-foreground">
-                      Permission policy
-                    </span>
-                    <SegmentedControl
-                      label="Permission policy"
-                      value={grantAll ? "grant_all" : "least_privilege"}
-                      onValueChange={(v) => setGrantAll(v === "grant_all")}
-                      options={[
-                        {
-                          value: "grant_all",
-                          label: "Grant all (--grant-all)",
-                        },
-                        {
-                          value: "least_privilege",
-                          label: "Least privilege (deny-by-default)",
-                        },
-                      ]}
-                    />
-                  </div>
-
-                  <div>
-                    <button
-                      type="button"
-                      aria-expanded={advancedExpanded}
-                      onClick={() => setAdvancedExpanded((prev) => !prev)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-                    >
-                      {advancedExpanded ? (
-                        <ChevronUp className="h-3.5 w-3.5" />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      )}
-                      Advanced slugs &amp; entry name
-                    </button>
-                    {advancedExpanded && (
-                      <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                        <div className="space-y-1">
-                          <Label htmlFor={serverNameId}>Server entry name</Label>
-                          <Input
-                            id={serverNameId}
-                            controlSize="sm"
-                            mono
-                            value={serverName}
-                            onChange={(e) => setServerName(e.target.value)}
-                            placeholder="mcp-for-mcp"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <Label htmlFor={machineSlugId}>Machine slug</Label>
-                          <Input
-                            id={machineSlugId}
-                            controlSize="sm"
-                            mono
-                            value={machineSlug}
-                            onChange={(e) => setMachineSlug(e.target.value)}
-                            placeholder="my-workstation"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <Label htmlFor={agentSlugId}>Agent slug</Label>
-                          <Input
-                            id={agentSlugId}
-                            controlSize="sm"
-                            mono
-                            value={agentSlug}
-                            onChange={(e) => setAgentSlug(e.target.value)}
-                            placeholder="claude-desktop"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
 
           {/* Zone 3: Auth (in-memory only) */}
           <div className="space-y-2 rounded-lg border border-border bg-muted/25 p-3 sm:p-3.5">
@@ -981,19 +668,38 @@ export function AgentPromptModal({
           {/* Zone 4: Live preview */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label htmlFor={previewId}>Prompt preview</Label>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {summaryPills.map((pill) => (
-                  <Badge key={pill} variant="outline" className="text-xs">
-                    {pill}
-                  </Badge>
-                ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <Label htmlFor={previewId}>Prompt preview</Label>
                 {!hasPat && (
                   <span className="text-xs text-muted-foreground">
                     Uses <code className="font-mono">{ADMIN_PAT_PLACEHOLDER}</code>
                   </span>
                 )}
               </div>
+              {showShellSelector && (
+                <div className="flex items-center gap-1.5">
+                  <Label
+                    htmlFor={shellSelectId}
+                    className="text-xs font-normal text-muted-foreground"
+                  >
+                    Shell
+                  </Label>
+                  <Select
+                    id={shellSelectId}
+                    value={shell}
+                    onChange={(e) => setShell(e.target.value as PromptShell)}
+                    aria-label="Shell syntax"
+                    controlSize="sm"
+                    className="w-auto"
+                  >
+                    {SHELL_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
             </div>
             <Textarea
               id={previewId}
@@ -1060,7 +766,9 @@ export interface AgentPromptButtonProps {
   candidateGatewayUrls?: CandidateGatewayUrl[];
   showBootstrapModes?: boolean;
   initialBootstrapMode?: BootstrapMode;
+  /** @deprecated Ignored; setup prompts are minimal and let the AI agent ask questions. */
   showSetupOptions?: boolean;
+  /** @deprecated Ignored; setup prompts are minimal and let the AI agent ask questions. */
   defaultSetupOptionsExpanded?: boolean;
   showShellSelector?: boolean;
   showClientTokenField?: boolean;

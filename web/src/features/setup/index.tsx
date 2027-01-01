@@ -191,10 +191,8 @@ export default function SetupPage() {
                 variant="outline"
                 size="sm"
                 modalTitle="Install and connect with your AI agent"
-                modalDescription="Synced live with your Step 1-3 selections, configured servers, and detected URLs."
+                modalDescription="Minimal prompt seeded with your current wizard defaults. Your AI agent will inspect your setup and ask relevant questions before changing anything."
                 showBootstrapModes
-                showSetupOptions
-                defaultSetupOptionsExpanded
                 showClientTokenField={Boolean(step3Draft?.oneTimeToken)}
                 initialClientToken={step3Draft?.oneTimeToken ?? ""}
                 candidateGatewayUrls={candidateGatewayUrls}

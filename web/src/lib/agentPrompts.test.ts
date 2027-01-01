@@ -160,6 +160,68 @@ describe("agentPrompts", () => {
       expect(prompt).toContain("mcp-for-mcp setup --dry-run");
       expect(prompt).toContain("never a remote gateway");
     });
+
+    it("includes adaptive Step 0 interview, Starting context framing, custom-agent fallback, and undo guidance", () => {
+      const prompt = buildBootstrapPrompt({
+        gatewayUrl: "http://127.0.0.1:8765",
+        mode: "both",
+        shell: "both",
+      });
+
+      // Header treated as starting context, not rigid declarations
+      expect(prompt).toContain(
+        "Starting context (confirm with user; adjust based on answers)"
+      );
+      expect(prompt).toContain("Step 0 — Before you start: inspect & interview the user");
+      expect(prompt).toContain("onboard --list-clients");
+      expect(prompt).toContain("Do NOT make any changes yet");
+      expect(prompt).toContain("wait for answers");
+
+      // Variability interview checklist
+      expect(prompt).toContain("Tailscale");
+      expect(prompt).toContain("specific bind interface IP");
+      expect(prompt).toContain("docs/LAN_HTTPS_GUIDE.md");
+      expect(prompt).toContain("mcp-for-mcp auth set-password");
+      expect(prompt).toContain("Settings → API tokens");
+      expect(prompt).toContain("--keep-originals");
+      expect(prompt).toContain("Confirm explicitly before removing originals");
+      expect(prompt).toContain("allowed_cidrs");
+      expect(prompt).toContain("all servers (`--grant-all`) vs least privilege");
+      expect(prompt).toContain("omit `--grant-all`");
+      expect(prompt).toContain("Do **not** run `--grant-all` without explicit user approval");
+
+      // Conditional LAN/Tailscale/TLS note appears even when starting in local mode
+      expect(prompt).toContain(
+        "If the user chooses LAN, Tailscale/VPN bind IP, or TLS during the interview"
+      );
+
+      // Non-exhaustive built-in client list + actionable custom/other agent fallback
+      expect(prompt).toContain("NOT exhaustive");
+      expect(prompt).toContain("OTHER / custom MCP-capable agent");
+      expect(prompt).toContain("config file path");
+      expect(prompt).toContain("config format");
+      expect(prompt).toContain("protocol/transport support");
+      expect(prompt).toContain("auth/header convention");
+      expect(prompt).toContain("Custom / Other Agent Fallback");
+      expect(prompt).toContain("POST http://127.0.0.1:8765/api/v1/machines");
+      expect(prompt).toContain("/api/v1/machines/{machine_id}/agents");
+      expect(prompt).toContain('"client_type": "custom"');
+      expect(prompt).toContain("/api/v1/agents/{agent_id}/tokens");
+      expect(prompt).toContain("/api/v1/rules/machine/{machine_id}");
+      expect(prompt).toContain("/api/v1/rules/agent/{agent_id}");
+      expect(prompt).toContain("/api/v1/agents/{agent_id}/snippets");
+      expect(prompt).toContain("mcp-for-mcp connect --url");
+      expect(prompt).toContain("do **NOT** pass `--agent-slug`");
+      expect(prompt).toContain("do NOT guess or overwrite");
+      expect(prompt).toContain("Do **NOT** claim success until verified");
+
+      // Report back and undo/revoke guidance
+      expect(prompt).toContain("Report Back & Undo / Revoke");
+      expect(prompt).toContain("mcp-for-mcp uninstall");
+      expect(prompt).toContain(".mfm.bak-*");
+      expect(prompt).toContain("POST /api/v1/tokens/{token_id}/revoke");
+      expect(prompt).toContain("DELETE /api/v1/auth/pats/{id}");
+    });
   });
 
   describe("buildAddServerPrompt & buildImportServersPrompt", () => {
@@ -337,8 +399,31 @@ describe("agentPrompts", () => {
           client_type: "custom",
         },
       });
-      expect(customPrompt).not.toContain("--agent-slug");
+      expect(customPrompt).not.toMatch(/mcp-for-mcp onboard[^\n]*--agent-slug/);
       expect(customPrompt).not.toContain("--machine-slug 'desktop'");
+      expect(customPrompt).toContain("do **NOT** pass `--agent-slug`");
+
+      // Interview, custom-agent fallback, and undo guidance in client connect prompt
+      expect(customPrompt).toContain(
+        "Starting context (confirm with user; adjust based on answers)"
+      );
+      expect(customPrompt).toContain("Step 0 — Before you start: inspect & interview the user");
+      expect(customPrompt).toContain("Starting context above");
+      expect(customPrompt).toContain("NOT exhaustive");
+      expect(customPrompt).toContain("Custom / Other Agent Fallback");
+      expect(customPrompt).toContain("config file path");
+      expect(customPrompt).toContain("protocol/transport support");
+      expect(customPrompt).toContain("mcp-for-mcp connect --url");
+      expect(customPrompt).toContain("POST /api/v1/tokens/{token_id}/revoke");
+
+      // Unprovisioned client connect prompt asks grant-all vs least privilege
+      const unprovisionedPrompt = buildClientConnectPrompt({
+        gatewayUrl: "http://10.0.0.5:8765",
+      });
+      expect(unprovisionedPrompt).toContain(
+        "all servers (`--grant-all`) vs least privilege"
+      );
+      expect(unprovisionedPrompt).toContain("Do NOT run `--grant-all` without explicit confirmation");
     });
 
     it("safely quotes shell metacharacters in both POSIX and PowerShell", () => {

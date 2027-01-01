@@ -485,7 +485,10 @@ to other local users in `ps`.
 
 ## Supported clients, config targets and merge behaviour
 
-`onboard` supports the 11 clients below — the same set the Snippets page generates entries for.
+`onboard` supports the 11 built-in clients below — the same set the Snippets page generates entries
+for. This list is **not exhaustive**: custom apps, forks, or newer MCP-capable agents (for example,
+clients using Streamable HTTP/SSE like OpenCode or stdio-only clients) can still connect via the
+[custom/other agent fallback](#custom-or-other-agents-not-in-the-11-built-in-clis) below.
 
 | ID | Client | Config file it writes | Detection |
 |---|---|---|---|
@@ -520,6 +523,29 @@ Merge rules:
 - **Refusal over corruption.** Invalid JSON/JSONC/TOML or a non-object container key fails that
   client with an actionable error (exit `1`); other clients are still processed. Existing
   backups are never deleted.
+
+### Custom or other agents (not in the 11 built-in CLIs)
+
+When setting up an MCP-capable app outside the 11 built-in `onboard` IDs:
+
+1. Gather app name, config file path, format (JSON/JSONC/TOML/YAML/other), transport
+   (`Streamable HTTP`, legacy `SSE`, or `stdio`-only), auth/header convention, and desired
+   machine/agent slug.
+2. Provision via the Admin API:
+   - `GET /api/v1/machines` or `POST /api/v1/machines`
+   - `POST /api/v1/machines/{machine_id}/agents` with `"client_type": "custom"`
+   - `POST /api/v1/agents/{agent_id}/tokens` (one-time token — never print, log, or commit)
+   - `PUT /api/v1/rules/machine/{machine_id}` and `PUT /api/v1/rules/agent/{agent_id}` (passing
+     `expected_policy_version` from `GET /api/v1/rules/matrix`)
+   - `GET /api/v1/agents/{agent_id}/snippets?base_url=<url>` (always returns `<YOUR_MFM_TOKEN>`
+     placeholder)
+3. Configure by transport:
+   - **Streamable HTTP / SSE:** back up the config first and merge only the new entry (or present
+     the exact snippet with `<YOUR_MFM_TOKEN>` if the schema is unclear — never guess or overwrite).
+   - **Stdio-only:** launch `mcp-for-mcp connect --url <gateway>/p/<machine>/<agent>/mcp` with
+     `MFM_TOKEN` in the environment (never `--token` in argv).
+4. Do not pass `--agent-slug` to `mcp-for-mcp onboard` for an unmapped `client_type: "custom"`
+   agent, and verify via live MCP `initialize` + `tools/list` before reporting success.
 
 ## What an AI agent may and may not do
 
@@ -580,26 +606,36 @@ PAT; stored secret values are never available to it.
 
 | Screen | Button label(s) | Prompt it builds |
 |---|---|---|
-| **Setup** wizard header | **Ask AI to run setup** | bootstrap prompt synced live with Step 1-3 selections, candidate URLs, servers, and setup options |
-| **Setup Step 1** | **Copy network & install prompt** | network/install prompt pre-filled with exposure, port, allowed hosts, TLS, and password status |
+| **Setup** wizard header | **Ask AI to run setup** | minimal bootstrap prompt seeded with Step 1-3 wizard defaults, candidate URLs (LAN/Tailscale/VPN), and servers |
+| **Setup Step 1** | **Copy network & install prompt** | minimal network/install prompt seeded with Step 1 exposure, port, allowed hosts, TLS, and password status |
 | **Setup Step 2** | **Ask AI to add this server**, **Ask AI to import servers** | template/custom add-server prompt (including `headers_refs` / `oauth_config`) and import prompt (`mcp-for-mcp setup` + importer API) |
-| **Setup Step 3** | **Copy prompt for AI** | targeted `alreadyProvisioned` connect-only prompt using exact machine/agent slugs, mapped `--client`, selected servers, CIDRs, and optional in-memory client token |
-| **Snippets** | **Setup prompt**, **Connect this agent with AI** | bootstrap prompt with Setup options; targeted connect-only prompt with optional client token |
+| **Setup Step 3** | **Copy prompt for AI** | minimal targeted `alreadyProvisioned` connect-only prompt using exact machine/agent slugs, mapped `--client`, selected servers, CIDRs, and optional in-memory client token |
+| **Snippets** | **Setup prompt**, **Connect this agent with AI** | minimal bootstrap prompt; targeted connect-only prompt with optional client token |
 | **Servers** | **Ask AI to add a server**, **Copy prompt for AI** (empty state and form drawer) | add/update upstream server via `POST/PATCH /api/v1/servers` (including `oauth_config`) + sync/test |
 | **Tools** | **Copy prompt for AI** (tool detail) | inspect visibility, grant/deny via rules, test-invoke (POSIX / PowerShell / Both) |
 | **Clients** | **Connect a client with AI**, **Copy prompt for AI** (machine limits, agent permissions) | targeted connect/provision prompt; concrete permissions prompt with loaded servers, rules, `policy_version`, and CIDRs |
-| **Settings → API tokens** | **Agent setup prompt** | bootstrap prompt with mode tabs, shell switcher, collapsible Setup options panel, candidate URL chips, and an in-modal PAT creator |
+| **Settings → API tokens** | **Agent setup prompt** | minimal bootstrap prompt with mode tabs, detected candidate URL chips (LAN/Tailscale/VPN/etc.), in-modal PAT creator, and compact secondary shell selector |
 
 Modal behaviour:
 
+- **Minimal UI (no options wall):** setup prompt modals show only the essentials — setup mode
+  (`Install`, `Connect`, or `Both`), Gateway URL with detected candidate chips (including LAN,
+  Tailscale, VPN, or custom URLs), optional memory-only Admin PAT (plus Client token where
+  relevant), and the live prompt preview + **Copy prompt**. Current wizard settings flow in as
+  starting context rather than forcing pre-selections in the modal.
+- **Adaptive AI interview (`Step 0`):** generated bootstrap and client-connect prompts instruct
+  the coding agent to inspect read-only first (`--version`, `/healthz`, `/readyz`,
+  `onboard --list-clients`, network interfaces), treat header values as starting context to
+  confirm, ask concisely only for what cannot be inferred (install vs connect, LAN/Tailscale/bind/
+  TLS/service, admin password/PAT, server imports & `--keep-originals`, built-in clients vs
+  **custom/other agents**, `--grant-all` vs least privilege, slugs/CIDRs), wait for confirmation
+  before changing anything, and report changes + backup paths + undo/revoke commands.
 - Both **Admin PAT** and optional **Client token** fields are **memory only** — never
   `localStorage`/`sessionStorage`, cleared when the dialog closes. They keep literal
   `<ADMIN_PAT>` / `<CLIENT_TOKEN>` placeholders with explicit stop-and-ask safety rules.
-- **Shell / platform switcher:** `macOS / Linux (sh)`, `Windows (PowerShell)`, or `Both`
-  (auto-detected default), using strict single-quote escaping on both POSIX and PowerShell.
-- **Setup options panel:** toggles `mcp-for-mcp setup` (background service + local server import),
-  `--keep-originals`, Local vs LAN + port, target client chips, explicit `--grant-all` vs
-  least-privilege deny-by-default, and advanced slugs/entry name.
+- **Compact shell / platform selector:** `macOS / Linux (sh)`, `Windows (PowerShell)`, or `Both`
+  (auto-detected default) lives in the preview toolbar, using strict single-quote escaping on both
+  POSIX and PowerShell.
 - **Create admin PAT** posts to `/api/v1/auth/pats` with the label and TTL you pick (24 h / 7 days /
   30 days). The token is shown once, its prefix is displayed, and it is immediately usable in the
   prompt preview.

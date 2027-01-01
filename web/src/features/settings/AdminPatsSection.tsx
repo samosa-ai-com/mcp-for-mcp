@@ -183,9 +183,8 @@ export function AdminPatsSection() {
               <AgentPromptButton
                 label="Agent setup prompt"
                 modalTitle="Install and connect with your AI agent"
-                modalDescription="Choose how your coding agent should install or connect to this gateway."
+                modalDescription="Minimal prompt. Your AI agent will inspect your setup and ask relevant questions before changing anything."
                 showBootstrapModes
-                showSetupOptions
                 candidateGatewayUrls={candidateGatewayUrls}
                 authRequired={authRequired}
                 initialBootstrapMode="both"

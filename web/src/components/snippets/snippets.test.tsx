@@ -705,6 +705,19 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       screen.getByRole("button", { name: "Setup prompt" })
     ).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "Setup prompt" }));
+    const promptPreview = (await screen.findByLabelText(
+      "Generated AI agent prompt"
+    )) as HTMLTextAreaElement;
+    expect(screen.queryByText("Setup options")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "cursor" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Grant all (--grant-all)" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy prompt" })).toBeInTheDocument();
+    expect(promptPreview.value).toContain("Step 0 — Before you start: inspect & interview the user");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
     const addressHeading = screen.getByRole("heading", {
       name: "Address and token",
     });

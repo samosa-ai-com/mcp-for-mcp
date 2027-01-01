@@ -15,10 +15,12 @@ after:   every client  →  http://gateway:8765/p/<machine>/<agent>/mcp  →  al
 ### Install & configure with your coding agent
 Copy-paste the installation prompt from
 **[docs/INSTALL_WITH_AGENT.md](https://github.com/samosa-ai-com/mcp-for-mcp/blob/main/docs/INSTALL_WITH_AGENT.md)**
+(or click the minimal AI prompt button inside the web UI — no multi-option wall before copying)
 into Claude Code, Codex, OpenCode, Cursor, Windsurf, Gemini CLI — any coding agent that can run
-shell commands. It installs MCP for MCP (or connects to an existing gateway) and configures the
-MCP server into every supported CLI it detects on that machine. Three ready-made prompt modes
-are in that file: install on this machine, connect to an existing gateway, or both.
+shell commands. It inspects your setup first, asks relevant questions before changing anything
+(exposure/Tailscale/LAN/TLS, auth, server imports, permissions, and any custom/other MCP apps
+beyond the 11 built-in CLIs), and then installs or connects MCP for MCP. Three ready-made prompt
+modes are available: install on this machine, connect to an existing gateway, or both.
 
 ### With uv (Linux, macOS, Windows)
 
@@ -224,7 +226,7 @@ endpoint (no separate frontend server, no CORS setup).
 
 | Screen | Route | What it does |
 |---|---|---|
-| Setup Wizard | `/setup` | Three steps — **Network and security** (bind host, LAN mode, admin password) → **Servers** (add the first servers) → **Client and connection** (create the machine, agent and token, copy a snippet with that token already filled in, and verify the gateway answers `tools/list`). Linked from Settings after the first run |
+| Setup Wizard | `/setup` | Three steps — **Network and security** (bind host, LAN/Tailscale/VPN candidate URLs, admin password) → **Servers** (add the first servers) → **Client and connection** (create the machine, agent and token, copy a snippet with that token already filled in, and verify the gateway answers `tools/list`). Linked from Settings after the first run |
 | Overview | `/` | Server health in one sentence, servers that need attention, which agent can reach which server, and the calls of the last 24 hours |
 | Servers | `/servers` | Add, edit and delete upstream servers per transport (stdio/HTTP/SSE), run the four-stage connection test, turn them on or off, restart them, read their stderr log, and see their live status |
 | Import | `/import` | Opened from Servers. Import existing client configs (Claude Desktop, Cursor, Codex, OpenCode, VS Code…) and scan for local MCP servers; secret values are detected and routed to the vault |

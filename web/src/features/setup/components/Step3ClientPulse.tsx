@@ -1049,7 +1049,7 @@ export function Step3ClientPulse({
                   <AgentPromptButton
                     label="Copy prompt for AI"
                     modalTitle={`Connect ${createdAgent.display_name} with AI`}
-                    modalDescription="Targets this exact machine, agent, selected servers, and optional in-memory token."
+                    modalDescription="Minimal prompt seeded with this machine, agent, selected servers, and optional in-memory token. Your AI agent confirms before editing configs."
                     candidateGatewayUrls={promptCandidateUrls}
                     showClientTokenField
                     initialClientToken={oneTimeToken}

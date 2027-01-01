@@ -285,7 +285,7 @@ describe("AgentPromptButton & AgentPromptModal", () => {
     expect(document.activeElement).toBe(firstTab);
   });
 
-  it("supports shell switcher, setup options panel, candidate URL pills, and memory-only clientToken", async () => {
+  it("keeps the modal minimal (ignores deprecated showSetupOptions), supports compact shell selector, candidate URL pills, initialOptions defaults, and memory-only clientToken", async () => {
     const clientTok = "mfm_12345678_OneTimeClientTokenMemoryOnly";
     render(
       <AgentPromptButton
@@ -295,6 +295,13 @@ describe("AgentPromptButton & AgentPromptModal", () => {
         defaultSetupOptionsExpanded
         showClientTokenField
         initialClientToken={clientTok}
+        initialOptions={{
+          lanMode: true,
+          bindPort: 9001,
+          clientIds: ["cursor"],
+          grantAll: false,
+          keepOriginals: true,
+        }}
         candidateGatewayUrls={[
           { label: "Loopback", url: "http://127.0.0.1:8765", kind: "loopback" },
           { label: "LAN (eno1)", url: "http://192.168.1.42:8765", kind: "lan_ip" },
@@ -325,8 +332,32 @@ describe("AgentPromptButton & AgentPromptModal", () => {
       "Generated AI agent prompt"
     )) as HTMLTextAreaElement;
 
-    // Switch shell to PowerShell
-    fireEvent.click(screen.getByRole("button", { name: "Windows (PowerShell)" }));
+    // Deprecated Setup options panel, client chips, LAN/port controls, and permission toggles must NOT render.
+    expect(screen.queryByText("Setup options")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "cursor" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "LAN (0.0.0.0)" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Port")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Grant all (--grant-all)" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Least privilege (deny-by-default)" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Copy prompt" })
+    ).toBeInTheDocument();
+
+    // initialOptions still flow into prompt context silently without forcing UI choices.
+    expect(preview.value).toContain("Step 0 — Before you start: inspect & interview the user");
+    expect(preview.value).toContain("LAN Access Configuration");
+    expect(preview.value).toContain("--port 9001");
+    expect(preview.value).toContain("--keep-originals");
+    expect(preview.value).toContain("--client 'cursor'");
+    expect(preview.value).toContain("Least privilege");
+
+    // Compact secondary shell selector switches shell syntax
+    const shellSelect = screen.getByLabelText("Shell syntax") as HTMLSelectElement;
+    fireEvent.change(shellSelect, { target: { value: "powershell" } });
     expect(preview.value).toContain("install.ps1 | iex");
 
     // Pick Tailscale candidate URL chip, then verify custom URL input remains editable
@@ -348,20 +379,6 @@ describe("AgentPromptButton & AgentPromptModal", () => {
       screen.getByRole("button", { name: "LAN (eno1): http://192.168.1.42:8765" })
     );
 
-    // Toggle LAN exposure, client chip, least privilege, and keep-originals
-    fireEvent.click(screen.getByRole("button", { name: "LAN (0.0.0.0)" }));
-    fireEvent.click(screen.getByRole("button", { name: "cursor" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Least privilege (deny-by-default)" })
-    );
-    fireEvent.click(
-      screen.getByLabelText(/Keep original server entries in local apps/i)
-    );
-    expect(preview.value).toContain("LAN Access Configuration");
-    expect(preview.value).toContain("--keep-originals");
-    expect(preview.value).toContain("--client 'cursor'");
-    expect(preview.value).toContain("Least privilege");
-
     // Switch to connect-existing to verify clientToken is injected and never stored
     fireEvent.click(
       screen.getByRole("tab", {
@@ -382,7 +399,7 @@ describe("AgentPromptButton & AgentPromptModal", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("defaults port to 8765 for portless https URLs and disables setup CLI on HTTPS", async () => {
+  it("forces serve+onboard on HTTPS URLs without showing setup checkboxes or port input", async () => {
     render(
       <AgentPromptButton
         label="Open HTTPS prompt"
@@ -405,20 +422,14 @@ describe("AgentPromptButton & AgentPromptModal", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Open HTTPS prompt" }));
-    const portInput = (await screen.findByLabelText("Port")) as HTMLInputElement;
-    expect(portInput.value).toBe("8765");
-
-    const setupCheckbox = screen.getByLabelText(
-      /Install as background service/i
-    ) as HTMLInputElement;
-    expect(setupCheckbox).toBeDisabled();
-    expect(
-      screen.getByText(/HTTPS gateways use serve \+ onboard/i)
-    ).toBeInTheDocument();
-
-    const preview = screen.getByLabelText(
+    const preview = (await screen.findByLabelText(
       "Generated AI agent prompt"
-    ) as HTMLTextAreaElement;
+    )) as HTMLTextAreaElement;
+    expect(screen.queryByText("Setup options")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Port")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/Install as background service/i)
+    ).not.toBeInTheDocument();
     expect(preview.value).toContain("mcp-for-mcp serve");
     expect(preview.value).not.toContain("mcp-for-mcp setup --dry-run");
   });

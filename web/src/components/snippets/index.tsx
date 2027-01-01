@@ -138,9 +138,8 @@ function SnippetsPageView({
             label="Setup prompt"
             variant="outline"
             modalTitle="Set up with your AI agent"
-            modalDescription="Install a local gateway, connect to an existing gateway, or decide automatically."
+            modalDescription="Minimal prompt for installing or connecting to a gateway. Your AI agent will inspect your setup and ask relevant questions before making changes."
             showBootstrapModes
-            showSetupOptions
             candidateGatewayUrls={candidateGatewayUrls}
             authRequired={authRequired}
             initialBootstrapMode="both"
@@ -186,7 +185,7 @@ function SnippetsPageView({
               label="Connect this agent with AI"
               variant="outline"
               modalTitle={`Connect ${effectiveAgent.display_name} with AI`}
-              modalDescription="Generate a prompt to connect this already-provisioned agent."
+              modalDescription="Minimal prompt to connect this already-provisioned agent. Your AI agent will inspect your setup and ask before editing configs."
               candidateGatewayUrls={candidateGatewayUrls}
               showClientTokenField
               authRequired={authRequired}

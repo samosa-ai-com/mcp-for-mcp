@@ -425,8 +425,138 @@ function buildSafetyConstraints(): string {
     "- Never print, log, echo, commit, or persist plaintext tokens (admin PATs or `mfm_...` client tokens) or admin passwords into git-tracked files, logs, or transcripts.",
     `- **Placeholder safety:** If authentication is required (HTTP 401/403, password-protected, or remote) and no real token was supplied, **STOP and ask the user** to create a short-lived admin PAT in **Settings → API tokens** (or provide a client token). Never run commands with literal \`${ADMIN_PAT_PLACEHOLDER}\` or \`${CLIENT_TOKEN_PLACEHOLDER}\`, and never invent a password or token.`,
     "- **Secrets are strictly write-only:** Admin API access can configure servers, machines, agents, tokens, and rules, and can write secrets — it **cannot read secret values** (`GET /api/v1/secrets` returns metadata only). Reference secrets as `${secret:NAME}` (or `${env:VAR}`), and only call `PUT /api/v1/secrets/{name}` if the user explicitly provides the value.",
-    "- Do not run destructive actions (never delete unrelated MCP servers, reset databases, disable security/auth guards, or overwrite existing client config files).",
-    "- Report back exactly what was configured and include the verification output (with any tokens redacted).",
+    "- Do not run destructive actions (never delete unrelated MCP servers, reset databases, disable security/auth guards, or overwrite existing client config files). Always keep a timestamped backup before any manual edit, and confirm before removing original server entries.",
+    "- Do not guess or overwrite unknown config schemas, and do not claim setup succeeded until verified.",
+    "- Report back exactly what was configured (with backup paths and undo/revoke instructions) and include the verification output (with any tokens redacted).",
+  ].join("\n");
+}
+
+function buildCustomAgentFallbackSection(
+  gatewayUrl: string,
+  patValue: string,
+  patIsPlaceholder: boolean,
+  shell: PromptShell,
+  machineSlug?: string | null,
+  agentSlug?: string | null
+): string {
+  const exampleMachine = machineSlug?.trim() || "my-workstation";
+  const exampleAgent = agentSlug?.trim() || "my-custom-agent";
+  const explicitUrl = `${gatewayUrl}/p/<machine_slug>/<agent_slug>/mcp`;
+  const bridgeNote = renderShellBlocks(shell, (active) => [
+    formatPlaceholderEnvComment("MFM_TOKEN", CLIENT_TOKEN_PLACEHOLDER, active),
+    `mcp-for-mcp connect --url ${quoteArg(`${gatewayUrl}/p/${exampleMachine}/${exampleAgent}/mcp`, active)}`,
+  ]);
+  const patHint = patIsPlaceholder
+    ? ` (if auth is required and no real PAT was supplied, STOP and ask the user — never send literal \`${ADMIN_PAT_PLACEHOLDER}\`)`
+    : ` (use \`Authorization: Bearer ${patValue}\`)`;
+
+  return [
+    "## Custom / Other Agent Fallback (Not in the 11 Built-In CLIs)",
+    `The 11 built-in \`mcp-for-mcp onboard\` client IDs (${SUPPORTED_CLIENTS.join(", ")}) are **NOT exhaustive**. For any other/custom MCP-capable app (forks, custom agents, OpenCode-style HTTP/SSE configs, or stdio-only clients):`,
+    "",
+    "1. **Ask the user for:** app/agent name, config file path, config format (`JSON`, `JSONC`, `TOML`, `YAML`, or other), protocol/transport support (`Streamable HTTP`, legacy `SSE`, or `stdio`-only), auth/header convention (e.g. `Authorization: Bearer <token>`, custom header key, or env var), and desired `machine_slug` + `agent_slug`.",
+    `2. **Provision via the Admin API**${patHint}:`,
+    `   - Find or create machine: \`GET ${gatewayUrl}/api/v1/machines\` or \`POST ${gatewayUrl}/api/v1/machines\` with \`{"slug": "${exampleMachine}", "display_name": "<Machine Name>", "enabled": true}\` (optional \`"allowed_cidrs": ["..."]\`).`,
+    `   - Create agent with \`client_type: "custom"\`: \`POST ${gatewayUrl}/api/v1/machines/{machine_id}/agents\` with \`{"slug": "${exampleAgent}", "display_name": "<App Name>", "client_type": "custom", "discovery_mode": "direct", "enabled": true, "pinned_tools": []}\`.`,
+    `   - Issue a one-time client token (shown once — never log, print, or commit): \`POST ${gatewayUrl}/api/v1/agents/{agent_id}/tokens\` with \`{"label": "${exampleAgent}"}\`.`,
+    `   - Grant access rules (deny-by-default; both machine ceiling and agent scope must allow): read \`policy_version\` via \`GET ${gatewayUrl}/api/v1/rules/matrix?scope_type=<machine|agent>&scope_id=<id>\`, then call \`PUT ${gatewayUrl}/api/v1/rules/machine/{machine_id}\` and \`PUT ${gatewayUrl}/api/v1/rules/agent/{agent_id}\` with \`expected_policy_version\` and the user's chosen server/tool rules.`,
+    `   - Fetch reference config snippets (returns \`<YOUR_MFM_TOKEN>\` placeholder, never plaintext): \`GET ${gatewayUrl}/api/v1/agents/{agent_id}/snippets?base_url=${encodeURIComponent(gatewayUrl)}\`.`,
+    `     - Endpoint URLs: explicit \`${explicitUrl}\`, unscoped \`${gatewayUrl}/mcp\`, legacy SSE \`${gatewayUrl}/sse\`.`,
+    "3. **Configure safely by transport:**",
+    "   - **Streamable HTTP / SSE custom client:** adapt the returned snippet shape to the app's config format and auth/header convention. Create a timestamped backup first, merge only the new server entry, and never overwrite other entries. If the config format or schema is unclear, **do NOT guess or overwrite it** — present the exact snippet (with `<YOUR_MFM_TOKEN>` placeholder) for the user to place.",
+    "   - **Stdio-only custom client:** configure the app to launch the stdio bridge, passing `MFM_TOKEN` via environment variable (never pass a token as a CLI flag in argv):",
+    ...bridgeNote,
+    "4. **Important constraints:** do **NOT** pass `--agent-slug` to `mcp-for-mcp onboard` for an unmapped `client_type: \"custom\"` agent (`onboard` only targets the 11 built-in IDs). Do **NOT** claim success until verified via live MCP `initialize` + `tools/list` (or confirmed working by the user).",
+  ].join("\n");
+}
+
+function buildBootstrapInterviewSection(
+  options: BootstrapPromptOptions,
+  gatewayUrl: string
+): string {
+  const modeHint =
+    options.mode === "both"
+      ? `probe \`GET ${gatewayUrl}/healthz\` first, report whether a gateway answered, and confirm whether to connect or install locally`
+      : options.mode === "connect-existing"
+        ? "confirm you are connecting to the existing gateway (and NOT installing a second one)"
+        : "confirm you are installing/configuring a gateway on this machine";
+
+  return [
+    "## Step 0 — Before you start: inspect & interview the user",
+    "**Do NOT make any changes yet** (do not install, start services, modify network/auth settings, import/remove server entries, mint tokens, apply rules, or edit client configs) until you complete this step and receive answers/confirmation.",
+    "",
+    "### A. Inspect automatically first (read-only)",
+    "- Check OS/shell and whether `mcp-for-mcp` (`mfm`) is installed (`mcp-for-mcp --version`).",
+    `- Probe \`GET ${gatewayUrl}/healthz\` and \`GET ${gatewayUrl}/readyz\` (and run \`mcp-for-mcp status\` if a local gateway may be running).`,
+    "- If the CLI is installed, run `mcp-for-mcp onboard --list-clients` to report which of the 11 built-in CLIs are detected and their config paths.",
+    "- Check local network interfaces/IPs (LAN, Tailscale `100.x` / `.ts.net`, VPN, hostname) if remote or LAN access may be needed.",
+    "",
+    "### B. Ask only what you cannot infer (batch concisely, propose defaults, wait for answers)",
+    "Treat header values as **starting context to confirm**, not locked-in defaults. Skip questions already answered by inspection or the user, and wait for replies before changing anything:",
+    `1. **Mode & gateway URL:** ${modeHint}. Confirm gateway address/URL and port (loopback \`127.0.0.1\`, LAN IP, Tailscale \`100.x\` / MagicDNS \`.ts.net\`, VPN IP, or custom hostname).`,
+    "2. **Exposure, TLS & service** (when installing/configuring a gateway):",
+    "   - Local-only (`127.0.0.1`), LAN all interfaces (`0.0.0.0`), or a specific bind interface IP (e.g. Tailscale/VPN)?",
+    "   - Plain HTTP, or HTTPS via reverse proxy (Tailscale Serve / Caddy) or built-in TLS (`tls_enabled` + cert/key paths — see `docs/LAN_HTTPS_GUIDE.md`)?",
+    "   - Run as a background service (systemd / launchd; Windows uses `install.ps1 -Service` + `setup --no-service`) or manually via `mcp-for-mcp serve`?",
+    "3. **Admin security & authentication:**",
+    "   - Does an admin password already exist on the target gateway? Never invent, guess, print, or pass a password via CLI argv.",
+    "   - If enabling LAN/non-loopback bind on a fresh gateway without a password, ask the user to run `mcp-for-mcp auth set-password` interactively (or set it in **Settings → Admin password**) first.",
+    `   - If the gateway is auth-protected or remote, ask for a short-lived admin PAT (**Settings → API tokens**) for provisioning, or a pre-issued client token for connect-only mode. Never run commands with literal \`${ADMIN_PAT_PLACEHOLDER}\` or \`${CLIENT_TOKEN_PLACEHOLDER}\`.`,
+    "4. **Servers & secrets:**",
+    "   - Import existing local MCP server configs? If yes, keep original entries (`--keep-originals`) or remove duplicates after verification? **Confirm explicitly before removing originals.**",
+    "   - Any new upstream MCP servers to add now? Ask for transport plus `command`/`args`/`cwd`/`env` (stdio) or `url`/`headers`/OAuth config (Streamable HTTP / SSE).",
+    "   - Secrets are write-only (`GET /api/v1/secrets` returns metadata only). Reference them as `${secret:NAME}` or `${env:VAR}`; ask for values only when needed to call `PUT /api/v1/secrets/{name}`, and never print/echo them.",
+    "5. **Target agents/clients (built-in + custom/other):**",
+    "   - Report what `onboard --list-clients` detected and ask which to configure (all detected vs a subset via `--client <id>`).",
+    "   - **Explicitly ask whether the user uses any OTHER / custom MCP-capable agent or app not in the 11 built-in clients** (e.g. custom apps/forks using Streamable HTTP/SSE like OpenCode-style configs, or stdio-only clients). If yes, ask for app name, config file path, config format (JSON/JSONC/TOML/YAML/other), protocol/transport support, auth/header convention, and desired machine/agent slug — then follow **Custom / Other Agent Fallback** below.",
+    "6. **Permissions, naming & IP limits:**",
+    "   - Ask **all servers (`--grant-all`) vs least privilege (deny-by-default; selected servers/tools/resources/prompts)** and explain the tradeoff: `--grant-all` is quicker for personal/trusted setups (only fills scopes with no rules yet), while least privilege limits blast radius on shared/production gateways by omitting `--grant-all` and granting explicit rules. Do **not** run `--grant-all` without explicit user approval.",
+    "   - Ask preferred machine slug, agent slug(s), config entry name (default `mcp-for-mcp`), and optional `allowed_cidrs` to restrict which client IPs may use a machine's tokens.",
+    "",
+    "### C. Present the plan and confirm",
+    "Summarize the exact planned commands, gateway URL, bind address/TLS choice, target clients (built-in + custom), permission scope, and whether original entries will be kept or removed. Wait for confirmation before making any changes.",
+  ].join("\n");
+}
+
+function buildClientInterviewSection(
+  options: ClientConnectPromptOptions,
+  gatewayUrl: string
+): string {
+  const needsPermissionQuestion =
+    !options.alreadyProvisioned &&
+    !(options.selectedServers && options.selectedServers.length > 0);
+
+  return [
+    "## Step 0 — Before you start: inspect & interview the user",
+    "**Do NOT edit client configs or create/modify entities yet.** First inspect read-only:",
+    "- Check `mcp-for-mcp --version`, probe `GET " + gatewayUrl + "/healthz` and `/readyz`, and run `mcp-for-mcp onboard --list-clients` (if installed).",
+    "- Treat the Starting context above as **assumptions to confirm**, not locked-in defaults. Batch only the questions you cannot infer, propose defaults, and wait for answers:",
+    "  1. **Gateway URL & TLS:** Confirm the gateway URL/port (LAN IP, Tailscale `100.x` / `.ts.net`, VPN, custom hostname, HTTP vs HTTPS).",
+    `  2. **Auth mode:** Provisioning (short-lived admin PAT from **Settings → API tokens**) vs connect-only (pre-issued client token). Never run commands with literal \`${ADMIN_PAT_PLACEHOLDER}\` or \`${CLIENT_TOKEN_PLACEHOLDER}\`.`,
+    "  3. **Target clients (built-in + custom/other):** Report detected CLIs from `onboard --list-clients` and ask which to configure (all detected vs `--client <id>` subset). **Explicitly ask if the user uses any OTHER / custom MCP-capable agent/app not in the 11 built-in clients** (e.g. custom apps/forks using Streamable HTTP/SSE like OpenCode or stdio-only clients); if yes, ask app name, config file path, config format (JSON/JSONC/TOML/YAML/other), protocol/transport support, auth/header convention, and desired machine/agent slug, then follow **Custom / Other Agent Fallback** below.",
+    needsPermissionQuestion
+      ? "  4. **Permissions, naming & IP limits:** Ask **all servers (`--grant-all`) vs least privilege (deny-by-default; selected servers/tools/resources/prompts)** and explain the tradeoff before applying — do NOT run `--grant-all` without explicit OK. Confirm machine/agent slugs, entry name (default `mcp-for-mcp`), and optional `allowed_cidrs`."
+      : "  4. **Naming, scope & IP limits:** Confirm the existing machine/agent target, selected servers/rules, config entry name (default `mcp-for-mcp`), and optional `allowed_cidrs`.",
+    "- Summarize the exact plan (commands, endpoint URL, target clients, permission scope, backups) and confirm before executing.",
+  ].join("\n");
+}
+
+function buildUndoSummarySection(localHost: boolean): string {
+  return [
+    "## Report Back & Undo / Revoke",
+    "When finished, report exactly what changed (with all tokens/PATs/secrets redacted):",
+    "- Files created/modified and their timestamped backup paths (`.mfm.bak-*`).",
+    "- Machines, agents, servers, and access rules created or updated (token prefixes only — never plaintext).",
+    "- Live verification output (`healthz`, `readyz`, `status`/`doctor` if local, onboarding report, and `tools/list`).",
+    "- **How to undo / revoke:**",
+    ...(localHost
+      ? [
+          "  - Undo local setup & remove background service: `mcp-for-mcp uninstall` (keeps gateway DB/data unless `--purge`).",
+        ]
+      : []),
+    "  - Restore any manually edited client config from its `.mfm.bak-*` backup.",
+    "  - Revoke client tokens in **Clients** (or `POST /api/v1/tokens/{token_id}/revoke`).",
+    "  - Revoke admin PATs in **Settings → API tokens** (or `DELETE /api/v1/auth/pats/{id}`).",
   ].join("\n");
 }
 
@@ -672,8 +802,8 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
   const safeConnectMachineSlug = safeAgentSlug ? options.machineSlug : null;
 
   const policyLabel = grantAll
-    ? "Grant all servers (`--grant-all`)"
-    : "Least privilege (deny-by-default; no `--grant-all`)";
+    ? "Grant all servers (`--grant-all`) — tradeoff: quicker personal setup vs least privilege (deny-by-default)"
+    : "Least privilege (deny-by-default; no `--grant-all`) — tradeoff: tighter blast radius, requires explicit server/tool allow rules";
   const serverNote = options.serverName?.trim()
     ? `\n- Config entry name: \`${options.serverName.trim()}\``
     : "";
@@ -685,12 +815,29 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
   const header = [
     "# Set up MCP for MCP on this machine",
     "",
+    "## Starting context (confirm with user; adjust based on answers)",
     `- Gateway URL: \`${gatewayUrl}\`${serverNote}${lanNote}`,
-    `- Permission policy: ${policyLabel}`,
+    `- Permission policy (starting assumption — confirm before applying): ${policyLabel}`,
     `- Admin PAT: ${patIsPlaceholder ? `\`${ADMIN_PAT_PLACEHOLDER}\` (optional for a fresh loopback-unlocked local gateway; required for auth-protected or remote gateways — STOP and ask user if needed)` : `\`${patValue}\``}`,
-    `- Supported coding-agent CLIs: ${clientList}`,
+    `- Built-in supported coding-agent CLIs (11 known — **NOT exhaustive**): ${clientList}`,
+    "- Custom / other MCP-capable apps not listed above: **ask the user** and use **Custom / Other Agent Fallback** below.",
     `- Useful flags: \`--dry-run\` (preview without writing), \`--yes\` (non-interactive setup), \`--list-clients\` (inspect detected CLIs), \`--client <id>\` (target specific clients)`,
   ].join("\n");
+
+  const interviewSection = buildBootstrapInterviewSection(options, gatewayUrl);
+  const permissionAdjustNote = grantAll
+    ? "If the user chooses least privilege instead of all servers, **omit `--grant-all`** and grant only selected servers/tools/resources/prompts via `PUT /api/v1/rules/{machine|agent}/{scope_id}` or **Clients**. Adjust `--client <id>`, `--keep-originals`, `--port <port>`, `--no-service`, `--machine-slug`, `--agent-slug`, and `--server-name` to match the user's answers."
+    : "If the user chooses all servers instead of least privilege, add `--grant-all` (provisioning mode only). Otherwise keep it omitted and grant selected servers/tools/resources/prompts via `PUT /api/v1/rules/{machine|agent}/{scope_id}` or **Clients**. Adjust `--client <id>`, `--keep-originals`, `--port <port>`, `--no-service`, `--machine-slug`, `--agent-slug`, and `--server-name` to match the user's answers.";
+
+  const conditionalLanNote = options.lanMode
+    ? []
+    : [
+        "",
+        "### If the user chooses LAN, Tailscale/VPN bind IP, or TLS during the interview",
+        "- Set an admin password first (LAN/non-loopback bind refuses to start without one): ask the user to run `mcp-for-mcp auth set-password` interactively or set it in **Settings → Admin password**.",
+        `- Apply settings via \`PATCH ${gatewayUrl}/api/v1/settings\` with \`{"lan_mode_enabled": true, "bind_host": "0.0.0.0" /* or specific Tailscale/VPN IP */, "bind_port": ${options.bindPort ?? 8765}, "allowed_hosts": [...]}\`.`,
+        "- Prefer HTTPS via Tailscale Serve, Caddy, or `tls_enabled` + cert/key paths (see `docs/LAN_HTTPS_GUIDE.md`), then restart via `mcp-for-mcp setup --refresh-service` (or restart `mcp-for-mcp serve`).",
+      ];
 
   const renderProvisionCmds = (active: "posix" | "powershell"): string[] => {
     const lines: string[] = [];
@@ -788,8 +935,9 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
         .map((line) => `   ${line}`)
         .join("\n"),
       "",
-      "2. **Start the gateway and connect your apps:**",
+      "2. **Start the gateway and connect your apps (after Step 0 confirmation):**",
       ...localInstallBlock("   "),
+      `   - ${permissionAdjustNote}`,
       ...(options.lanMode
         ? buildLanConfigurationSteps(
             options,
@@ -798,7 +946,7 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
             patIsPlaceholder,
             shell
           )
-        : []),
+        : conditionalLanNote),
       "",
       "3. **Verify:**",
       ...buildVerificationLines(gatewayUrl, {
@@ -855,6 +1003,7 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
             ...renderShellBlocks(shell, renderConnectOnlyCmds, "   "),
           ]),
       "   - Alias `mfm onboard` is equivalent.",
+      `   - ${permissionAdjustNote}`,
       "",
       "3. **Verify:**",
       ...buildVerificationLines(gatewayUrl, {
@@ -905,6 +1054,7 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
         .split("\n")
         .map((l) => `     ${l}`),
       ...localInstallBlock("     "),
+      `     - ${permissionAdjustNote}`,
       ...(options.lanMode
         ? buildLanConfigurationSteps(
             options,
@@ -913,7 +1063,7 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
             patIsPlaceholder,
             shell
           )
-        : []),
+        : conditionalLanNote),
       "",
       "2. **Verify:**",
       ...buildVerificationLines(gatewayUrl, {
@@ -926,17 +1076,32 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
 
   const onboardRules = [
     "## Onboarding Rules",
-    "- **Use deterministic `mcp-for-mcp setup` / `mcp-for-mcp onboard` commands.** Do NOT manually edit client config files unless the CLI is genuinely unavailable.",
-    "- If manual fallback is strictly required, **merge entries** into each client's existing MCP config and **never overwrite or remove other MCP servers**.",
-    "- Note: `mcp-for-mcp status` checks health and pending restarts; `mcp-for-mcp uninstall` restores original client configs and removes the background service.",
+    "- **Use deterministic `mcp-for-mcp setup` / `mcp-for-mcp onboard` commands** for the 11 built-in CLIs. Do NOT manually edit built-in client config files unless the CLI is genuinely unavailable.",
+    "- If manual fallback is strictly required (or for a custom/other agent), create a timestamped backup first, **merge entries** into the existing config, and **never overwrite or remove other MCP servers**.",
+    "- Note: `mcp-for-mcp status` checks health and pending restarts; `mcp-for-mcp uninstall` restores moved client configs and removes the background service.",
   ].join("\n");
+
+  const customAgentFallback = buildCustomAgentFallbackSection(
+    gatewayUrl,
+    patValue,
+    patIsPlaceholder,
+    shell,
+    options.machineSlug,
+    options.agentSlug
+  );
 
   return [
     header,
     "",
+    interviewSection,
+    "",
     body,
     "",
+    customAgentFallback,
+    "",
     onboardRules,
+    "",
+    buildUndoSummarySection(options.mode !== "connect-existing"),
     "",
     buildSafetyConstraints(),
   ].join("\n");
@@ -1587,18 +1752,36 @@ export function buildClientConnectPrompt(
         ...renderShellBlocks(shell, renderConnectCmds),
       ];
 
+  const clientInterview = buildClientInterviewSection(options, gatewayUrl);
+  const customAgentFallback = buildCustomAgentFallbackSection(
+    gatewayUrl,
+    patValue,
+    patIsPlaceholder,
+    shell,
+    machineSlug,
+    agentSlug
+  );
+  const clientPermNote = allowGrantAll
+    ? "- If the user chooses least privilege instead of all servers, **omit `--grant-all`** and grant only selected servers/tools/resources/prompts via `PUT /api/v1/rules/{machine|agent}/{scope_id}` or **Clients**. Do NOT run `--grant-all` without explicit confirmation."
+    : "- Omit `--grant-all` to preserve existing/scoped permissions (or in connect-only mode).";
+
   return [
     "# Connect a client machine / coding agent to MCP for MCP",
     "",
+    "## Starting context (confirm with user; adjust based on answers)",
     buildAuthHeaderNote(gatewayUrl, patValue, patIsPlaceholder),
-    ...(contextLines.length > 0
-      ? ["", "## Target Context", ...contextLines]
-      : []),
+    ...(contextLines.length > 0 ? contextLines : []),
+    `- Built-in supported CLIs (11 known — **NOT exhaustive**): ${SUPPORTED_CLIENTS.join(", ")}. Ask about custom/other apps and use **Custom / Other Agent Fallback** below.`,
+    "",
+    clientInterview,
     "",
     ...primarySection,
     `- Use \`--dry-run\` to preview or \`--list-clients\` to list detected CLIs.`,
+    clientPermNote,
     `- Keep credentials in \`MFM_ADMIN_PAT\` / \`MFM_TOKEN\` environment variables rather than CLI arguments. Do NOT pass \`--grant-all\` with a client token.`,
-    `- Do NOT edit client configs manually unless \`mcp-for-mcp onboard\` is unavailable. Always merge entries and never overwrite other MCP servers.`,
+    `- Do NOT edit built-in client configs manually unless \`mcp-for-mcp onboard\` is unavailable. Always back up, merge entries, and never overwrite other MCP servers.`,
+    "",
+    customAgentFallback,
     "",
     "## Alternative: Admin API Provisioning & Snippet",
     ...apiSteps,
@@ -1609,6 +1792,8 @@ export function buildClientConnectPrompt(
       grantAll: allowGrantAll || hasScopedServers,
       configuredServerSlugs: selectedServers.map((s) => s.slug),
     }),
+    "",
+    buildUndoSummarySection(false),
     "",
     buildSafetyConstraints(),
   ].join("\n");
