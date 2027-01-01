@@ -354,7 +354,11 @@ export function ServerFormDrawer({
     pushToast("Switched transport to Streamable HTTP");
   }
 
-  function buildDraftPrompt(gatewayUrl: string, adminPat: string): string {
+  function buildDraftPrompt(
+    gatewayUrl: string,
+    adminPat: string,
+    shell?: "posix" | "powershell" | "both"
+  ): string {
     const parsedTags = tagsText
       .split(",")
       .map((t) => t.trim())
@@ -363,6 +367,7 @@ export function ServerFormDrawer({
     return buildAddServerPrompt({
       gatewayUrl,
       adminPat,
+      shell,
       server: {
         id: editingServer?.id ?? null,
         slug: slug.trim() || null,
@@ -375,6 +380,8 @@ export function ServerFormDrawer({
         env_refs: transport === "stdio" ? rowsToRecord(envRows) : {},
         url: transport !== "stdio" ? url.trim() || null : null,
         headers_refs: transport !== "stdio" ? rowsToRecord(headerRows) : {},
+        oauth_config:
+          transport !== "stdio" ? (editingServer?.oauth_config ?? null) : null,
         accept_encoding_identity:
           transport !== "stdio" ? acceptEncodingIdentity : false,
         session_mode: sessionMode,
@@ -1080,8 +1087,8 @@ export function ServerFormDrawer({
                   : "Add server from current form with AI"
               }
               modalDescription="Build a prompt from these form values. Secret references are kept."
-              buildPrompt={({ gatewayUrl, adminPat }) =>
-                buildDraftPrompt(gatewayUrl, adminPat)
+              buildPrompt={({ gatewayUrl, adminPat, shell }) =>
+                buildDraftPrompt(gatewayUrl, adminPat, shell)
               }
             />
             <div className="flex items-center gap-2">

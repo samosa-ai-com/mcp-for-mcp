@@ -88,6 +88,21 @@ function SnippetsPageView({
     queryFn: () => api.get<AgentListResponse>("/api/v1/agents"),
   });
 
+  const settingsQuery = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => api.get<ApiSchemas["SettingsResponseDTO"]>("/api/v1/settings"),
+    retry: false,
+  });
+
+  const candidateGatewayUrls = useMemo(
+    () => settingsQuery.data?.network_info?.candidate_urls ?? [],
+    [settingsQuery.data]
+  );
+  const authRequired = Boolean(
+    settingsQuery.data?.network_info?.password_set ||
+      settingsQuery.data?.lan_mode_enabled
+  );
+
   const agents = useMemo(
     () => agentsQuery.data?.items ?? [],
     [agentsQuery.data?.items]
@@ -125,12 +140,41 @@ function SnippetsPageView({
             modalTitle="Set up with your AI agent"
             modalDescription="Install a local gateway, connect to an existing gateway, or decide automatically."
             showBootstrapModes
+            showSetupOptions
+            candidateGatewayUrls={candidateGatewayUrls}
+            authRequired={authRequired}
             initialBootstrapMode="both"
-            buildPrompt={({ gatewayUrl, adminPat, bootstrapMode }) =>
+            initialOptions={
+              settingsQuery.data
+                ? {
+                    lanMode: settingsQuery.data.lan_mode_enabled,
+                    bindPort: settingsQuery.data.bind_port,
+                  }
+                : undefined
+            }
+            buildPrompt={(ctx) =>
               buildBootstrapPrompt({
-                gatewayUrl,
-                adminPat,
-                mode: bootstrapMode,
+                gatewayUrl: ctx.gatewayUrl,
+                adminPat: ctx.adminPat,
+                clientToken: ctx.clientToken,
+                mode: ctx.bootstrapMode,
+                shell: ctx.shell,
+                useSetupCommand: ctx.useSetupCommand,
+                installService: ctx.installService,
+                importLocalServers: ctx.importLocalServers,
+                keepOriginals: ctx.keepOriginals,
+                lanMode: ctx.lanMode,
+                bindPort: ctx.bindPort,
+                clientIds: ctx.clientIds,
+                grantAll: ctx.grantAll,
+                serverName: ctx.serverName || null,
+                machineSlug: ctx.machineSlug || null,
+                agentSlug: ctx.agentSlug || null,
+                passwordSet: settingsQuery.data?.network_info?.password_set,
+                tlsEnabled: settingsQuery.data?.tls_enabled,
+                allowedHosts: settingsQuery.data?.allowed_hosts,
+                allowedOrigins: settingsQuery.data?.allowed_origins,
+                candidateUrls: candidateGatewayUrls.map((c) => c.url),
               })
             }
           />
@@ -139,11 +183,17 @@ function SnippetsPageView({
               label="Connect this agent with AI"
               variant="outline"
               modalTitle={`Connect ${effectiveAgent.display_name} with AI`}
-              modalDescription="Generate a prompt to provision/verify access and connect this specific agent."
-              buildPrompt={({ gatewayUrl, adminPat }) =>
+              modalDescription="Generate a prompt to connect this already-provisioned agent."
+              candidateGatewayUrls={candidateGatewayUrls}
+              showClientTokenField
+              authRequired={authRequired}
+              buildPrompt={({ gatewayUrl, adminPat, clientToken, shell }) =>
                 buildClientConnectPrompt({
                   gatewayUrl,
                   adminPat,
+                  clientToken,
+                  shell,
+                  alreadyProvisioned: true,
                   machine: {
                     id: effectiveAgent.machine_id,
                     slug: effectiveAgent.machine_slug,

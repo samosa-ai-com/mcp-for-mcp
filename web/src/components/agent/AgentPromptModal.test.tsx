@@ -175,7 +175,9 @@ describe("AgentPromptButton & AgentPromptModal", () => {
       expect(
         screen.getByText(/PAT created \(mfm_adm_99887766\)\. Shown once only/i)
       ).toBeInTheDocument();
-      expect(screen.getByText(/Settings → API tokens/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Revoke it anytime under/i)
+      ).toBeInTheDocument();
 
       // Toggle show/hide
       fireEvent.click(screen.getByRole("button", { name: "Show admin PAT" }));
@@ -184,7 +186,7 @@ describe("AgentPromptButton & AgentPromptModal", () => {
       const preview = screen.getByLabelText(
         "Generated AI agent prompt"
       ) as HTMLTextAreaElement;
-      expect(preview.value).toContain(`export MFM_ADMIN_PAT="${token}"`);
+      expect(preview.value).toContain(`export MFM_ADMIN_PAT='${token}'`);
       expect(preview.value).not.toContain("--admin-pat");
       expect(preview.value).not.toContain("--token");
 
@@ -281,5 +283,88 @@ describe("AgentPromptButton & AgentPromptModal", () => {
     fireEvent.keyDown(thirdTab, { key: "Home" });
     expect(firstTab).toHaveAttribute("aria-selected", "true");
     expect(document.activeElement).toBe(firstTab);
+  });
+
+  it("supports shell switcher, setup options panel, candidate URL pills, and memory-only clientToken", async () => {
+    const clientTok = "mfm_12345678_OneTimeClientTokenMemoryOnly";
+    render(
+      <AgentPromptButton
+        label="Open setup AI"
+        showBootstrapModes
+        showSetupOptions
+        defaultSetupOptionsExpanded
+        showClientTokenField
+        initialClientToken={clientTok}
+        candidateGatewayUrls={[
+          { label: "Loopback", url: "http://127.0.0.1:8765", kind: "loopback" },
+          { label: "LAN", url: "http://192.168.1.42:8765", kind: "lan_ipv4" },
+        ]}
+        buildPrompt={(ctx) =>
+          buildBootstrapPrompt({
+            gatewayUrl: ctx.gatewayUrl,
+            adminPat: ctx.adminPat,
+            clientToken: ctx.clientToken,
+            mode: ctx.bootstrapMode,
+            shell: ctx.shell,
+            useSetupCommand: ctx.useSetupCommand,
+            installService: ctx.installService,
+            importLocalServers: ctx.importLocalServers,
+            keepOriginals: ctx.keepOriginals,
+            lanMode: ctx.lanMode,
+            bindPort: ctx.bindPort,
+            clientIds: ctx.clientIds,
+            grantAll: ctx.grantAll,
+          })
+        }
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Open setup AI" }));
+    const preview = (await screen.findByLabelText(
+      "Generated AI agent prompt"
+    )) as HTMLTextAreaElement;
+
+    // Switch shell to PowerShell
+    fireEvent.click(screen.getByRole("button", { name: "Windows (PowerShell)" }));
+    expect(preview.value).toContain("install.ps1 | iex");
+
+    // Pick LAN candidate URL chip
+    fireEvent.click(
+      screen.getByRole("button", { name: "LAN: http://192.168.1.42:8765" })
+    );
+    expect(preview.value).toContain("http://192.168.1.42:8765");
+
+    // Toggle LAN exposure, client chip, least privilege, and keep-originals
+    fireEvent.click(screen.getByRole("button", { name: "LAN (0.0.0.0)" }));
+    fireEvent.click(screen.getByRole("button", { name: "cursor" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Least privilege (deny-by-default)" })
+    );
+    fireEvent.click(
+      screen.getByLabelText(/Keep original server entries in local apps/i)
+    );
+    expect(preview.value).toContain("LAN Access Configuration");
+    expect(preview.value).toContain("--keep-originals");
+    expect(preview.value).toContain("--client 'cursor'");
+    expect(preview.value).toContain("Least privilege");
+
+    // Switch to connect-existing to verify clientToken is injected and never stored
+    fireEvent.click(
+      screen.getByRole("tab", {
+        name: "Connect this machine to an existing gateway",
+      })
+    );
+    expect(preview.value).toContain(`$env:MFM_TOKEN = '${clientTok}'`);
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+
+    // Close and reopen -> clientToken must still be safe (re-initializes cleanly without storage)
+    fireEvent.change(screen.getByLabelText(/^Client token/i), {
+      target: { value: "mfm_typed_manual_token" },
+    });
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

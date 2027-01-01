@@ -87,6 +87,17 @@ export function AdminPatsSection() {
       }),
   });
 
+  const settingsQuery = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => api.get<ApiSchemas["SettingsResponseDTO"]>("/api/v1/settings"),
+    retry: false,
+  });
+  const candidateGatewayUrls = settingsQuery.data?.network_info?.candidate_urls ?? [];
+  const authRequired = Boolean(
+    settingsQuery.data?.network_info?.password_set ||
+      settingsQuery.data?.lan_mode_enabled
+  );
+
   const createMutation = useMutation({
     mutationFn: (payload: AdminPatCreateRequest) =>
       api.post<AdminPatCreateResponse>("/api/v1/auth/pats", payload),
@@ -174,12 +185,41 @@ export function AdminPatsSection() {
                 modalTitle="Install and connect with your AI agent"
                 modalDescription="Choose how your coding agent should install or connect to this gateway."
                 showBootstrapModes
+                showSetupOptions
+                candidateGatewayUrls={candidateGatewayUrls}
+                authRequired={authRequired}
                 initialBootstrapMode="both"
-                buildPrompt={({ gatewayUrl, adminPat, bootstrapMode }) =>
+                initialOptions={
+                  settingsQuery.data
+                    ? {
+                        lanMode: settingsQuery.data.lan_mode_enabled,
+                        bindPort: settingsQuery.data.bind_port,
+                      }
+                    : undefined
+                }
+                buildPrompt={(ctx) =>
                   buildBootstrapPrompt({
-                    gatewayUrl,
-                    adminPat,
-                    mode: bootstrapMode,
+                    gatewayUrl: ctx.gatewayUrl,
+                    adminPat: ctx.adminPat,
+                    clientToken: ctx.clientToken,
+                    mode: ctx.bootstrapMode,
+                    shell: ctx.shell,
+                    useSetupCommand: ctx.useSetupCommand,
+                    installService: ctx.installService,
+                    importLocalServers: ctx.importLocalServers,
+                    keepOriginals: ctx.keepOriginals,
+                    lanMode: ctx.lanMode,
+                    bindPort: ctx.bindPort,
+                    clientIds: ctx.clientIds,
+                    grantAll: ctx.grantAll,
+                    serverName: ctx.serverName || null,
+                    machineSlug: ctx.machineSlug || null,
+                    agentSlug: ctx.agentSlug || null,
+                    passwordSet: settingsQuery.data?.network_info?.password_set,
+                    tlsEnabled: settingsQuery.data?.tls_enabled,
+                    allowedHosts: settingsQuery.data?.allowed_hosts,
+                    allowedOrigins: settingsQuery.data?.allowed_origins,
+                    candidateUrls: candidateGatewayUrls.map((c) => c.url),
                   })
                 }
               />

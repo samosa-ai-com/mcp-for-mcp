@@ -40,9 +40,11 @@ import { PermissionMatrix } from "./PermissionMatrix";
 import { TokensTab } from "./TokensTab";
 import {
   CLIENT_TYPE_LABELS,
+  buildRulesFromServerItems,
   formatRelativeTime,
   type AgentDTO,
   type AgentListResponse,
+  type PermissionMatrixResponseDTO,
   type ClientType,
   type DiscoveryMode,
   type MachineDTO,
@@ -516,11 +518,16 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
         <AgentPromptButton
           label="Connect a client with AI"
           modalTitle="Connect a machine or agent with AI"
-          modalDescription="Create a machine, agent, and token with mcp-for-mcp onboard or the Admin API."
-          buildPrompt={({ gatewayUrl, adminPat }) =>
+          modalDescription="Create or connect a machine, agent, and token with mcp-for-mcp onboard or the Admin API."
+          showClientTokenField={Boolean(selectedAgent)}
+          buildPrompt={({ gatewayUrl, adminPat, clientToken, shell }) =>
             buildClientConnectPrompt({
               gatewayUrl,
               adminPat,
+              clientToken,
+              shell,
+              alreadyProvisioned: Boolean(selectedMachine && selectedAgent),
+              allowedCidrs: selectedMachine?.allowed_cidrs ?? null,
               machine: selectedMachine
                 ? {
                     id: selectedMachine.id,
@@ -598,18 +605,47 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
                         label="Copy prompt for AI"
                         modalTitle={`Configure machine limits for ${selectedMachine.display_name}`}
                         modalDescription="Generate a prompt to update this machine's access rules."
-                        buildPrompt={({ gatewayUrl, adminPat }) =>
-                          buildPermissionsPrompt({
+                        buildPrompt={({ gatewayUrl, adminPat, shell }) => {
+                          const matrix =
+                            queryClient.getQueryData<PermissionMatrixResponseDTO>(
+                              ["rules-matrix", "machine", selectedMachine.id]
+                            );
+                          const serversList = (matrix?.servers ?? []).map((s) => ({
+                            id: s.server_id,
+                            slug: s.server_slug,
+                            display_name: s.server_display_name,
+                          }));
+                          const concreteRules = (matrix?.servers ?? []).flatMap(
+                            (s) =>
+                              s.mode === "all_tools"
+                                ? [
+                                    {
+                                      server_id: s.server_id,
+                                      capability_type: "*" as const,
+                                      target_pattern: "*",
+                                      effect: "allow" as const,
+                                    },
+                                  ]
+                                : buildRulesFromServerItems(s)
+                          );
+                          return buildPermissionsPrompt({
                             gatewayUrl,
                             adminPat,
+                            shell,
                             scopeType: "machine",
                             machine: {
                               id: selectedMachine.id,
                               slug: selectedMachine.slug,
                               display_name: selectedMachine.display_name,
                             },
-                          })
-                        }
+                            servers: serversList,
+                            rules: concreteRules,
+                            currentPolicyVersion: matrix?.policy_version ?? null,
+                            machineAllowedCidrs:
+                              selectedMachine.allowed_cidrs ?? null,
+                            machineEnabled: selectedMachine.enabled,
+                          });
+                        }}
                       />
                     </div>
                     <PermissionMatrix
@@ -931,10 +967,34 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
           onClose={() => setAgentPromptOpen(false)}
           title={`Configure permissions for ${selectedAgent.display_name}`}
           description="Generate a prompt for this machine and agent to choose which tools, resources, and prompts are allowed."
-          buildPrompt={({ gatewayUrl, adminPat }) =>
-            buildPermissionsPrompt({
+          buildPrompt={({ gatewayUrl, adminPat, shell }) => {
+            const matrix =
+              queryClient.getQueryData<PermissionMatrixResponseDTO>([
+                "rules-matrix",
+                "agent",
+                selectedAgent.id,
+              ]);
+            const serversList = (matrix?.servers ?? []).map((s) => ({
+              id: s.server_id,
+              slug: s.server_slug,
+              display_name: s.server_display_name,
+            }));
+            const concreteRules = (matrix?.servers ?? []).flatMap((s) =>
+              s.mode === "all_tools"
+                ? [
+                    {
+                      server_id: s.server_id,
+                      capability_type: "*" as const,
+                      target_pattern: "*",
+                      effect: "allow" as const,
+                    },
+                  ]
+                : buildRulesFromServerItems(s)
+            );
+            return buildPermissionsPrompt({
               gatewayUrl,
               adminPat,
+              shell,
               scopeType: "agent",
               machine: {
                 id: selectedMachine.id,
@@ -947,8 +1007,13 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
                 display_name: selectedAgent.display_name,
                 client_type: selectedAgent.client_type,
               },
-            })
-          }
+              servers: serversList,
+              rules: concreteRules,
+              currentPolicyVersion: matrix?.policy_version ?? null,
+              machineAllowedCidrs: selectedMachine.allowed_cidrs ?? null,
+              machineEnabled: selectedMachine.enabled,
+            });
+          }}
         />
       )}
     </div>
