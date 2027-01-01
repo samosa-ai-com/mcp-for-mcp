@@ -1195,8 +1195,8 @@ describe("ClientsPage (Screen 6)", () => {
     const ghRow = await screen.findByTestId("matrix-server-github");
     expect(within(ghRow).getByText("1 of 2 tools · 1 of 2 resources")).toBeInTheDocument();
     expect(
-      within(ghRow).getByRole("button", { name: "Custom" })
-    ).toHaveAttribute("aria-pressed", "true");
+      within(ghRow).getByRole("radio", { name: "Custom" })
+    ).toHaveAttribute("aria-checked", "true");
 
     // Prompt builder uses machine_allowed (must NOT include delete_branch or file:///b)
     fireEvent.click(screen.getByRole("button", { name: "Copy prompt for AI" }));

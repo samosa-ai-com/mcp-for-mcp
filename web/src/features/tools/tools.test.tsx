@@ -1166,11 +1166,11 @@ describe("ToolsPage (Screen 5)", () => {
     fireEvent.click(forceCheckbox);
 
     // Switch raw -> add unknown key -> switch back to form
-    fireEvent.click(screen.getByRole("button", { name: /Raw JSON/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /Raw JSON/i }));
     fireEvent.change(screen.getByLabelText("Arguments (JSON)"), {
       target: { value: JSON.stringify({ title: "x", force: false, extra_flag: 9 }) },
     });
-    fireEvent.click(screen.getByRole("button", { name: /^Form$/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Form$/i }));
     expect(screen.getByRole("status")).toHaveTextContent(/extra_flag/);
 
     // Wrap state updates in act / verify mock endpoint matches /api/v1/tools/invoke

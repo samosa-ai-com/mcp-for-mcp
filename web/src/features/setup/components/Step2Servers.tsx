@@ -355,7 +355,10 @@ export function Step2Servers({
                 parsedResult.detected_format,
                 c.source_key,
                 sec.field,
-                sec.key
+                sec.key,
+                sec.field === "env_refs"
+                  ? envRefs[sec.key]
+                  : headersRefs[sec.key]
               );
               if (rawVal !== null) {
                 seenSecretNames.add(trimmedName);

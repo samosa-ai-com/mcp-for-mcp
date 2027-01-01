@@ -687,8 +687,8 @@ describe("ImporterPage (Screen 4)", () => {
     // Empty rename slug disables commit and displays error
     fireEvent.click(
       within(
-        within(row).getByRole("group", { name: "Import action for broken" })
-      ).getByRole("button", { name: "Rename slug" })
+        within(row).getByRole("radiogroup", { name: "Import action for broken" })
+      ).getByRole("radio", { name: "Rename slug" })
     );
     const renameInput = within(row).getByLabelText("Rename slug for broken");
     fireEvent.change(renameInput, { target: { value: "   " } });
@@ -702,8 +702,8 @@ describe("ImporterPage (Screen 4)", () => {
     // Skip row disables Save in Secrets checkbox and secret name input
     fireEvent.click(
       within(
-        within(row).getByRole("group", { name: "Import action for broken" })
-      ).getByRole("button", { name: "Skip" })
+        within(row).getByRole("radiogroup", { name: "Import action for broken" })
+      ).getByRole("radio", { name: "Skip" })
     );
     expect(
       within(row).getByRole("checkbox", { name: /Save in Secrets/i })
