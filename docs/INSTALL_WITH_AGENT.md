@@ -39,21 +39,23 @@ Install MCP for MCP on this machine and configure it as an MCP server for every 
      `https://github.com/samosa-ai-com/mcp-for-mcp.git`, run `bash scripts/build_dist.sh`,
      then `MFM_WHEEL=dist/mcp_for_mcp-1.0.0-py3-none-any.whl ./install/install.sh` (or
      `install/install.ps1 -WheelPath ...` on Windows).
-2. If no gateway is already healthy on http://127.0.0.1:8765, start `mcp-for-mcp serve` in the
-   background (or install it as a user service with `./install/install.sh --service`) and wait
-   until `GET http://127.0.0.1:8765/healthz` returns 200.
-3. Run:
-   mcp-for-mcp onboard --url http://127.0.0.1:8765 --grant-all
-   If the gateway already has an admin password set, ask me for an admin PAT (never guess or
-   invent one) and export it before running onboard (do not pass credentials in CLI flags):
-     export MFM_ADMIN_PAT="<ADMIN_PAT>"
-     mcp-for-mcp onboard --url http://127.0.0.1:8765 --grant-all
-   (PowerShell: $env:MFM_ADMIN_PAT = "<ADMIN_PAT>")
-4. Verify: run `mcp-for-mcp doctor` (checks local CLI, Python/`uv`, vault, SQLite DB, and port
-   state on this gateway host), confirm `GET http://127.0.0.1:8765/healthz` and `/readyz` return
-   healthy, and confirm the onboarding report shows every detected client as configured and
-   verified. An empty `tools/list` (`0` tools) is still a successful verification when no upstream
-   servers are configured or granted yet (access is deny-by-default). Report what was configured.
+2. Start the gateway and connect your apps using guided setup (starts the background service,
+   moves local MCP servers and secrets into the vault, connects detected apps, and verifies):
+     mcp-for-mcp setup --dry-run
+     mcp-for-mcp setup --yes
+   (On Windows, use `install.ps1 -Service` then `mcp-for-mcp setup --no-service --yes`, or start
+   `mcp-for-mcp serve` manually and run `mcp-for-mcp onboard`.)
+   Check status with `mcp-for-mcp status`; undo with `mcp-for-mcp uninstall`.
+3. If the gateway already has an admin password set (or to enable LAN mode), STOP and ask me for a
+   short-lived admin PAT from **Settings → API tokens** (never guess or invent one, and never run
+   with literal `<ADMIN_PAT>`) and set it via env var (never CLI flags):
+     export MFM_ADMIN_PAT='<ADMIN_PAT>'
+   (PowerShell: `$env:MFM_ADMIN_PAT = '<ADMIN_PAT>'`)
+   To set an admin password locally for LAN mode, ask me to run `mcp-for-mcp auth set-password`.
+4. Verify: run `mcp-for-mcp status` and `mcp-for-mcp doctor` (checks local CLI, Python/`uv`, vault,
+   SQLite DB, and port state on this gateway host), confirm `GET http://127.0.0.1:8765/healthz` and
+   `/readyz` return HTTP 200 (`status: "ok"`), and confirm every target client is configured and
+   verified. Report what was configured.
 
 Security rules: never print, log, display or commit bearer tokens or admin PATs, and always pass
 them via `MFM_ADMIN_PAT` / `MFM_TOKEN` environment variables rather than CLI flags.

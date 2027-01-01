@@ -91,9 +91,15 @@ it again is safe. On Windows, start the gateway first with `install.ps1 -Service
 Check on it, or undo it, at any time:
 
 ```bash
-mcp-for-mcp status       # gateway, servers and connected apps
-mcp-for-mcp uninstall    # put your apps' own servers back and remove the background service
+mcp-for-mcp status            # gateway, servers, pending restarts, and connected apps
+mcp-for-mcp auth set-password # set or rotate the local admin password (interactive or --password-stdin)
+mcp-for-mcp uninstall         # put your apps' own servers back and remove the background service
 ```
+
+For single-client onboarding against an existing wizard-created agent, pass `--agent-slug` (e.g.
+`mcp-for-mcp onboard --url <url> --client cursor --machine-slug <m> --agent-slug <a>` with
+`MFM_TOKEN` for connect-only explicit `/p/<m>/<a>/mcp` routing, or with `MFM_ADMIN_PAT` to target
+that exact agent slug).
 
 `uninstall` restores exactly the entries setup moved and leaves later edits to your app configs
 alone. The gateway's data is kept unless you add `--purge`.

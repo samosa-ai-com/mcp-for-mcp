@@ -778,4 +778,173 @@ describe("SetupPage wizard", () => {
     });
     expect(screen.getByTestId("connection-pulse")).toHaveTextContent("Connected ✓");
   });
+
+  it("promotes secrets on Step 2 inline paste import, supports HTTP headers_refs with max_sessions=3, and reuses existing machine safely in Step 3", async () => {
+    let commitBody: Record<string, unknown> | null = null;
+    let createServerBody: Record<string, unknown> | null = null;
+    const rulePuts: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const rawSecret = "ghp_superSecretInlineValue987654";
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "loopback_unlocked",
+            authenticated: true,
+            lan_mode_enabled: false,
+            password_set: false,
+            password_updated_at: null,
+            session: null,
+            setup_completed: false,
+          });
+        }
+        if (url === "/api/v1/settings" && method === "GET") {
+          return jsonResponse(createMockSettings());
+        }
+        if (url === "/api/v1/servers" && method === "GET") {
+          return jsonResponse({ items: [createMockServer("srv-1", "github", "GitHub")], total: 1 });
+        }
+        if (url === "/api/v1/servers/templates") {
+          return jsonResponse({ items: [] });
+        }
+        if (url === "/api/v1/servers" && method === "POST") {
+          createServerBody = JSON.parse(String(init?.body ?? "{}"));
+          return jsonResponse(createMockServer("srv-2", "linear", "Linear"), 201);
+        }
+        if (url === "/api/v1/importers/parse" && method === "POST") {
+          return jsonResponse({
+            detected_format: "json_mcp_servers",
+            candidates: [
+              {
+                source_key: "gh-inline",
+                slug: "gh-inline",
+                display_name: "GH Inline",
+                transport: "stdio",
+                command: "npx",
+                args: ["-y", "@modelcontextprotocol/server-github"],
+                env_refs: { GITHUB_TOKEN: "${secret:github_token}" },
+                headers_refs: {},
+                session_mode: "shared_pool",
+                startup_mode: "eager",
+                collision_status: "none",
+                default_action: "create",
+                detected_secrets: [
+                  {
+                    field: "env_refs",
+                    key: "GITHUB_TOKEN",
+                    secret_name: "github_token",
+                    masked_preview: "ghp_***",
+                    already_in_vault: false,
+                    reason: "looks_like_secret",
+                  },
+                ],
+              },
+            ],
+            warnings: [],
+          });
+        }
+        if (url === "/api/v1/importers/commit" && method === "POST") {
+          commitBody = JSON.parse(String(init?.body ?? "{}"));
+          return jsonResponse({ imported_count: 1, skipped_count: 0, results: [] });
+        }
+        if (url.startsWith("/api/v1/tools")) {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/machines" && method === "GET") {
+          return jsonResponse({
+            items: [{ id: "m-existing", slug: "existing-box", display_name: "Existing Box", enabled: true }],
+            total: 1,
+          });
+        }
+        if (url === "/api/v1/machines/m-existing/agents" && method === "POST") {
+          return jsonResponse(
+            {
+              id: "agent-new",
+              slug: "cursor",
+              display_name: "Cursor",
+              client_type: "cursor",
+              discovery_mode: "direct",
+              enabled: true,
+            },
+            201
+          );
+        }
+        if (url.startsWith("/api/v1/rules/") && method === "PUT") {
+          rulePuts.push({ url, body: JSON.parse(String(init?.body ?? "{}")) });
+          return jsonResponse({ updated: 1 });
+        }
+        if (url.startsWith("/api/v1/agents/agent-new/snippets")) {
+          return jsonResponse({
+            agent_id: "agent-new",
+            selected_base_url: "http://127.0.0.1:8765",
+            token_placeholder: "<MFM_TOKEN>",
+            candidate_base_urls: [],
+            snippets: [
+              { id: "cursor", title: "Cursor", file_path_hint: "~/.cursor/mcp.json", content: "{}" },
+            ],
+          });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+    fireEvent.click(screen.getByRole("button", { name: /Servers/i }));
+    await screen.findByText(/Step 2: Add servers/i);
+
+    // HTTP template headers_refs + max_sessions=3
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Linear" } });
+    fireEvent.change(screen.getByLabelText("Transport"), { target: { value: "streamable_http" } });
+    fireEvent.change(screen.getByLabelText("Endpoint URL"), {
+      target: { value: "https://mcp.linear.app/mcp" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add header" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add server" }));
+    await waitFor(() => {
+      expect(createServerBody).toMatchObject({
+        transport: "streamable_http",
+        max_sessions: 3,
+        headers_refs: { Authorization: "Bearer ${secret:api_token}" },
+      });
+    });
+
+    // Inline paste import populates create_secrets and never leaks raw value in DOM
+    fireEvent.click(screen.getByRole("tab", { name: "Import config" }));
+    fireEvent.change(screen.getByLabelText(/Or paste a config/i), {
+      target: {
+        value: JSON.stringify({
+          mcpServers: {
+            "gh-inline": {
+              command: "npx",
+              args: ["-y", "@modelcontextprotocol/server-github"],
+              env: { GITHUB_TOKEN: rawSecret },
+            },
+          },
+        }),
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Parse config" }));
+    expect(await screen.findByText(/Encrypt and store 1 detected secret/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Import selected servers" }));
+    await waitFor(() => {
+      expect(commitBody).toMatchObject({
+        create_secrets: [{ name: "github_token", value: rawSecret }],
+      });
+    });
+    expect(document.body.textContent).not.toContain(rawSecret);
+
+    // Step 3 reuses existing machine and scopes rule PUTs per server_id
+    fireEvent.click(screen.getByRole("button", { name: /Client and connection/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use existing" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Create machine, agent, and snippet/i })
+    );
+    await waitFor(() => {
+      expect(rulePuts.some((p) => p.url.includes("m-existing") && p.body.server_id === "srv-1")).toBe(true);
+    });
+  });
 });

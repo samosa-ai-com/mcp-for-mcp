@@ -34,6 +34,8 @@ Set the password before you publish anything:
 
 - **UI:** Settings → **Admin password** (the badge reads *No password, this computer only* until one is set),
   or the setup wizard's *Network and security* step.
+- **CLI (local host):** `mcp-for-mcp auth set-password` (interactive prompt, or `--password-stdin`;
+  no plaintext `--password` flag).
 - **API:** `POST /api/v1/auth/password` — allowed while the request still comes from loopback.
 
 If you instead bind a non-loopback address (`mcp-for-mcp serve --lan`), the password is
@@ -111,7 +113,7 @@ verify from another tailnet machine:
 ```bash
 TS_HOST="$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"
 curl -fsS "https://${TS_HOST}/healthz"                       # {"status":"ok", ...}
-curl -fsS "https://${TS_HOST}/readyz"                        # {"status":"ready", ...}
+curl -fsS "https://${TS_HOST}/readyz"                        # {"status":"ok", ...}
 
 # Protected admin route: rejected without credentials, accepted with a session cookie or PAT.
 curl -sS -o /dev/null -w '%{http_code}\n' "https://${TS_HOST}/api/v1/settings"          # 401 (or 403 LAN_PASSWORD_REQUIRED)
