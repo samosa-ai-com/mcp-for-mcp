@@ -38,6 +38,9 @@ $listener.Start()
 $port = $listener.LocalEndpoint.Port
 $listener.Stop()
 
+# The setup-uv action moves uv's tool folders with UV_* variables. Users do not have those.
+Get-ChildItem Env:UV_* | Remove-Item
+
 $binDir = Join-Path $env:USERPROFILE '.local\bin'
 $mcpExe = Join-Path $binDir 'mcp-for-mcp.exe'
 $python = (Get-Command python).Source
