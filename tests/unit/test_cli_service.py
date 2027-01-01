@@ -27,15 +27,21 @@ pytestmark = pytest.mark.skipif(os.name != "posix", reason="systemd/launchd path
 
 
 class FakeRunner:
-    def __init__(self, failing: tuple[str, ...] = ()) -> None:
+    def __init__(
+        self,
+        failing: tuple[str, ...] = (),
+        outputs: dict[str, str] | None = None,
+    ) -> None:
         self.calls: list[str] = []
         self._failing = failing
+        self._outputs = outputs or {}
 
     def __call__(self, cmd: Sequence[str]) -> subprocess.CompletedProcess[str]:
         line = " ".join(cmd)
         self.calls.append(line)
         failed = any(part in line for part in self._failing)
-        return subprocess.CompletedProcess(list(cmd), 1 if failed else 0, "", "refused")
+        stdout = next((val for key, val in self._outputs.items() if key in line), "")
+        return subprocess.CompletedProcess(list(cmd), 1 if failed else 0, stdout, "refused")
 
 
 def _cfg(tmp_path: Path, **env: str) -> EnvConfig:
@@ -174,12 +180,101 @@ def test_service_status_and_removal(tmp_path: Path, platform: str) -> None:
     assert stopped.installed and not stopped.running
 
     refuses = FakeRunner(failing=("disable", "bootout"))
-    with pytest.raises(ServiceError):
+    with pytest.raises(ServiceError) as exc_info:
         uninstall_service(**where, runner=refuses)
-    assert path.is_file()
+    if platform == "linux":
+        assert not path.exists()
+        assert "disable --now" in str(exc_info.value)
+        assert any("daemon-reload" in call for call in refuses.calls)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("recreated", encoding="utf-8")
+    else:
+        assert path.is_file()
 
     runner = FakeRunner()
     assert uninstall_service(**where, runner=runner) is True
     assert not path.exists()
     expected = "disable --now" if platform == "linux" else "bootout"
     assert any(expected in call for call in runner.calls)
+
+
+@pytest.mark.parametrize(
+    ("linger_output", "linger_fails", "expected_substring", "unexpected_substring"),
+    [
+        ("Linger=yes\n", False, "disable-linger", "starts when you log in"),
+        ("Linger=no\n", False, "starts when you log in", "could not check"),
+        ("", True, "could not check whether systemd lingering is enabled", "disable-linger"),
+    ],
+)
+def test_install_on_linux_with_keychain_checks_linger_state(
+    tmp_path: Path,
+    linger_output: str,
+    linger_fails: bool,
+    expected_substring: str,
+    unexpected_substring: str,
+) -> None:
+    cfg = _cfg(tmp_path, MFM_VAULT_BACKEND="keychain")
+    runner = FakeRunner(
+        failing=("show-user",) if linger_fails else (),
+        outputs={"show-user": linger_output},
+    )
+    result = install_service(
+        cfg,
+        env={"PATH": "/usr/bin", "USER": "alice", "MFM_VAULT_BACKEND": "keychain"},
+        home=tmp_path / "home",
+        platform="linux",
+        command="/opt/tools/mcp-for-mcp",
+        runner=runner,
+    )
+    joined = " ".join(result.notes)
+    assert expected_substring in joined
+    assert unexpected_substring not in joined
+    assert any("loginctl show-user alice --property=Linger" in call for call in runner.calls)
+    assert not any("enable-linger" in call for call in runner.calls)
+
+
+@pytest.mark.parametrize("bad", ["a\nb", "a\rb", "a\x00b", "ok\n"])
+def test_service_env_and_unit_reject_newlines_and_nul(tmp_path: Path, bad: str) -> None:
+    env_bad_var = {"PATH": "/usr/bin", "MFM_ENV_FILE": f"/tmp/{bad}"}
+    cfg = _cfg(tmp_path)
+    with pytest.raises(ServiceError, match="MFM_ENV_FILE"):
+        build_service_env(env_bad_var, cfg, home=tmp_path, platform="linux")
+
+    env_bad_dir = {"PATH": "/usr/bin", "MFM_DATA_DIR": f"/tmp/{bad}"}
+    with pytest.raises(ServiceError, match="MFM_DATA_DIR"):
+        build_service_env(env_bad_dir, cfg, home=tmp_path, platform="linux")
+
+    with pytest.raises(ServiceError, match="MFM_LOG_LEVEL"):
+        render_systemd_unit(
+            "/opt/tools/mcp-for-mcp",
+            {"MFM_LOG_LEVEL": bad},
+            tmp_path,
+        )
+
+    with pytest.raises(ServiceError, match="ExecStart"):
+        render_systemd_unit(f"/opt/{bad}/mcp-for-mcp", {"PATH": "/usr/bin"}, tmp_path)
+
+    with pytest.raises(ServiceError, match="WorkingDirectory"):
+        render_systemd_unit("/opt/mcp-for-mcp", {"PATH": "/usr/bin"}, Path(f"/tmp/{bad}"))
+
+
+def test_uninstall_on_linux_reports_all_errors_even_when_disable_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    where = {"env": {}, "home": tmp_path / "home", "platform": "linux"}
+    path = _install(tmp_path, FakeRunner(), platform="linux").path
+    real_unlink = Path.unlink
+
+    def failing_unlink(self: Path, missing_ok: bool = False) -> None:
+        if self == path:
+            raise OSError("permission denied")
+        real_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", failing_unlink)
+    runner = FakeRunner(failing=("disable", "daemon-reload"))
+    with pytest.raises(ServiceError) as exc_info:
+        uninstall_service(**where, runner=runner)
+    msg = str(exc_info.value)
+    assert "disable --now" in msg
+    assert "permission denied" in msg
+    assert "daemon-reload" in msg

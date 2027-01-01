@@ -228,8 +228,10 @@ def run_status(
             running=version is not None,
         )
     )
+    service_ok = not service.installed or service.running
     healthy = (
         version is not None
+        and service_ok
         and not (servers and servers["problems"])
         and not any(app["state"] == "error" for app in apps)
     )

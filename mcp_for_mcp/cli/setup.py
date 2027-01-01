@@ -70,6 +70,7 @@ from mcp_for_mcp.config import EnvConfig, ensure_data_dir
 from mcp_for_mcp.db.connection import open_connection
 from mcp_for_mcp.db.migrator import run_migrations
 from mcp_for_mcp.db.repositories import AppSettingsRepository
+from mcp_for_mcp.engine.namespace import matches_server_tool_name
 from mcp_for_mcp.importers.secret_detector import detect_and_rewrite_secrets
 
 
@@ -379,16 +380,59 @@ class _Setup:
 
     # -- removing the originals ----------------------------------------------
 
+    async def fetch_server_tool_names(
+        self, servers: list[PlannedServer]
+    ) -> dict[str, set[str]] | None:
+        """Fetch exact exposed tool names per server slug from the gateway catalog."""
+        if not servers:
+            return {}
+        by_slug: dict[str, set[str]] = {}
+        try:
+            async with _AdminApiClient(
+                base_url=self.gateway.base_url,
+                admin_pat=self.admin_pat,
+                secrets_to_scrub=self.secrets,
+            ) as api:
+                for server in servers:
+                    names: set[str] = set()
+                    offset = 0
+                    while True:
+                        data = await api.request_json(
+                            "GET",
+                            f"/api/v1/tools?server_slug={server.slug}&limit=500&offset={offset}",
+                        )
+                        items = data.get("items", [])
+                        for item in items:
+                            exposed = item.get("exposed_name")
+                            if isinstance(exposed, str):
+                                names.add(exposed)
+                        if not items or not data.get("has_more"):
+                            break
+                        offset += len(items)
+                    by_slug[server.slug] = names
+        except OnboardApiError:
+            return None
+        return by_slug
+
     def removable_entries(
-        self, outcome: ImportOutcome, report: OnboardReport
+        self,
+        outcome: ImportOutcome,
+        report: OnboardReport,
+        *,
+        server_tool_names: Mapping[str, set[str]] | None = None,
     ) -> dict[str, list[ClientEntry]]:
         """Entries whose server's tools this client now really sees through the gateway."""
         by_client: dict[str, list[ClientEntry]] = {}
         for result in report.clients:
             if result.verification_status != "ok":
                 continue
+            seen = set(result.tool_names)
             for server in outcome.replaceable:
-                if not any(name.startswith(f"{server.slug}__") for name in result.tool_names):
+                if server_tool_names is not None and server.slug in server_tool_names:
+                    matched = bool(server_tool_names[server.slug] & seen)
+                else:
+                    matched = any(matches_server_tool_name(server.slug, name) for name in seen)
+                if not matched:
                     continue
                 entries = [e for e in server.entries if e.client.spec.id == result.id]
                 by_client.setdefault(result.id, []).extend(entries)
@@ -513,14 +557,16 @@ def _run_service_only(setup: _Setup, args: argparse.Namespace, *, port_was_given
             f"{setup.gateway.base_url}. Stop it first."
         )
     if running and not args.no_start:
-        _restart_service(setup)
+        _restart_service(setup, port_was_given=port_was_given)
         return EXIT_OK
     setup.start_service(port_was_given=port_was_given, start=not args.no_start)
     return EXIT_OK
 
 
-def _restart_service(setup: _Setup) -> None:
+def _restart_service(setup: _Setup, *, port_was_given: bool = False) -> None:
     """Rewrite the definition of the running service and restart it."""
+    if port_was_given:
+        asyncio.run(_save_port(setup.cfg, setup.gateway.port))
     try:
         install_service(
             setup.cfg,
@@ -591,7 +637,7 @@ def _run_full_setup(
             raise SetupError(
                 "The running gateway is not the background service. Stop it, then run setup again."
             )
-        _restart_service(setup)
+        _restart_service(setup, port_was_given=port_was_given)
 
     outcome = asyncio.run(setup.import_servers(found.planned))
     setup.report_import(outcome)
@@ -602,7 +648,14 @@ def _run_full_setup(
         setup.report_clients(report)
         exit_code = report.exit_code
 
-        removable = setup.removable_entries(outcome, report)
+        server_tool_names = (
+            asyncio.run(setup.fetch_server_tool_names(outcome.replaceable))
+            if outcome.replaceable and any(r.verification_status == "ok" for r in report.clients)
+            else None
+        )
+        removable = setup.removable_entries(
+            outcome, report, server_tool_names=server_tool_names
+        )
         if removable and not args.keep_originals:
             names = join_names([e[0].client.spec.display_name for e in removable.values()])
             total = sum(len(entries) for entries in removable.values())

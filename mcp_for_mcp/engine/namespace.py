@@ -27,6 +27,9 @@ SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 _URI_PATTERN = re.compile(r"^([^:]+://)(.*?)$")
 
 MAX_EXPOSED_TOOL_NAME_LENGTH = 64
+ALIAS_SLUG_PREFIX_LEN = 18
+ALIAS_TOOL_PREFIX_LEN = 37
+_ALIASED_TOOL_SUFFIX_RE = re.compile(rf"^(.{{1,{ALIAS_TOOL_PREFIX_LEN}}})_([0-9a-f]{{6}})$")
 
 # Reserved meta-tool names:
 # - `search_tools`, `call_tool`, `get_tool_schema`: synthesized by FastMCP
@@ -104,7 +107,9 @@ def format_namespaced_tool_name(slug: str, original_name: str) -> NamespacedTool
         is_aliased = False
     else:
         sha6 = hashlib.sha256(full_name.encode("utf-8")).hexdigest()[:6]
-        exposed_name = f"{slug[:18]}__{original_name[:37]}_{sha6}"
+        exposed_name = (
+            f"{slug[:ALIAS_SLUG_PREFIX_LEN]}__{original_name[:ALIAS_TOOL_PREFIX_LEN]}_{sha6}"
+        )
         is_aliased = True
 
     validate_exposed_tool_name(exposed_name)
@@ -114,6 +119,25 @@ def format_namespaced_tool_name(slug: str, original_name: str) -> NamespacedTool
         full_name=full_name,
         exposed_name=exposed_name,
         is_aliased=is_aliased,
+    )
+
+
+def matches_server_tool_name(slug: str, exposed_name: str) -> bool:
+    """Return True if ``exposed_name`` matches ``slug``'s direct or ``>64``-char aliased format."""
+    if exposed_name.startswith(f"{slug}__"):
+        return True
+    if len(slug) <= ALIAS_SLUG_PREFIX_LEN or len(exposed_name) > MAX_EXPOSED_TOOL_NAME_LENGTH:
+        return False
+    alias_prefix = f"{slug[:ALIAS_SLUG_PREFIX_LEN]}__"
+    if not exposed_name.startswith(alias_prefix):
+        return False
+    match = _ALIASED_TOOL_SUFFIX_RE.match(exposed_name[len(alias_prefix) :])
+    if match is None:
+        return False
+    part = match.group(1)
+    return (
+        len(part) == ALIAS_TOOL_PREFIX_LEN
+        or len(slug) + 2 + len(part) > MAX_EXPOSED_TOOL_NAME_LENGTH
     )
 
 

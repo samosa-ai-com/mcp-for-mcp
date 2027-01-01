@@ -157,6 +157,12 @@ def wait_until_healthy(base_url: str, *, timeout_s: float = HEALTH_WAIT_S) -> bo
     return False
 
 
+def _reject_control_newlines(name: str, value: str) -> str:
+    if any(ch in value for ch in "\r\n\x00"):
+        raise ServiceError(f"{name} must not contain newline or NUL characters.")
+    return value
+
+
 def build_service_path(env: Mapping[str, str], home: Path) -> str:
     """Build the service ``PATH``: the caller's existing absolute directories plus safe defaults."""
     raw = env.get("PATH", "").split(os.pathsep)
@@ -164,7 +170,7 @@ def build_service_path(env: Mapping[str, str], home: Path) -> str:
     for entry in (*raw, str(home / ".local" / "bin"), *_FALLBACK_PATH_DIRS):
         if not entry or entry in dirs or not os.path.isabs(entry):
             continue
-        if any(ch in entry for ch in "\r\n") or not os.path.isdir(entry):
+        if any(ch in entry for ch in "\r\n\x00") or not os.path.isdir(entry):
             continue
         dirs.append(entry)
     return os.pathsep.join(dirs)
@@ -199,14 +205,18 @@ def build_service_env(
     is pinned to the encrypted file unless secrets already live in the keychain, in which case
     the service must wait for login.
     """
+    raw_data_dir = env.get("MFM_DATA_DIR", "")
+    if raw_data_dir:
+        _reject_control_newlines("MFM_DATA_DIR", raw_data_dir)
     result = {
-        "MFM_DATA_DIR": str(cfg.data_dir.absolute()),
+        "MFM_DATA_DIR": _reject_control_newlines("MFM_DATA_DIR", str(cfg.data_dir.absolute())),
         "PATH": build_service_path(env, home),
     }
     for name in _PASSTHROUGH_ENV:
-        value = env.get(name, "").strip()
+        raw_value = env.get(name, "")
+        value = raw_value.strip()
         if value:
-            result[name] = value
+            result[name] = _reject_control_newlines(name, raw_value).strip()
     if not platform.startswith("linux"):
         return result, False
     if cfg.vault_backend == "auto":
@@ -223,8 +233,14 @@ def _systemd_quote(value: str) -> str:
 
 
 def render_systemd_unit(command: str, service_env: Mapping[str, str], work_dir: Path) -> str:
+    _reject_control_newlines("ExecStart command", command)
+    work_dir_str = _reject_control_newlines("WorkingDirectory", str(work_dir))
     env_lines = "\n".join(
-        f"Environment={_systemd_quote(f'{key}={value}')}" for key, value in service_env.items()
+        "Environment="
+        + _systemd_quote(
+            f"{_reject_control_newlines(key, key)}={_reject_control_newlines(key, value)}"
+        )
+        for key, value in service_env.items()
     )
     exec_path = _systemd_quote(command.replace("$", "$$"))
     return f"""\
@@ -236,7 +252,7 @@ Documentation=https://github.com/samosa-ai-com/mcp-for-mcp
 
 [Service]
 Type=simple
-WorkingDirectory={str(work_dir).replace("%", "%%")}
+WorkingDirectory={work_dir_str.replace("%", "%%")}
 {env_lines}
 ExecStart={exec_path} serve
 Restart=on-failure
@@ -309,6 +325,32 @@ def _succeeds(run: CommandRunner, cmd: Sequence[str]) -> bool:
         return False
 
 
+def _linger_enabled(run: CommandRunner, env: Mapping[str, str]) -> bool | None:
+    user = env.get("USER", "").strip() or env.get("LOGNAME", "").strip()
+    if not user and os.name == "posix":
+        import pwd
+
+        with suppress(KeyError, OSError):
+            user = pwd.getpwuid(os.getuid()).pw_name
+    cmd: tuple[str, ...] = (
+        ("loginctl", "show-user", user, "--property=Linger")
+        if user
+        else ("loginctl", "show-user", "--property=Linger")
+    )
+    try:
+        proc = run(cmd)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    value = proc.stdout.strip().lower()
+    if value in ("yes", "linger=yes"):
+        return True
+    if value in ("no", "linger=no"):
+        return False
+    return None
+
+
 def install_service(
     cfg: EnvConfig,
     *,
@@ -363,9 +405,24 @@ def install_service(
     if start:
         _checked(run, ("systemctl", "--user", "restart", SYSTEMD_UNIT_NAME))
     if not before_login:
-        notes.append(
-            "The gateway starts when you log in, because its secrets are in your desktop keychain."
-        )
+        linger = _linger_enabled(run, environ)
+        if linger is True:
+            notes.append(
+                "Warning: systemd lingering is enabled for your user, so the gateway will start "
+                "at boot while your desktop keychain is still locked and may not find its secrets. "
+                "Either switch to the encrypted_file vault or run: "
+                "sudo loginctl disable-linger $USER"
+            )
+        else:
+            notes.append(
+                "The gateway starts when you log in, because its secrets are in your desktop "
+                "keychain."
+            )
+            if linger is None:
+                notes.append(
+                    "Note: could not check whether systemd lingering is enabled; if it is, the "
+                    "gateway may start at boot before your keychain is unlocked."
+                )
     elif not _succeeds(run, ("loginctl", "--no-ask-password", "enable-linger")):
         notes.append(
             "The gateway stops when you log out. To keep it running, run: "
@@ -418,9 +475,21 @@ def uninstall_service(
             raise ServiceError(f"`launchctl bootout {target}` failed")
         path.unlink()
         return True
-    _checked(run, ("systemctl", "--user", "disable", "--now", SYSTEMD_UNIT_NAME))
-    path.unlink()
-    _checked(run, ("systemctl", "--user", "daemon-reload"))
+    errors: list[str] = []
+    try:
+        _checked(run, ("systemctl", "--user", "disable", "--now", SYSTEMD_UNIT_NAME))
+    except ServiceError as exc:
+        errors.append(str(exc))
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:
+        errors.append(f"could not remove {path}: {exc}")
+    try:
+        _checked(run, ("systemctl", "--user", "daemon-reload"))
+    except ServiceError as exc:
+        errors.append(str(exc))
+    if errors:
+        raise ServiceError("; ".join(errors))
     return True
 
 
