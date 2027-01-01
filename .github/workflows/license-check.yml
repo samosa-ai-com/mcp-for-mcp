@@ -3,6 +3,8 @@ name: Licence Check
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -106,6 +108,3 @@ jobs:
       - name: Check runtime dependency licences
         # Stdlib-only: parses web/package-lock.json, needs no `npm ci`.
         run: node web/scripts/license-check.mjs
-
-      - name: Check runtime dependency licences (JSON evidence)
-        run: node web/scripts/license-check.mjs --json > npm-licences.json

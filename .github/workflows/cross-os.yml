@@ -1,6 +1,8 @@
 name: Cross-OS Matrix & Installer/Docker Smoke
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -42,7 +44,7 @@ jobs:
         run: uv python install 3.12
 
       - name: Install Python dev dependencies
-        run: uv sync --dev
+        run: uv sync --dev --frozen
 
       - name: Run ruff
         run: uv run ruff check .
@@ -95,7 +97,7 @@ jobs:
         run: uv python install 3.12
 
       - name: Install Python dev dependencies
-        run: uv sync --dev
+        run: uv sync --dev --frozen
 
       - name: Validate docker-compose.yml
         run: docker compose config -q
