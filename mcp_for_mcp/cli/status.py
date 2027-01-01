@@ -129,6 +129,34 @@ async def _check_servers(gateway: LocalGateway, admin_pat: str | None) -> dict[s
     }
 
 
+async def _check_network_settings(
+    gateway: LocalGateway, admin_pat: str | None
+) -> dict[str, Any] | None:
+    """Return runtime/saved network status when admin API is reachable."""
+    try:
+        async with _AdminApiClient(
+            base_url=gateway.base_url,
+            admin_pat=admin_pat,
+            secrets_to_scrub=[admin_pat] if admin_pat else [],
+        ) as api:
+            settings = await api.request_json("GET", "/api/v1/settings")
+    except OnboardApiError:
+        return None
+    network_info = settings.get("network_info")
+    if not isinstance(network_info, Mapping):
+        return None
+    return {
+        "restart_required": bool(network_info.get("restart_required", False)),
+        "lan_mode_enabled": bool(settings.get("lan_mode_enabled", False)),
+        "bind_host": settings.get("bind_host"),
+        "bind_port": settings.get("bind_port"),
+        "tls_enabled": bool(settings.get("tls_enabled", False)),
+        "effective_bind_host": network_info.get("effective_bind_host"),
+        "effective_bind_port": network_info.get("effective_bind_port"),
+        "effective_scheme": network_info.get("effective_scheme"),
+    }
+
+
 async def _collect(
     gateway: LocalGateway, clients: list[DetectedClient], admin_pat: str | None, *, running: bool
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
@@ -151,6 +179,14 @@ def _print_human(report: dict[str, Any], out: TextIO, *, platform: str) -> None:
         write_line(out, "✗ Background service: installed, but not running")
     elif not platform.startswith("win"):
         write_line(out, "- Background service: not installed")
+
+    network = report.get("network")
+    if isinstance(network, Mapping) and network.get("restart_required"):
+        write_line(
+            out,
+            "- Network: saved settings require restart "
+            "(run mcp-for-mcp setup --refresh-service or restart mcp-for-mcp serve)",
+        )
 
     if servers is not None:
         total, problems = servers["enabled"], servers["problems"]
@@ -220,13 +256,19 @@ def run_status(
         runner=runner,
     )
     clients = [client for client in detect_clients(active_roots) if client.detected]
+    admin_pat = _resolve_env_value(None, "MFM_ADMIN_PAT", env)
     servers, apps = asyncio.run(
         _collect(
             gateway,
             clients,
-            _resolve_env_value(None, "MFM_ADMIN_PAT", env),
+            admin_pat,
             running=version is not None,
         )
+    )
+    network = (
+        asyncio.run(_check_network_settings(gateway, admin_pat))
+        if version is not None
+        else None
     )
     service_ok = not service.installed or service.running
     healthy = (
@@ -247,6 +289,7 @@ def run_status(
             "running": service.running,
             "path": str(service.path) if service.installed else None,
         },
+        "network": network,
         "servers": servers,
         "apps": apps,
     }

@@ -570,3 +570,143 @@ def test_render_merged_config_opencode_new_file_includes_schema(tmp_path: Path) 
         "headers": {"Authorization": "Bearer mfm_tok"},
         "enabled": True,
     }
+
+
+def test_onboard_agent_slug_validation_and_connect_only_route(tmp_path: Path) -> None:
+    roots = _make_roots(tmp_path)
+    (roots.home_dir / ".cursor").mkdir(parents=True)
+    (roots.home_dir / ".codex").mkdir(parents=True)
+    secret_tok = "mfm_12345678_" + ("x" * 43)
+
+    # Invalid --agent-slug exits 2.
+    for bad_slug in ["Bad_Slug", "a" * 33, "bad space"]:
+        out, err = io.StringIO(), io.StringIO()
+        rc = run_onboard(
+            _parse_onboard_args(["--client", "cursor", "--agent-slug", bad_slug]),
+            env={},
+            roots=roots,
+            stdout=out,
+            stderr=err,
+        )
+        assert rc == EXIT_CONFIG_ERROR
+        assert "Invalid --agent-slug" in err.getvalue()
+    # Leading hyphen passed via --agent-slug=-leading also exits 2.
+    out, err = io.StringIO(), io.StringIO()
+    rc = run_onboard(
+        _parse_onboard_args(["--client", "cursor", "--agent-slug=-leading"]),
+        env={},
+        roots=roots,
+        stdout=out,
+        stderr=err,
+    )
+    assert rc == EXIT_CONFIG_ERROR
+    assert "Invalid --agent-slug" in err.getvalue()
+
+    # Multiple clients or omitted --client with >1 detected rejects --agent-slug (exit 2).
+    for argv in [
+        ["--agent-slug", "custom-agent"],
+        ["--client", "cursor", "codex", "--agent-slug", "custom-agent"],
+        ["--client", "cursor", "--token", secret_tok, "--agent-slug", "custom-agent"],
+    ]:
+        out, err = io.StringIO(), io.StringIO()
+        rc = run_onboard(
+            _parse_onboard_args(argv),
+            env={},
+            roots=roots,
+            stdout=out,
+            stderr=err,
+        )
+        assert rc == EXIT_CONFIG_ERROR, f"Expected exit 2 for {argv}, got {rc}: {err.getvalue()}"
+
+    # Provisioning dry-run uses custom --agent-slug in endpoint URL.
+    out, err = io.StringIO(), io.StringIO()
+    rc = run_onboard(
+        _parse_onboard_args(
+            [
+                "--url",
+                "http://127.0.0.1:8765",
+                "--client",
+                "cursor",
+                "--machine-slug",
+                "my-ws",
+                "--agent-slug",
+                "custom-agent",
+                "--dry-run",
+                "--json",
+            ]
+        ),
+        env={},
+        roots=roots,
+        stdout=out,
+        stderr=err,
+    )
+    assert rc == EXIT_OK
+    prov_report = json.loads(out.getvalue())
+    assert prov_report["clients"][0]["agent_slug"] == "custom-agent"
+    assert prov_report["clients"][0]["endpoint_url"] == (
+        "http://127.0.0.1:8765/p/my-ws/custom-agent/mcp"
+    )
+
+    # Connect-only with both --machine-slug and --agent-slug writes explicit route.
+    out, err = io.StringIO(), io.StringIO()
+    with patch(
+        "mcp_for_mcp.cli.onboard.verify_mcp_endpoint",
+        return_value=(True, 1, None),
+    ) as mock_verify:
+        rc = run_onboard(
+            _parse_onboard_args(
+                [
+                    "--url",
+                    "http://127.0.0.1:8765",
+                    "--client",
+                    "cursor",
+                    "--machine-slug",
+                    "my-ws",
+                    "--agent-slug",
+                    "custom-agent",
+                    "--json",
+                ]
+            ),
+            env={"MFM_TOKEN": secret_tok},
+            roots=roots,
+            stdout=out,
+            stderr=err,
+        )
+    assert rc == EXIT_OK
+    conn_report = json.loads(out.getvalue())
+    assert conn_report["clients"][0]["endpoint_url"] == (
+        "http://127.0.0.1:8765/p/my-ws/custom-agent/mcp"
+    )
+    assert conn_report["clients"][0]["agent_slug"] == "custom-agent"
+    assert mock_verify.call_args.kwargs["endpoint_url"] == (
+        "http://127.0.0.1:8765/p/my-ws/custom-agent/mcp"
+    )
+    cursor_cfg = json.loads((roots.home_dir / ".cursor" / "mcp.json").read_text("utf-8"))
+    assert cursor_cfg["mcpServers"]["mcp-for-mcp"]["url"] == (
+        "http://127.0.0.1:8765/p/my-ws/custom-agent/mcp"
+    )
+
+    # Connect-only without --agent-slug still writes unified /mcp route.
+    out, err = io.StringIO(), io.StringIO()
+    with patch(
+        "mcp_for_mcp.cli.onboard.verify_mcp_endpoint",
+        return_value=(True, 1, None),
+    ):
+        rc = run_onboard(
+            _parse_onboard_args(
+                [
+                    "--url",
+                    "http://127.0.0.1:8765",
+                    "--client",
+                    "cursor",
+                    "--json",
+                ]
+            ),
+            env={"MFM_TOKEN": secret_tok},
+            roots=roots,
+            stdout=out,
+            stderr=err,
+        )
+    assert rc == EXIT_OK
+    default_report = json.loads(out.getvalue())
+    assert default_report["clients"][0]["endpoint_url"] == "http://127.0.0.1:8765/mcp"

@@ -546,3 +546,127 @@ async def test_onboard_grant_all_exposes_live_upstream_tools(tmp_path: Path) -> 
         assert tok not in res.stderr
     finally:
         terminate_process(proc)
+
+
+async def test_onboard_connect_only_explicit_route_preserves_scoped_rules(
+    tmp_path: Path,
+) -> None:
+    cfg = make_test_config(tmp_path)
+    cfg.data_dir.mkdir(parents=True, exist_ok=True)
+    await run_migrations(cfg.db_path)
+
+    conn = await open_connection(cfg.db_path)
+    try:
+        server = await UpstreamServerRepository(conn).create(
+            slug="echo",
+            display_name="Echo Stdio",
+            transport=UpstreamTransport.STDIO,
+            command=sys.executable,
+            args_json=json.dumps([str(ECHO_STDIO_SCRIPT)]),
+            session_mode=SessionMode.SHARED_POOL,
+            startup_mode=StartupMode.EAGER,
+        )
+        server_id = server.id
+    finally:
+        await conn.close()
+
+    roots = _make_roots(tmp_path)
+    (roots.home_dir / ".cursor").mkdir(parents=True)
+
+    app = create_gateway_app(config=cfg)
+    with run_uvicorn_app(app) as base_url:
+        async with httpx.AsyncClient(base_url=base_url) as client:
+            sync_resp = await client.post(f"/api/v1/servers/{server_id}/sync")
+            assert sync_resp.status_code == 200
+            m_resp = await client.post(
+                "/api/v1/machines",
+                json={"slug": "wizard-ws", "display_name": "Wizard WS", "enabled": True},
+            )
+            assert m_resp.status_code == 201
+            machine_id = m_resp.json()["id"]
+
+            a_resp = await client.post(
+                f"/api/v1/machines/{machine_id}/agents",
+                json={
+                    "slug": "wizard-agent",
+                    "display_name": "Wizard Agent",
+                    "client_type": "cursor",
+                    "discovery_mode": "direct",
+                    "enabled": True,
+                },
+            )
+            assert a_resp.status_code == 201
+            agent_id = a_resp.json()["id"]
+
+            # Scoped rule allowing only the echo server.
+            rule_payload = {
+                "server_id": server_id,
+                "rules": [
+                    {
+                        "server_id": server_id,
+                        "capability_type": "*",
+                        "target_pattern": "*",
+                        "effect": "allow",
+                    }
+                ],
+            }
+            assert (
+                await client.put(f"/api/v1/rules/machine/{machine_id}", json=rule_payload)
+            ).status_code == 200
+            assert (
+                await client.put(f"/api/v1/rules/agent/{agent_id}", json=rule_payload)
+            ).status_code == 200
+
+            tok_resp = await client.post(
+                f"/api/v1/agents/{agent_id}/tokens",
+                json={"label": "wizard-token"},
+            )
+            assert tok_resp.status_code == 201
+            client_token = tok_resp.json()["token"]
+
+        out, err = io.StringIO(), io.StringIO()
+        rc = await asyncio.to_thread(
+            run_onboard,
+            _parse_onboard(
+                [
+                    "--url",
+                    base_url,
+                    "--client",
+                    "cursor",
+                    "--machine-slug",
+                    "wizard-ws",
+                    "--agent-slug",
+                    "wizard-agent",
+                    "--json",
+                ]
+            ),
+            env={"MFM_TOKEN": client_token},
+            roots=roots,
+            stdout=out,
+            stderr=err,
+        )
+        assert rc == EXIT_OK, f"stdout={out.getvalue()}\nstderr={err.getvalue()}"
+        report = json.loads(out.getvalue())
+        assert report["mode"] == "connect"
+        assert report["clients"][0]["endpoint_url"] == (
+            f"{base_url}/p/wizard-ws/wizard-agent/mcp"
+        )
+        assert report["clients"][0]["verification"]["status"] == "ok"
+        assert report["clients"][0]["verification"]["tool_count"] >= 1
+        assert client_token not in out.getvalue()
+
+        cfg_data = json.loads((roots.home_dir / ".cursor" / "mcp.json").read_text("utf-8"))
+        assert cfg_data["mcpServers"]["mcp-for-mcp"]["url"] == (
+            f"{base_url}/p/wizard-ws/wizard-agent/mcp"
+        )
+
+        # Existing scoped rules remain intact (still exactly 1 rule on agent).
+        async with httpx.AsyncClient(base_url=base_url) as client:
+            rules_resp = await client.get(
+                "/api/v1/rules",
+                params={"scope_type": "agent", "scope_id": agent_id},
+            )
+            assert rules_resp.status_code == 200
+            items = rules_resp.json()["items"]
+            assert len(items) == 1
+            assert items[0]["server_id"] == server_id

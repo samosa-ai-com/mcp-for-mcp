@@ -625,6 +625,18 @@ def _make_base_client_result(client: DetectedClient, *, status: str) -> ClientRe
     )
 
 
+def _validate_agent_slug(cli_slug: str | None) -> str | None:
+    if cli_slug is None:
+        return None
+    slug = cli_slug.strip()
+    if not _SLUG_RE.match(slug):
+        raise OnboardUsageError(
+            f"Invalid --agent-slug {cli_slug!r}: "
+            "must match ^[a-z0-9][a-z0-9-]{0,31}$"
+        )
+    return slug
+
+
 def _run_dry_run(
     *,
     mode: OnboardMode,
@@ -635,6 +647,8 @@ def _run_dry_run(
     grant_all: bool,
     targets: list[DetectedClient],
     secrets_to_scrub: list[str],
+    agent_slug_override: str | None = None,
+    explicit_machine_slug: bool = False,
 ) -> OnboardReport:
     report = OnboardReport(
         mode=mode,
@@ -654,15 +668,17 @@ def _run_dry_run(
     has_error = False
     for client in targets:
         res = _make_base_client_result(client, status="dry_run")
-        endpoint_url = (
-            f"{base_url}/p/{machine_slug}/{client.spec.agent_slug}/mcp"
-            if mode == "provision"
-            else f"{base_url}/mcp"
-        )
-        res.endpoint_url = endpoint_url
         if mode == "provision":
-            res.agent_slug = client.spec.agent_slug
+            effective_agent_slug = agent_slug_override or client.spec.agent_slug
+            endpoint_url = f"{base_url}/p/{machine_slug}/{effective_agent_slug}/mcp"
+            res.agent_slug = effective_agent_slug
             res.token_issued = False
+        elif explicit_machine_slug and agent_slug_override:
+            endpoint_url = f"{base_url}/p/{machine_slug}/{agent_slug_override}/mcp"
+            res.agent_slug = agent_slug_override
+        else:
+            endpoint_url = f"{base_url}/mcp"
+        res.endpoint_url = endpoint_url
         try:
             existing_text = read_existing_config(client.config_path)
             preview = render_merged_config(
@@ -691,6 +707,8 @@ async def _run_connect_async(
     token: str,
     targets: list[DetectedClient],
     secrets_to_scrub: list[str],
+    machine_slug: str | None = None,
+    agent_slug: str | None = None,
 ) -> OnboardReport:
     report = OnboardReport(
         mode="connect",
@@ -698,13 +716,19 @@ async def _run_connect_async(
         gateway_url=base_url,
         server_name=server_name,
     )
-    endpoint_url = f"{base_url}/mcp"
+    endpoint_url = (
+        f"{base_url}/p/{machine_slug}/{agent_slug}/mcp"
+        if machine_slug and agent_slug
+        else f"{base_url}/mcp"
+    )
     has_error = False
     configured_results: list[ClientResult] = []
 
     for client in targets:
         res = _make_base_client_result(client, status="configured")
         res.endpoint_url = endpoint_url
+        if machine_slug and agent_slug:
+            res.agent_slug = agent_slug
         try:
             merge_res = write_client_config(
                 client,
@@ -785,6 +809,7 @@ async def _run_provision_async(
     secrets_to_scrub: list[str],
     grant_new_server_ids: frozenset[str] | None = None,
     reuse_working_tokens: bool = False,
+    agent_slug_override: str | None = None,
 ) -> OnboardReport:
     """Provision machine, agents, tokens and (optionally) rules, then write client configs.
 
@@ -845,9 +870,10 @@ async def _run_provision_async(
 
             provisioned_agents: list[tuple[DetectedClient, ClientResult, dict[str, Any]]] = []
             for client, res in valid_targets:
+                effective_agent_slug = agent_slug_override or client.spec.agent_slug
                 agent, agent_created = await api.ensure_agent(
                     machine=machine,
-                    agent_slug=client.spec.agent_slug,
+                    agent_slug=effective_agent_slug,
                     display_name=client.spec.display_name,
                     client_type=client.spec.client_type,
                 )
@@ -1079,6 +1105,8 @@ def run_onboard(
 
     cli_token = getattr(args, "token", None)
     cli_admin_pat = getattr(args, "admin_pat", None)
+    cli_machine_slug = getattr(args, "machine_slug", None)
+    cli_agent_slug = getattr(args, "agent_slug", None)
     token = _resolve_env_value(cli_token, "MFM_TOKEN", env)
     admin_pat = _resolve_env_value(cli_admin_pat, "MFM_ADMIN_PAT", env)
     secrets_to_scrub: list[str] = [s for s in (token, admin_pat) if s]
@@ -1092,8 +1120,9 @@ def run_onboard(
             )
         requested_clients = _validate_client_ids(getattr(args, "clients", None))
         machine_slug, machine_display_name, os_hint = _resolve_machine_identity(
-            getattr(args, "machine_slug", None)
+            cli_machine_slug
         )
+        agent_slug_override = _validate_agent_slug(cli_agent_slug)
     except OnboardUsageError as exc:
         msg = scrub_secrets(str(exc), secrets_to_scrub)
         err.write(f"mcp-for-mcp onboard: {msg}\n")
@@ -1142,6 +1171,30 @@ def run_onboard(
         include_undetected_requested=True,
     )
 
+    if agent_slug_override is not None:
+        if mode == "connect" and cli_machine_slug is None:
+            err.write(
+                "mcp-for-mcp onboard: --agent-slug in connect-only mode requires "
+                "--machine-slug\n"
+            )
+            err.flush()
+            return EXIT_CONFIG_ERROR
+        if (requested_clients is not None and len(requested_clients) != 1) or len(
+            targets
+        ) > 1:
+            err.write(
+                "mcp-for-mcp onboard: --agent-slug requires a single --client target\n"
+            )
+            err.flush()
+            return EXIT_CONFIG_ERROR
+        if requested_clients is None and len(targets) != 1:
+            err.write(
+                "mcp-for-mcp onboard: --agent-slug requires a single --client target\n"
+            )
+            err.flush()
+            return EXIT_CONFIG_ERROR
+
+    explicit_machine_slug = cli_machine_slug is not None
     if dry_run:
         report = _run_dry_run(
             mode=mode,
@@ -1152,6 +1205,8 @@ def run_onboard(
             grant_all=grant_all,
             targets=targets,
             secrets_to_scrub=secrets_to_scrub,
+            agent_slug_override=agent_slug_override,
+            explicit_machine_slug=explicit_machine_slug,
         )
         _emit_report(report, json_output=json_output, stdout=out, secrets_to_scrub=secrets_to_scrub)
         return report.exit_code
@@ -1165,6 +1220,8 @@ def run_onboard(
                 token=token,
                 targets=targets,
                 secrets_to_scrub=secrets_to_scrub,
+                machine_slug=machine_slug if explicit_machine_slug else None,
+                agent_slug=agent_slug_override,
             )
         )
     else:
@@ -1179,6 +1236,7 @@ def run_onboard(
                 grant_all=grant_all,
                 targets=targets,
                 secrets_to_scrub=secrets_to_scrub,
+                agent_slug_override=agent_slug_override,
             )
         )
 

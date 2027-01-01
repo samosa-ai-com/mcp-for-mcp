@@ -235,3 +235,50 @@ def test_removable_entries_handles_aliased_long_slugs_and_catalog_map(tmp_path: 
     assert (
         setup.removable_entries(ImportOutcome(replaceable=[server_a]), false_positive_report) == {}
     )
+
+
+def test_status_reports_restart_required_network_notice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    roots = _roots(tmp_path)
+    data_dir = tmp_path / "data"
+    env = {"MFM_DATA_DIR": str(data_dir)}
+    monkeypatch.setattr(status_mod, "fetch_gateway_version", lambda _url: "1.0.0")
+    monkeypatch.setattr(
+        status_mod,
+        "get_service_status",
+        lambda **_kw: ServiceStatus(
+            tmp_path / "mcp-for-mcp.service", installed=True, running=True
+        ),
+    )
+
+    async def _fake_collect(*_args, **_kwargs):
+        return {"enabled": 0, "problems": 0, "details": []}, []
+
+    async def _fake_network(*_args, **_kwargs):
+        return {
+            "restart_required": True,
+            "lan_mode_enabled": True,
+            "bind_host": "0.0.0.0",
+            "bind_port": 8765,
+            "tls_enabled": False,
+            "effective_bind_host": "127.0.0.1",
+            "effective_bind_port": 8765,
+            "effective_scheme": "http",
+        }
+
+    monkeypatch.setattr(status_mod, "_collect", _fake_collect)
+    monkeypatch.setattr(status_mod, "_check_network_settings", _fake_network)
+
+    out = io.StringIO()
+    rc = run_status(
+        Namespace(port=8765, json_output=False),
+        env=env,
+        roots=roots,
+        stdout=out,
+        stderr=io.StringIO(),
+    )
+    assert rc == EXIT_OK
+    text = out.getvalue()
+    assert "saved settings require restart" in text
+    assert "mcp-for-mcp setup --refresh-service" in text
