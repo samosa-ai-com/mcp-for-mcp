@@ -199,7 +199,7 @@ def _run_inspector_cli(
         env=env,
         capture_output=True,
         text=True,
-        timeout=45,
+        timeout=180,  # the first npx run downloads the Inspector
         check=False,
     )
     assert proc.returncode == 0, (
