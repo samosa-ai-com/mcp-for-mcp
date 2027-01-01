@@ -49,6 +49,27 @@ jobs:
         # in frontend-checks below where Node.js 22 / npx is installed.
         run: uv run pytest -q -m "not docker" --ignore=tests/conformance --ignore=tests/soak
 
+  windows-installer:
+    name: Windows One-Line Install
+    # Really installs for the current user, so it must only run on a machine that is thrown away.
+    if: ${{ !github.event.repository.private }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Build wheel
+        run: uv build --wheel
+
+      - name: Run the README one-liner in Windows PowerShell
+        shell: powershell
+        run: tests/smoke/test_installer_oneliner.ps1 -WheelDir dist
+
   frontend-checks:
     name: Frontend Typecheck, Lint, Test, Build, E2E & Conformance (Node 22)
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "Linux", "X64", "docker-node"]') || 'ubuntu-latest' }}
