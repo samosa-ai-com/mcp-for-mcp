@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { Bot, Check, SkipForward } from "lucide-react";
+import { Check, RotateCw, SkipForward } from "lucide-react";
 import { ApiClientError, api } from "@/lib/api";
-import { buildBootstrapPrompt } from "@/lib/agentPrompts";
+import {
+  buildBootstrapPrompt,
+  mapClientTypeToOnboardClientId,
+} from "@/lib/agentPrompts";
 import { cn } from "@/lib/utils";
 import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
 import { BrandMark } from "@/components/brand/BrandMark";
@@ -12,9 +15,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
-import { Step1Network } from "./components/Step1Network";
+import { LoginGate } from "@/features/shell/LoginGate";
+import {
+  Step1Network,
+  type Step1DraftSnapshot,
+} from "./components/Step1Network";
 import { Step2Servers } from "./components/Step2Servers";
-import { Step3ClientPulse } from "./components/Step3ClientPulse";
+import {
+  Step3ClientPulse,
+  type Step3DraftSnapshot,
+} from "./components/Step3ClientPulse";
 import type {
   AuthStatusResponse,
   SettingsResponseDTO,
@@ -40,18 +50,29 @@ export default function SetupPage() {
   const [servers, setServers] = useState<UpstreamServerDTO[]>([]);
   const [finishing, setFinishing] = useState(false);
 
+  // Lifted draft snapshots so the header AI prompt stays synced with Step 1-3 choices.
+  const [step1Draft, setStep1Draft] = useState<Step1DraftSnapshot | null>(null);
+  const [step3Draft, setStep3Draft] = useState<Step3DraftSnapshot | null>(null);
+
   const loadInitial = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const [authRes, settingsRes, serversRes] = await Promise.all([
-        api.get<AuthStatusResponse>("/api/v1/auth/status"),
+      const authRes = await api.get<AuthStatusResponse>("/api/v1/auth/status");
+      setAuthStatus(authRes);
+
+      if (!authRes.authenticated || authRes.auth_mode === "unauthenticated") {
+        setSettings(null);
+        setServers([]);
+        return;
+      }
+
+      const [settingsRes, serversRes] = await Promise.all([
         api.get<SettingsResponseDTO>("/api/v1/settings"),
         api
           .get<UpstreamServerListResponse>("/api/v1/servers")
           .catch(() => ({ items: [], total: 0 })),
       ]);
-      setAuthStatus(authRes);
       setSettings(settingsRes);
       setServers(serversRes.items ?? []);
     } catch (err) {
@@ -96,6 +117,43 @@ export default function SetupPage() {
     }
   };
 
+  const candidateGatewayUrls = useMemo(
+    () => settings?.network_info?.candidate_urls ?? [],
+    [settings?.network_info?.candidate_urls]
+  );
+
+  const mappedStep3ClientId = mapClientTypeToOnboardClientId(
+    step3Draft?.clientType
+  );
+  const effectiveLanMode =
+    step1Draft ? step1Draft.mode === "lan" : Boolean(settings?.lan_mode_enabled);
+  const effectiveBindPort = step1Draft?.bindPort ?? settings?.bind_port ?? 8765;
+  const effectiveBindHost =
+    step1Draft?.bindHost ??
+    settings?.bind_host ??
+    (effectiveLanMode ? "0.0.0.0" : "127.0.0.1");
+  const effectiveAllowedHosts =
+    step1Draft?.allowedHosts ?? settings?.allowed_hosts ?? [];
+  const passwordSet = Boolean(
+    authStatus?.password_set ?? settings?.network_info?.password_set
+  );
+  const authRequired = passwordSet || effectiveLanMode;
+  const restartRequired = Boolean(settings?.network_info?.restart_required);
+
+  // Show LoginGate when password is set and the browser is unauthenticated.
+  if (
+    !loading &&
+    authStatus &&
+    (!authStatus.authenticated || authStatus.auth_mode === "unauthenticated")
+  ) {
+    return (
+      <LoginGate
+        lanModeEnabled={authStatus.lan_mode_enabled}
+        onSuccess={() => void loadInitial()}
+      />
+    );
+  }
+
   const isFirstRun =
     authStatus?.setup_completed === false || settings?.setup_completed === false;
 
@@ -110,7 +168,7 @@ export default function SetupPage() {
       <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
           <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <BrandMark className="h-6 w-6" />
               <h1 className="text-2xl font-semibold tracking-tight">
                 MCP for MCP setup wizard
@@ -126,16 +184,71 @@ export default function SetupPage() {
             </p>
           </div>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={finishing}
-            onClick={() => completeAndExit(true)}
-          >
-            <SkipForward className="h-4 w-4" />
-            Skip setup
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!loading && settings && (
+              <AgentPromptButton
+                label="Ask AI to run setup"
+                variant="outline"
+                size="sm"
+                modalTitle="Install and connect with your AI agent"
+                modalDescription="Synced live with your Step 1-3 selections, configured servers, and detected URLs."
+                showBootstrapModes
+                showSetupOptions
+                defaultSetupOptionsExpanded
+                showClientTokenField={Boolean(step3Draft?.oneTimeToken)}
+                initialClientToken={step3Draft?.oneTimeToken ?? ""}
+                candidateGatewayUrls={candidateGatewayUrls}
+                authRequired={authRequired}
+                initialBootstrapMode="both"
+                initialOptions={{
+                  lanMode: effectiveLanMode,
+                  bindPort: effectiveBindPort,
+                  clientIds: mappedStep3ClientId ? [mappedStep3ClientId] : [],
+                  machineSlug: step3Draft?.machineSlug ?? "",
+                  agentSlug: step3Draft?.agentSlug ?? "",
+                  grantAll:
+                    (step3Draft?.selectedServerIds.length ?? 0) === 0,
+                }}
+                buildPrompt={(ctx) =>
+                  buildBootstrapPrompt({
+                    gatewayUrl: ctx.gatewayUrl,
+                    adminPat: ctx.adminPat,
+                    clientToken: ctx.clientToken,
+                    mode: ctx.bootstrapMode,
+                    shell: ctx.shell,
+                    useSetupCommand: ctx.useSetupCommand,
+                    installService: ctx.installService,
+                    importLocalServers: ctx.importLocalServers,
+                    keepOriginals: ctx.keepOriginals,
+                    lanMode: ctx.lanMode,
+                    bindHost: ctx.lanMode ? effectiveBindHost : "127.0.0.1",
+                    bindPort: ctx.bindPort,
+                    tlsEnabled: settings.tls_enabled,
+                    allowedHosts: effectiveAllowedHosts,
+                    allowedOrigins: settings.allowed_origins,
+                    candidateUrls: candidateGatewayUrls.map((c) => c.url),
+                    passwordSet,
+                    configuredServerSlugs: servers.map((s) => s.slug),
+                    clientIds: ctx.clientIds,
+                    grantAll: ctx.grantAll,
+                    serverName: ctx.serverName || null,
+                    machineSlug: ctx.machineSlug || null,
+                    agentSlug: ctx.agentSlug || null,
+                  })
+                }
+              />
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={finishing}
+              onClick={() => completeAndExit(true)}
+            >
+              <SkipForward className="h-4 w-4" />
+              Skip setup
+            </Button>
+          </div>
         </header>
 
         <nav aria-label="Setup steps" className="grid gap-2 sm:grid-cols-3">
@@ -177,103 +290,93 @@ export default function SetupPage() {
           })}
         </nav>
 
-        <Card className="border-primary/25 bg-accent/25">
-          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 flex-1 items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-card text-primary">
-                <Bot className="h-4 w-4" aria-hidden="true" />
-              </div>
-              <div className="min-w-0 space-y-0.5">
-                <h2 className="text-sm font-semibold text-foreground">
-                  Install and connect with your AI agent
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  Copy a guided prompt for Claude Code, Codex, Cursor, OpenCode,
-                  or another agent to install this gateway and/or configure all
-                  detected CLIs with <code className="font-mono">mcp-for-mcp onboard</code>.
-                </p>
-              </div>
-            </div>
-            <div className="shrink-0">
-              <AgentPromptButton
-                label="Open AI prompt"
-                variant="default"
-                modalTitle="Install and connect with your AI agent"
-                modalDescription="Choose whether the agent should install a local gateway, connect to an existing gateway, or decide automatically."
-                showBootstrapModes
-                initialBootstrapMode="both"
-                buildPrompt={({ gatewayUrl, adminPat, bootstrapMode }) =>
-                  buildBootstrapPrompt({
-                    gatewayUrl,
-                    adminPat,
-                    mode: bootstrapMode,
-                  })
-                }
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        <main id="main-content" tabIndex={-1} className="space-y-6 focus:outline-none">
-        {loading ? (
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-5 w-48" />
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Skeleton className="h-24 w-full" />
-              <Skeleton className="h-10 w-36" />
-            </CardContent>
-          </Card>
-        ) : loadError || !settings ? (
-          <Card>
-            <CardHeader>
-              <CardTitle>Unable to load setup</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <p className="text-sm text-status-failed">
-                {loadError ?? "Settings payload was empty."}
-              </p>
-              <Button type="button" onClick={loadInitial}>
-                Retry
-              </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <>
-            {step === 1 && (
-              <Step1Network
-                settings={settings}
-                authStatus={authStatus}
-                onSettingsUpdated={setSettings}
-                onPasswordSet={() =>
-                  setAuthStatus((prev) =>
-                    prev ? { ...prev, password_set: true } : prev
-                  )
-                }
-                onNext={() => setStep(2)}
-              />
-            )}
-
-            {step === 2 && (
-              <Step2Servers
-                servers={servers}
-                onServersChanged={refreshServers}
-                onBack={() => setStep(1)}
-                onNext={() => setStep(3)}
-              />
-            )}
-
-            {step === 3 && (
-              <Step3ClientPulse
-                servers={servers}
-                onBack={() => setStep(2)}
-                onFinish={() => completeAndExit(false)}
-                finishing={finishing}
-              />
-            )}
-          </>
+        {!loading && settings && restartRequired && step !== 1 && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-md border border-status-degraded/40 bg-status-degraded/10 px-4 py-3 text-xs text-foreground"
+          >
+            <RotateCw className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-degraded" />
+            <span>
+              <strong>Gateway restart pending:</strong> saved network settings (
+              <code className="font-mono">
+                {settings.bind_host}:{settings.bind_port}
+              </code>
+              ) are not active yet. Run{" "}
+              <code className="font-mono">
+                mcp-for-mcp setup --refresh-service
+              </code>{" "}
+              or restart <code className="font-mono">mcp-for-mcp serve</code>.
+            </span>
+          </div>
         )}
+
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="space-y-6 focus:outline-none"
+        >
+          {loading ? (
+            <Card>
+              <CardHeader>
+                <Skeleton className="h-5 w-48" />
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Skeleton className="h-24 w-full" />
+                <Skeleton className="h-10 w-36" />
+              </CardContent>
+            </Card>
+          ) : loadError || !settings ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Unable to load setup</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-sm text-status-failed">
+                  {loadError ?? "Settings payload was empty."}
+                </p>
+                <Button type="button" onClick={loadInitial}>
+                  Retry
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              {step === 1 && (
+                <Step1Network
+                  settings={settings}
+                  authStatus={authStatus}
+                  onSettingsUpdated={setSettings}
+                  onPasswordSet={() =>
+                    setAuthStatus((prev) =>
+                      prev ? { ...prev, password_set: true } : prev
+                    )
+                  }
+                  onDraftChange={setStep1Draft}
+                  onNext={() => setStep(2)}
+                />
+              )}
+
+              {step === 2 && (
+                <Step2Servers
+                  servers={servers}
+                  onServersChanged={refreshServers}
+                  onBack={() => setStep(1)}
+                  onNext={() => setStep(3)}
+                />
+              )}
+
+              {step === 3 && (
+                <Step3ClientPulse
+                  servers={servers}
+                  settings={settings}
+                  onDraftChange={setStep3Draft}
+                  onBack={() => setStep(2)}
+                  onFinish={() => completeAndExit(false)}
+                  finishing={finishing}
+                />
+              )}
+            </>
+          )}
         </main>
       </div>
     </div>

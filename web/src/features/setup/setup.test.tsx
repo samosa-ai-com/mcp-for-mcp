@@ -587,4 +587,195 @@ describe("SetupPage wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: /Finish setup/i }));
     expect(await screen.findByTestId("dashboard-page")).toBeInTheDocument();
   });
+
+  it("renders LoginGate when /api/v1/auth/status returns unauthenticated", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "unauthenticated",
+            authenticated: false,
+            lan_mode_enabled: true,
+            password_set: true,
+            password_updated_at: "2026-12-16T00:00:00Z",
+            session: null,
+            setup_completed: false,
+          });
+        }
+        return jsonResponse({}, 401);
+      })
+    );
+
+    renderSetup();
+    expect(await screen.findByLabelText("Admin password")).toBeInTheDocument();
+    expect(screen.queryByText(/Unable to load setup/i)).not.toBeInTheDocument();
+  });
+
+  it("sends current_password when changing an existing admin password in Step 1 and shows restart banner", async () => {
+    let passwordBody: Record<string, unknown> | null = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "cookie",
+            authenticated: true,
+            lan_mode_enabled: true,
+            password_set: true,
+            password_updated_at: "2026-12-16T00:00:00Z",
+            session: null,
+            setup_completed: false,
+          });
+        }
+        if (url === "/api/v1/settings" && method === "GET") {
+          return jsonResponse(
+            createMockSettings({
+              lan_mode_enabled: true,
+              bind_host: "0.0.0.0",
+              network_info: {
+                ...createMockSettings().network_info,
+                password_set: true,
+                restart_required: true,
+              },
+            })
+          );
+        }
+        if (url === "/api/v1/servers" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/auth/password" && method === "POST") {
+          passwordBody = JSON.parse(String(init?.body ?? "{}"));
+          return jsonResponse({ password_set: true });
+        }
+        if (url === "/api/v1/settings" && method === "PATCH") {
+          return jsonResponse(createMockSettings({ lan_mode_enabled: true }));
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    expect(await screen.findByText(/Gateway restart required/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    fireEvent.change(screen.getByLabelText("Current admin password"), {
+      target: { value: "old-pass-123" },
+    });
+    fireEvent.change(screen.getByLabelText("Admin password (min 8 characters)"), {
+      target: { value: "new-pass-456" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirm admin password"), {
+      target: { value: "new-pass-456" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+
+    await waitFor(() => {
+      expect(passwordBody).toEqual({
+        current_password: "old-pass-123",
+        new_password: "new-pass-456",
+        revoke_other_sessions: true,
+      });
+    });
+  });
+
+  it("ignores SSE client.connected events from other agent IDs in Step 3", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "loopback_unlocked",
+            authenticated: true,
+            lan_mode_enabled: false,
+            password_set: false,
+            password_updated_at: null,
+            session: null,
+            setup_completed: false,
+          });
+        }
+        if (url === "/api/v1/settings" && method === "GET") {
+          return jsonResponse(createMockSettings());
+        }
+        if (url === "/api/v1/servers" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url.startsWith("/api/v1/tools")) {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/machines" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/machines" && method === "POST") {
+          return jsonResponse({ id: "m-1", slug: "my-workstation", display_name: "My Workstation", enabled: true }, 201);
+        }
+        if (url === "/api/v1/machines/m-1/agents" && method === "POST") {
+          return jsonResponse({ id: "agent-target", slug: "claude-desktop", display_name: "Claude Desktop", client_type: "claude_desktop", discovery_mode: "direct", enabled: true }, 201);
+        }
+        if (url.startsWith("/api/v1/agents/agent-target/snippets")) {
+          return jsonResponse({
+            agent_id: "agent-target",
+            selected_base_url: "http://127.0.0.1:8765",
+            token_placeholder: "<MFM_TOKEN>",
+            candidate_base_urls: [],
+            snippets: [
+              { id: "cursor", title: "Cursor", file_path_hint: "~/.cursor/mcp.json", content: "{}" },
+              { id: "claude-desktop", title: "Claude Desktop", file_path_hint: "claude_desktop_config.json", content: "{}" },
+            ],
+          });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+    fireEvent.click(screen.getByRole("button", { name: /Client and connection/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Create machine, agent, and snippet/i }));
+    expect(await screen.findByRole("button", { name: "Copy config for Claude Desktop" })).toBeInTheDocument();
+
+    act(() => {
+      const es = MockEventSource.instances[MockEventSource.instances.length - 1];
+      es.emit("client.connected", {
+        ts: "2026-12-16T00:01:00Z",
+        machine_id: "m-other",
+        machine_slug: "other",
+        machine_display_name: "Other",
+        agent_id: "agent-other",
+        agent_slug: "other",
+        agent_display_name: "Other",
+        token_prefix: "mfm_9999",
+        transport: "streamable_http",
+        client_ip: "127.0.0.1",
+        client_name: "Other",
+        client_version: "1.0.0",
+        protocol_version: "2025-03-26",
+      });
+    });
+    expect(screen.getByTestId("connection-pulse")).toHaveTextContent("Waiting to connect…");
+
+    act(() => {
+      const es = MockEventSource.instances[MockEventSource.instances.length - 1];
+      es.emit("client.connected", {
+        ts: "2026-12-16T00:01:01Z",
+        machine_id: "m-1",
+        machine_slug: "my-workstation",
+        machine_display_name: "My Workstation",
+        agent_id: "agent-target",
+        agent_slug: "claude-desktop",
+        agent_display_name: "Claude Desktop",
+        token_prefix: "mfm_1234",
+        transport: "streamable_http",
+        client_ip: "127.0.0.1",
+        client_name: "Claude Desktop",
+        client_version: "1.0.0",
+        protocol_version: "2025-03-26",
+      });
+    });
+    expect(screen.getByTestId("connection-pulse")).toHaveTextContent("Connected ✓");
+  });
 });
