@@ -86,6 +86,7 @@ def test_same_server_in_two_apps_is_planned_once_and_conflicts_get_a_new_name(
         ({"command": "x", "env": {"K": "${input:key}"}}, "variables"),
         ({"command": "x", "env": {"K": "$GITHUB_TOKEN"}}, "variables"),
         ({"command": "x", "envFile": ".env"}, "envFile"),
+        ({"url": "https://x.dev/mcp", "bearer_token_env_var": "MY_TOKEN"}, "bearer_token_env_var"),
         ({"settings": {}}, "no command or URL"),
         ("nonsense", "not readable"),
     ],
@@ -304,3 +305,155 @@ def test_moved_local_servers_get_a_process_per_app(tmp_path: Path) -> None:
     drafts = {s.slug: s.draft for s in _discover(_client(tmp_path, "cursor", config)).planned}
     assert drafts["b"].session_mode == "per_session"
     assert drafts["w"].session_mode == "shared_pool"
+
+
+def test_codex_bearer_token_env_var_is_left_alone(tmp_path: Path) -> None:
+    toml = (
+        "[mcp_servers.private_api]\n"
+        'url = "https://api.example.com/mcp"\n'
+        'bearer_token_env_var = "PRIVATE_API_TOKEN"\n'
+    )
+    found = _discover(_client(tmp_path, "codex", toml))
+    assert found.planned == []
+    assert len(found.left_alone) == 1
+    assert found.left_alone[0].key == "private_api"
+    assert "bearer_token_env_var" in found.left_alone[0].reason
+
+
+def test_zed_jsonc_remove_and_restore_preserve_comments_and_formatting(tmp_path: Path) -> None:
+    initial = (
+        "// Top-level Zed comment\n"
+        "{\n"
+        '  /* theme block comment */\n'
+        '  "theme": "One Dark", // inline theme note\n'
+        '  "docs_url": "https://zed.dev/docs/*not-a-comment*/",\n'
+        '  "context_servers": {\n'
+        "    // Server A note\n"
+        '    "a": {\n'
+        '      "command": "a"\n'
+        "    },\n"
+        "    // Server B note\n"
+        '    "b": {\n'
+        '      "command": "b"\n'
+        "    }, // trailing comma note\n"
+        "  },\n"
+        "}\n"
+    )
+    client = _client(tmp_path, "zed", initial)
+    res = remove_server_entries(client, {"a": {"command": "a"}})
+    assert res.changed and res.backup_path is not None
+    after_remove = client.config_path.read_text(encoding="utf-8")
+    assert "// Top-level Zed comment" in after_remove
+    assert "/* theme block comment */" in after_remove
+    assert "// inline theme note" in after_remove
+    assert "// Server A note" in after_remove
+    assert "// Server B note" in after_remove
+    assert "// trailing comma note" in after_remove
+    assert "https://zed.dev/docs/*not-a-comment*/" in after_remove
+    assert read_server_entries(client) == {"b": {"command": "b"}}
+
+    # Remove the last entry cleanly as well (no dangling comma left).
+    res_last = remove_server_entries(client, {"b": {"command": "b"}}, make_backup=False)
+    assert res_last.changed
+    assert read_server_entries(client) == {}
+    after_last = client.config_path.read_text(encoding="utf-8")
+    assert "// Top-level Zed comment" in after_last
+    assert "// Server B note" in after_last
+
+    # Restore "a" from backup while keeping comments and user's later edits.
+    restored = edit_server_entries(client, remove={}, restore={res.backup_path: ["a"]})
+    assert restored.changed
+    after_restore = client.config_path.read_text(encoding="utf-8")
+    assert "// Top-level Zed comment" in after_restore
+    assert "// inline theme note" in after_restore
+    assert "// Server B note" in after_restore
+    assert read_server_entries(client) == {"a": {"command": "a"}}
+
+
+def test_zed_jsonc_refuses_duplicate_keys_without_modifying_file(tmp_path: Path) -> None:
+    initial = (
+        "// keep me\n"
+        "{\n"
+        '  "context_servers": {\n'
+        '    "a": { "command": "a" },\n'
+        '    "a": { "command": "a" }\n'
+        "  }\n"
+        "}\n"
+    )
+    client = _client(tmp_path, "zed", initial)
+    with pytest.raises(ConfigMergeError, match="Duplicate key"):
+        remove_server_entries(client, {"a": {"command": "a"}})
+    assert client.config_path.read_text(encoding="utf-8") == initial
+
+
+def test_zed_jsonc_restores_when_container_was_removed_and_keeps_comments(tmp_path: Path) -> None:
+    backup_text = '// backup\n{\n  "context_servers": {\n    "a": { "command": "a" }\n  }\n}\n'
+    backup = tmp_path / "settings.json.mfm.bak"
+    backup.write_text(backup_text, encoding="utf-8")
+    current = '// user notes\n{\n  "theme": "Tokyo Night" // keep\n}\n'
+    client = _client(tmp_path, "zed", current)
+    res = edit_server_entries(client, remove={}, restore={backup: ["a"]})
+    assert res.changed
+    after = client.config_path.read_text(encoding="utf-8")
+    assert "// user notes" in after
+    assert "// keep" in after
+    assert read_server_entries(client) == {"a": {"command": "a"}}
+
+
+def test_zed_jsonc_remove_last_entry_drops_preceding_comma_without_losing_comment(
+    tmp_path: Path,
+) -> None:
+    initial = (
+        "{\n"
+        '  "context_servers": {\n'
+        '    "a": { "command": "a" }, // keep a comment\n'
+        "    // keep b comment\n"
+        '    "b": { "command": "b" }\n'
+        "  }\n"
+        "}\n"
+    )
+    client = _client(tmp_path, "zed", initial)
+    res = remove_server_entries(client, {"b": {"command": "b"}})
+    assert res.changed
+    after = client.config_path.read_text(encoding="utf-8")
+    assert "// keep a comment" in after
+    assert "// keep b comment" in after
+    assert read_server_entries(client) == {"a": {"command": "a"}}
+
+
+def test_record_moved_entries_is_atomic_and_private(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+    import stat
+
+    client = _client(tmp_path, "cursor", {"mcpServers": {"a": {"command": "a"}}})
+    data = tmp_path / "data"
+    record_moved_entries(data, client, backup_path=tmp_path / "b1", keys=["a"])
+    target = data / "moved-entries.json"
+    original_content = target.read_text(encoding="utf-8")
+    if os.name == "posix":
+        assert stat.S_IMODE(target.stat().st_mode) == 0o600
+
+    fsync_calls: list[int] = []
+    real_fsync = os.fsync
+    real_replace = os.replace
+
+    def tracking_fsync(fd: int) -> None:
+        fsync_calls.append(fd)
+        real_fsync(fd)
+
+    def failing_replace(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
+        if Path(dst) == target:
+            raise OSError("simulated crash before rename")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "fsync", tracking_fsync)
+    monkeypatch.setattr(os, "replace", failing_replace)
+
+    with pytest.raises(OSError, match="simulated crash"):
+        record_moved_entries(data, client, backup_path=tmp_path / "b2", keys=["b"])
+
+    assert fsync_calls
+    assert target.read_text(encoding="utf-8") == original_content
+    assert list(data.glob("*.tmp")) == []

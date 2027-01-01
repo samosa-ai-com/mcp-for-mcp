@@ -1097,13 +1097,6 @@ def write_client_config(
     )
 
     if existing_text is not None and merged_text == existing_text:
-        if os.name == "posix":
-            try:
-                current_mode = path.stat().st_mode & 0o777
-                if current_mode != 0o600:
-                    _set_private_mode(path)
-            except OSError:
-                pass
         return MergeResult(
             config_path=path,
             changed=False,
@@ -1195,6 +1188,300 @@ def remove_server_entries(
     return edit_server_entries(client, remove=entries, make_backup=make_backup)
 
 
+@dataclass(frozen=True, slots=True)
+class _JsoncEntry:
+    key: str
+    key_start: int
+    val_start: int
+    val_end: int
+    comma_pos: int | None
+
+
+def _jsonc_skip_ws_and_comments(text: str, pos: int) -> int:
+    n = len(text)
+    while pos < n:
+        ch = text[pos]
+        if ch in (" ", "\t", "\r", "\n"):
+            pos += 1
+            continue
+        if ch == "/" and pos + 1 < n and text[pos + 1] == "/":
+            pos += 2
+            while pos < n and text[pos] not in ("\n", "\r"):
+                pos += 1
+            continue
+        if ch == "/" and pos + 1 < n and text[pos + 1] == "*":
+            pos += 2
+            while pos + 1 < n and not (text[pos] == "*" and text[pos + 1] == "/"):
+                pos += 1
+            if pos + 1 >= n:
+                raise ConfigMergeError("Unterminated block comment in JSONC config")
+            pos += 2
+            continue
+        break
+    return pos
+
+
+def _jsonc_read_string(text: str, pos: int) -> tuple[str, int]:
+    n = len(text)
+    if pos >= n or text[pos] != '"':
+        raise ConfigMergeError("Expected JSON string in JSONC config")
+    idx = pos + 1
+    escaped = False
+    while idx < n:
+        ch = text[idx]
+        if escaped:
+            escaped = False
+        elif ch == "\\":
+            escaped = True
+        elif ch == '"':
+            end = idx + 1
+            try:
+                decoded = json.loads(text[pos:end])
+            except json.JSONDecodeError as exc:
+                raise ConfigMergeError(f"Invalid JSONC string: {exc.msg}") from exc
+            return str(decoded), end
+        idx += 1
+    raise ConfigMergeError("Unterminated string in JSONC config")
+
+
+def _jsonc_skip_value(text: str, pos: int) -> int:
+    n = len(text)
+    pos = _jsonc_skip_ws_and_comments(text, pos)
+    if pos >= n:
+        raise ConfigMergeError("Expected value in JSONC config")
+    ch = text[pos]
+    if ch == '"':
+        return _jsonc_read_string(text, pos)[1]
+    if ch in ("{", "["):
+        stack = [ch]
+        idx = pos + 1
+        while idx < n and stack:
+            idx = _jsonc_skip_ws_and_comments(text, idx)
+            if idx >= n:
+                break
+            cur = text[idx]
+            if cur == '"':
+                idx = _jsonc_read_string(text, idx)[1]
+                continue
+            if cur in ("{", "["):
+                stack.append(cur)
+            elif (cur == "}" and stack[-1] == "{") or (cur == "]" and stack[-1] == "["):
+                stack.pop()
+            elif cur in ("}", "]"):
+                raise ConfigMergeError("Mismatched bracket in JSONC config")
+            idx += 1
+        if stack:
+            raise ConfigMergeError("Unterminated object or array in JSONC config")
+        return idx
+    idx = pos
+    while idx < n and text[idx] not in (" ", "\t", "\r", "\n", ",", "}", "]", "/"):
+        idx += 1
+    if idx == pos:
+        raise ConfigMergeError("Unexpected token in JSONC config")
+    return idx
+
+
+def _jsonc_object_entries(text: str, obj_start: int) -> tuple[int, list[_JsoncEntry]]:
+    n = len(text)
+    if obj_start >= n or text[obj_start] != "{":
+        raise ConfigMergeError("Expected JSON object in JSONC config")
+    entries: list[_JsoncEntry] = []
+    pos = obj_start + 1
+    while True:
+        pos = _jsonc_skip_ws_and_comments(text, pos)
+        if pos >= n:
+            raise ConfigMergeError("Unterminated object in JSONC config")
+        if text[pos] == "}":
+            return pos, entries
+        key_start = pos
+        key, key_end = _jsonc_read_string(text, key_start)
+        colon = _jsonc_skip_ws_and_comments(text, key_end)
+        if colon >= n or text[colon] != ":":
+            raise ConfigMergeError("Expected ':' after key in JSONC config")
+        val_start = _jsonc_skip_ws_and_comments(text, colon + 1)
+        val_end = _jsonc_skip_value(text, val_start)
+        after = _jsonc_skip_ws_and_comments(text, val_end)
+        comma_pos: int | None = None
+        if after < n and text[after] == ",":
+            comma_pos = after
+            pos = after + 1
+        elif after < n and text[after] == "}":
+            pos = after
+        else:
+            raise ConfigMergeError("Expected ',' or '}' after value in JSONC config")
+        entries.append(_JsoncEntry(key, key_start, val_start, val_end, comma_pos))
+
+
+def _line_start_indent(text: str, pos: int) -> tuple[int, str] | None:
+    line_start = text.rfind("\n", 0, pos) + 1
+    prefix = text[line_start:pos]
+    if all(ch in (" ", "\t") for ch in prefix):
+        return line_start, prefix
+    return None
+
+
+def _line_bounds_if_isolated(text: str, start: int, end: int) -> tuple[int, int] | None:
+    left = _line_start_indent(text, start)
+    if left is None:
+        return None
+    idx = end
+    n = len(text)
+    while idx < n and text[idx] in (" ", "\t"):
+        idx += 1
+    if idx < n and text[idx] == "\r":
+        idx += 1
+    if idx < n and text[idx] == "\n":
+        return left[0], idx + 1
+    if idx == n:
+        return left[0], n
+    return None
+
+
+def _indent_multiline(raw_value: str, indent: str) -> str:
+    return raw_value.replace("\n", f"\n{indent}")
+
+
+def _jsonc_find_container(
+    text: str, container_key: str
+) -> tuple[int, list[_JsoncEntry], _JsoncEntry | None]:
+    top_start = _jsonc_skip_ws_and_comments(text, 0)
+    top_end, top_entries = _jsonc_object_entries(text, top_start)
+    matches = [entry for entry in top_entries if entry.key == container_key]
+    if len(matches) > 1:
+        raise ConfigMergeError(
+            f"Duplicate key {container_key!r} in JSONC config; refusing to overwrite"
+        )
+    return top_end, top_entries, matches[0] if matches else None
+
+
+def _jsonc_remove_entry(text: str, container_key: str, key: str) -> str:
+    _, _, container = _jsonc_find_container(text, container_key)
+    if container is None:
+        return text
+    if text[container.val_start] != "{":
+        raise ConfigMergeError(f"Existing key {container_key!r} is not an object")
+    _, entries = _jsonc_object_entries(text, container.val_start)
+    matches = [(idx, entry) for idx, entry in enumerate(entries) if entry.key == key]
+    if len(matches) > 1:
+        raise ConfigMergeError(
+            f"Duplicate key {container_key}.{key} in JSONC config; refusing to overwrite"
+        )
+    if not matches:
+        return text
+    idx, entry = matches[0]
+    if entry.comma_pos is not None:
+        isolated = _line_bounds_if_isolated(text, entry.key_start, entry.comma_pos + 1)
+        if isolated is not None:
+            return text[: isolated[0]] + text[isolated[1] :]
+        del_end = entry.comma_pos + 1
+        while del_end < len(text) and text[del_end] in (" ", "\t"):
+            del_end += 1
+        return text[: entry.key_start] + text[del_end:]
+    isolated = _line_bounds_if_isolated(text, entry.key_start, entry.val_end)
+    del_start, del_end = isolated if isolated is not None else (entry.key_start, entry.val_end)
+    updated = text[:del_start] + text[del_end:]
+    if idx > 0 and (comma := entries[idx - 1].comma_pos) is not None:
+        updated = updated[:comma] + updated[comma + 1 :]
+    return updated
+
+
+def _jsonc_extract_raw_value(text: str, container_key: str, key: str) -> str | None:
+    stripped = text.removeprefix("\ufeff")
+    if not stripped.strip():
+        return None
+    _, _, container = _jsonc_find_container(stripped, container_key)
+    if container is None or stripped[container.val_start] != "{":
+        return None
+    _, entries = _jsonc_object_entries(stripped, container.val_start)
+    matches = [entry for entry in entries if entry.key == key]
+    if len(matches) != 1:
+        return None
+    entry = matches[0]
+    return stripped[entry.val_start : entry.val_end]
+
+
+def _jsonc_insert_into_object(
+    text: str,
+    obj_start: int,
+    obj_end: int,
+    entries: list[_JsoncEntry],
+    key: str,
+    raw_value: str,
+    *,
+    indent_value: bool,
+) -> str:
+    close_info = _line_start_indent(text, obj_end)
+    close_indent = close_info[1] if close_info is not None else ""
+    entry_indent = f"{close_indent}  "
+    if entries:
+        last_line = _line_start_indent(text, entries[-1].key_start)
+        if last_line is not None:
+            entry_indent = last_line[1]
+
+    if entries and entries[-1].comma_pos is None:
+        comma_at = entries[-1].val_end
+        text = f"{text[:comma_at]},{text[comma_at:]}"
+        obj_end += 1
+        if close_info is not None and comma_at < close_info[0]:
+            close_info = (close_info[0] + 1, close_info[1])
+
+    val_text = _indent_multiline(raw_value, entry_indent) if indent_value else raw_value
+    rendered = f"{entry_indent}{json.dumps(key, ensure_ascii=False)}: {val_text}"
+
+    if close_info is not None:
+        return f"{text[: close_info[0]]}{rendered}\n{text[close_info[0] :]}"
+    if not entries:
+        return f"{text[: obj_start + 1]}\n{rendered}\n{close_indent}{text[obj_end:]}"
+    return f"{text[:obj_end]}\n{rendered}\n{close_indent}{text[obj_end:]}"
+
+
+def _jsonc_insert_entry(
+    text: str,
+    container_key: str,
+    key: str,
+    raw_value: str,
+    *,
+    indent_value: bool,
+) -> str:
+    top_start = _jsonc_skip_ws_and_comments(text, 0)
+    top_end, top_entries, container = _jsonc_find_container(text, container_key)
+    if container is None:
+        close_info = _line_start_indent(text, top_end)
+        top_close_indent = close_info[1] if close_info is not None else ""
+        container_indent = f"{top_close_indent}  "
+        if top_entries:
+            last_line = _line_start_indent(text, top_entries[-1].key_start)
+            if last_line is not None:
+                container_indent = last_line[1]
+        entry_indent = f"{container_indent}  "
+        val_text = _indent_multiline(raw_value, entry_indent) if indent_value else raw_value
+        container_raw = (
+            f"{{\n{entry_indent}{json.dumps(key, ensure_ascii=False)}: {val_text}\n"
+            f"{container_indent}}}"
+        )
+        return _jsonc_insert_into_object(
+            text,
+            top_start,
+            top_end,
+            top_entries,
+            container_key,
+            container_raw,
+            indent_value=False,
+        )
+    if text[container.val_start] != "{":
+        raise ConfigMergeError(f"Existing key {container_key!r} is not an object")
+    c_end, c_entries = _jsonc_object_entries(text, container.val_start)
+    return _jsonc_insert_into_object(
+        text,
+        container.val_start,
+        c_end,
+        c_entries,
+        key,
+        raw_value,
+        indent_value=indent_value,
+    )
+
+
 def edit_server_entries(
     client: DetectedClient,
     *,
@@ -1213,8 +1500,11 @@ def edit_server_entries(
         text = ""
     data = _parse_config(client, text)
     groups = _entry_groups(client, data)
+    container_key = _container_key(client)
     is_toml = client.spec.config_format == "toml"
+    is_jsonc = client.spec.config_format == "jsonc"
     updated = text.removeprefix("\ufeff")
+    edit_jsonc_text = is_jsonc and bool(updated.strip())
 
     removed: list[str] = []
     for key, raw in remove.items():
@@ -1225,6 +1515,8 @@ def edit_server_entries(
             removed.append(key)
             if is_toml:
                 updated = _split_codex_server_sections(updated, key, all_subtables=True)[0]
+            elif edit_jsonc_text:
+                updated = _jsonc_remove_entry(updated, container_key, key)
 
     restored: list[str] = []
     for backup, keys in (restore or {}).items():
@@ -1237,7 +1529,7 @@ def edit_server_entries(
             if source is None or any(key in _servers_in_group(client, g) for g in groups):
                 continue
             if not groups:
-                raise ConfigMergeError(f"Existing key {_container_key(client)!r} is not an object")
+                raise ConfigMergeError(f"Existing key {container_key!r} is not an object")
             # OpenCode 2 reads two places; an entry goes back to the one it came from.
             is_opencode_2_entry = len(backup_groups) > 1 and source is backup_groups[0]
             target = groups[0] if is_opencode_2_entry else groups[-1]
@@ -1246,11 +1538,24 @@ def edit_server_entries(
             if is_toml:
                 section = _split_codex_server_sections(backup_text, key, all_subtables=True)[1]
                 updated = f"{updated.rstrip()}\n\n{section.strip()}\n".lstrip()
+            elif edit_jsonc_text:
+                raw_value = _jsonc_extract_raw_value(backup_text, container_key, key)
+                if raw_value is not None:
+                    updated = _jsonc_insert_entry(
+                        updated, container_key, key, raw_value, indent_value=False
+                    )
+                else:
+                    updated = _jsonc_insert_entry(
+                        updated,
+                        container_key,
+                        key,
+                        json.dumps(source[key], indent=2, ensure_ascii=False),
+                        indent_value=True,
+                    )
 
     if not removed and not restored:
         return MergeResult(config_path=path, changed=False, backup_path=None, content=text)
 
-    container_key = _container_key(client)
     if is_toml:
         expected = data
         parsed = _parse_config(client, updated)
@@ -1261,6 +1566,16 @@ def edit_server_entries(
         if parsed != expected:
             raise ConfigMergeError(
                 "The TOML layout does not allow changing these servers without affecting others"
+            )
+    elif edit_jsonc_text:
+        expected = data
+        parsed = _parse_config(client, updated)
+        if not expected.get(container_key) and not parsed.get(container_key):
+            expected.pop(container_key, None)
+            parsed.pop(container_key, None)
+        if parsed != expected:
+            raise ConfigMergeError(
+                "The JSONC layout does not allow changing these servers without affecting others"
             )
     else:
         updated = json.dumps(data, indent=2, ensure_ascii=False) + "\n"

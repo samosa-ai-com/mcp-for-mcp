@@ -18,10 +18,11 @@ from mcp_for_mcp.cli.onboard_clients import (
     CLIENT_SPECS_BY_ID,
     ConfigMergeError,
     DetectedClient,
+    _atomic_write_private,
     gateway_entry_key,
     read_server_entries,
 )
-from mcp_for_mcp.config import enforce_private_file_mode, ensure_data_dir
+from mcp_for_mcp.config import ensure_data_dir
 from mcp_for_mcp.importers.parsers import ServerSpecDraft, _build_draft
 from mcp_for_mcp.importers.secret_detector import detect_and_rewrite_secrets
 
@@ -41,6 +42,7 @@ _TOOL_LIMIT_KEYS = (
 _CLIENT_ONLY_KEYS = (
     "auth",
     "authProviderType",
+    "bearer_token_env_var",
     "envFile",
     "env_http_headers",
     "env_vars",
@@ -386,8 +388,7 @@ def record_moved_entries(
     ]
     ensure_data_dir(data_dir)
     path = moved_entries_path(data_dir)
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    enforce_private_file_mode(path)
+    _atomic_write_private(path, json.dumps(payload, indent=2) + "\n")
 
 
 __all__ = [
