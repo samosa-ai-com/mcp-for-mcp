@@ -38,8 +38,20 @@ const ALLOWLIST = new Set([
  * (`web/public/licenses/`). It stays off the general allowlist.
  */
 const PACKAGE_EXCEPTIONS = new Map([
-  ["@fontsource-variable/inter", "OFL-1.1"],
-  ["@fontsource-variable/jetbrains-mono", "OFL-1.1"],
+  [
+    "@fontsource-variable/inter",
+    {
+      licence: "OFL-1.1",
+      licenceFile: "web/public/licenses/inter-OFL.txt",
+    },
+  ],
+  [
+    "@fontsource-variable/jetbrains-mono",
+    {
+      licence: "OFL-1.1",
+      licenceFile: "web/public/licenses/jetbrains-mono-OFL.txt",
+    },
+  ],
 ]);
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -95,6 +107,23 @@ if (roots.length === 0) fail("package.json declares no dependencies to check");
 
 const lockKey = (name) => `node_modules/${name}`;
 
+/**
+ * Resolve a dependency name relative to `parentKey` by walking up nested
+ * `node_modules` segments to the top-level `node_modules/<name>` entry.
+ */
+function resolveChildKey(parentKey, childName, packages) {
+  let current = parentKey;
+  while (current) {
+    const candidate = `${current}/node_modules/${childName}`;
+    if (Object.hasOwn(packages, candidate)) return candidate;
+    const nestedIdx = current.lastIndexOf("/node_modules/");
+    if (nestedIdx === -1) break;
+    current = current.slice(0, nestedIdx);
+  }
+  const topLevel = lockKey(childName);
+  return Object.hasOwn(packages, topLevel) ? topLevel : null;
+}
+
 /** Normalise a licence expression into individual identifiers. */
 function licenceIds(raw) {
   if (raw == null) return [];
@@ -108,17 +137,17 @@ function licenceIds(raw) {
 
 const visited = new Set();
 const queue = roots.map(lockKey);
-const missing = [];
+const missingSet = new Set();
 const records = [];
 
 while (queue.length > 0) {
   const key = queue.pop();
   if (visited.has(key)) continue;
-  const entry = lockPackages[key];
-  if (!entry) {
-    missing.push(key.replace("node_modules/", ""));
+  if (!Object.hasOwn(lockPackages, key)) {
+    missingSet.add(key.replace(/^node_modules\//, ""));
     continue;
   }
+  const entry = lockPackages[key];
   visited.add(key);
 
   const name = entry.name ?? key.replace(/^.*node_modules\//, "");
@@ -133,25 +162,76 @@ while (queue.length > 0) {
       null,
     licence: rawLicence,
     ids,
-    scope: runtimeRoots.includes(name) ? "runtime" : "transitive",
+    scope: key === lockKey(name) && runtimeRoots.includes(name) ? "runtime" : "transitive",
+    lockPath: key,
   });
 
-  const childNames = [
+  const requiredChildren = [
     ...Object.keys(entry.dependencies ?? {}),
     ...Object.keys(entry.optionalDependencies ?? {}),
-    ...Object.keys(entry.peerDependencies ?? {}),
   ];
-  for (const child of childNames) {
-    const childKey = lockKey(child);
-    if (lockPackages[childKey] && !visited.has(childKey)) queue.push(childKey);
+  for (const child of requiredChildren) {
+    const childKey = resolveChildKey(key, child, lockPackages);
+    if (!childKey) {
+      missingSet.add(`${key} -> ${child}`);
+    } else if (!visited.has(childKey)) {
+      queue.push(childKey);
+    }
+  }
+
+  for (const child of Object.keys(entry.peerDependencies ?? {})) {
+    const childKey = resolveChildKey(key, child, lockPackages);
+    const isOptionalPeer = entry.peerDependenciesMeta?.[child]?.optional === true;
+    if (!childKey) {
+      if (!isOptionalPeer) missingSet.add(`${key} -> ${child}`);
+    } else if (!visited.has(childKey)) {
+      queue.push(childKey);
+    }
   }
 }
+
+const missing = [...missingSet].sort();
 
 const violations = records.filter(
   (record) =>
     record.ids.length === 0 ||
-    record.ids.some((id) => !ALLOWLIST.has(id) && PACKAGE_EXCEPTIONS.get(record.name) !== id),
+    record.ids.some((id) => !ALLOWLIST.has(id) && PACKAGE_EXCEPTIONS.get(record.name)?.licence !== id),
 );
+
+const missingExceptionLicenceFiles = [];
+const checkedExceptions = new Set();
+for (const record of records) {
+  const exception = PACKAGE_EXCEPTIONS.get(record.name);
+  if (!exception || checkedExceptions.has(record.name)) continue;
+  checkedExceptions.add(record.name);
+  const fullPath = join(REPO_ROOT, exception.licenceFile);
+  if (!existsSync(fullPath)) {
+    missingExceptionLicenceFiles.push({
+      name: record.name,
+      licence: exception.licence,
+      licenceFile: exception.licenceFile,
+      reason: "file not found",
+    });
+    continue;
+  }
+  const text = readFileSync(fullPath, "utf8").trim();
+  if (!text) {
+    missingExceptionLicenceFiles.push({
+      name: record.name,
+      licence: exception.licence,
+      licenceFile: exception.licenceFile,
+      reason: "file is empty",
+    });
+  } else if (exception.licence === "OFL-1.1" && !/SIL OPEN FONT LICENSE/i.test(text)) {
+    missingExceptionLicenceFiles.push({
+      name: record.name,
+      licence: exception.licence,
+      licenceFile: exception.licenceFile,
+      reason: "missing SIL Open Font License header",
+    });
+  }
+}
+
 const undocumented = [];
 
 if (!includeDev && existsSync(DOC_PATH)) {
@@ -180,6 +260,7 @@ if (asJson) {
         violations,
         undocumentedDirectDependencies: undocumented,
         missingLockEntries: missing,
+        missingExceptionLicenceFiles,
       },
       null,
       2,
@@ -207,8 +288,28 @@ if (asJson) {
     process.stdout.write(`  ${licence}: ${count}\n`);
   }
   if (missing.length > 0) {
-    process.stdout.write(`\nNot resolved in the lockfile (platform-specific): ${missing.join(", ")}\n`);
+    process.stdout.write(`\nUnresolved lockfile entries: ${missing.join(", ")}\n`);
   }
+}
+
+if (missing.length > 0) {
+  process.stderr.write(
+    `\nlicence-check: FAILED — unresolved dependency entries in package-lock.json:\n`,
+  );
+  for (const entry of missing) {
+    process.stderr.write(`  ${entry}\n`);
+  }
+  process.exit(1);
+}
+
+if (missingExceptionLicenceFiles.length > 0) {
+  process.stderr.write(
+    "\nlicence-check: FAILED — missing or invalid licence text file(s) for exception package(s):\n",
+  );
+  for (const item of missingExceptionLicenceFiles) {
+    process.stderr.write(`  ${item.name} (${item.licence}): ${item.licenceFile} (${item.reason})\n`);
+  }
+  process.exit(1);
 }
 
 if (violations.length > 0) {
@@ -233,6 +334,8 @@ if (undocumented.length > 0) {
   process.exit(1);
 }
 
-process.stdout.write(
-  `\nlicence-check: PASSED — ${records.length} package(s) checked against the allowlist.\n`,
-);
+if (!asJson) {
+  process.stdout.write(
+    `\nlicence-check: PASSED — ${records.length} package(s) checked against the allowlist.\n`,
+  );
+}

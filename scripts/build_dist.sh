@@ -25,11 +25,13 @@ cd "$REPO_ROOT"
 
 echo "==> Checking version consistency"
 EXPECTED_VERSION="$(python3 - <<'PY'
-import re, tomllib
+import json, re, tomllib
 from pathlib import Path
 
 with open("pyproject.toml", "rb") as f:
     pyproject_ver = tomllib.load(f)["project"]["version"]
+
+web_pkg_ver = json.loads(Path("web/package.json").read_text(encoding="utf-8"))["version"]
 
 init_text = Path("mcp_for_mcp/__init__.py").read_text(encoding="utf-8")
 init_matches = re.findall(r'^__version__\s*=\s*"([^"]+)"', init_text, re.MULTILINE)
@@ -73,6 +75,7 @@ compose_ver = compose_matches[0]
 versions = {
     "pyproject.toml": pyproject_ver,
     "mcp_for_mcp/__init__.py": init_ver,
+    "web/package.json": web_pkg_ver,
     "install/install.sh": sh_ver,
     "install/install.ps1 (param)": ps1_param_ver,
     "install/install.ps1 (help)": ps1_doc_ver,

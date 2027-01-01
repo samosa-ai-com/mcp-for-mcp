@@ -21,6 +21,7 @@ RELEASE_WHEEL_NAME="mcp_for_mcp-${VERSION}-py3-none-any.whl"
 RELEASE_BASE_URL="${MFM_RELEASE_BASE_URL:-https://github.com/${RELEASE_REPO}/releases/download}"
 RELEASE_BASE_URL="${RELEASE_BASE_URL%/}"
 RELEASE_WHEEL_URL="${RELEASE_BASE_URL}/v${VERSION}/${RELEASE_WHEEL_NAME}"
+RELEASE_SHA256SUMS_URL="${RELEASE_BASE_URL}/v${VERSION}/SHA256SUMS"
 PYPI_FALLBACK_SPEC="mcp-for-mcp==${VERSION}"
 UV_VERSION="0.13.5"
 
@@ -244,9 +245,41 @@ is_valid_wheel_file() {
     return 0
 }
 
+extract_sha256_for_file() {
+    esf_sums="$1"
+    esf_name="$2"
+    awk -v target="$esf_name" '
+        {
+            sub(/\r$/, "")
+            if (NF != 2) next
+            hash = $1
+            file = $2
+            sub(/^\*/, "", file)
+            sub(/^\.\//, "", file)
+            if (file == target) {
+                h = tolower(hash)
+                if (found && seen != h) {
+                    conflict = 1
+                    exit 2
+                }
+                seen = h
+                found = 1
+            }
+        }
+        END {
+            if (conflict) exit 2
+            if (!found) exit 1
+            print seen
+        }
+    ' "$esf_sums"
+}
+
 download_release_wheel() {
     drw_url="$1"
-    drw_dest="$2"
+    drw_sums_url="$2"
+    drw_dest="$3"
+    drw_wheel_name="$4"
+    drw_sums_dest="${drw_dest}.SHA256SUMS"
     if ! command -v curl >/dev/null 2>&1; then
         log_warn "'curl' is not available to download GitHub Release wheel (${drw_url}); falling back to PyPI pin (${PYPI_FALLBACK_SPEC})."
         return 1
@@ -267,6 +300,39 @@ download_release_wheel() {
         log_warn "Downloaded file from ${drw_url} is not a valid wheel archive; falling back to PyPI pin (${PYPI_FALLBACK_SPEC})."
         return 1
     fi
+
+    log_info "Verifying GitHub Release wheel checksum from ${drw_sums_url}"
+    if ! curl -fsSL -o "$drw_sums_dest" "$drw_sums_url"; then
+        rm -f "$drw_dest" "$drw_sums_dest"
+        die "Failed to download SHA256SUMS from ${drw_sums_url}; refusing to install unverified wheel."
+    fi
+    if [ ! -s "$drw_sums_dest" ]; then
+        rm -f "$drw_dest" "$drw_sums_dest"
+        die "Downloaded SHA256SUMS from ${drw_sums_url} was empty; refusing to install unverified wheel."
+    fi
+    drw_expected_sha="$(extract_sha256_for_file "$drw_sums_dest" "$drw_wheel_name" || true)"
+    if [ -z "$drw_expected_sha" ]; then
+        rm -f "$drw_dest" "$drw_sums_dest"
+        die "SHA256SUMS (${drw_sums_url}) has no valid unique entry for ${drw_wheel_name}; refusing to install unverified wheel."
+    fi
+    case "$drw_expected_sha" in
+        *[!0-9a-f]*)
+            rm -f "$drw_dest" "$drw_sums_dest"
+            die "SHA256SUMS entry for ${drw_wheel_name} is malformed ('${drw_expected_sha}'); refusing to install unverified wheel."
+            ;;
+    esac
+    if [ "${#drw_expected_sha}" -ne 64 ]; then
+        rm -f "$drw_dest" "$drw_sums_dest"
+        die "SHA256SUMS entry for ${drw_wheel_name} has unexpected length; refusing to install unverified wheel."
+    fi
+    drw_actual_sha="$(compute_sha256 "$drw_dest")"
+    drw_actual_sha="$(printf '%s' "$drw_actual_sha" | tr 'A-F' 'a-f')"
+    if [ "$drw_actual_sha" != "$drw_expected_sha" ]; then
+        rm -f "$drw_dest" "$drw_sums_dest"
+        die "SHA-256 mismatch for ${drw_wheel_name}! Expected ${drw_expected_sha}, got ${drw_actual_sha}."
+    fi
+    rm -f "$drw_sums_dest"
+    log_info "Verified ${drw_wheel_name} SHA-256: ${drw_actual_sha}"
     return 0
 }
 
@@ -359,6 +425,7 @@ if [ "$OPT_DRY_RUN" -eq 1 ]; then
     if [ "$NEED_RELEASE_DOWNLOAD" -eq 1 ]; then
         printf '  gateway install : %s <temp>/%s (GitHub Release wheel)\n' "$UV_INSTALL_CMD" "$RELEASE_WHEEL_NAME"
         printf '  release URL     : %s\n' "$RELEASE_WHEEL_URL"
+        printf '  release sha256  : %s\n' "$RELEASE_SHA256SUMS_URL"
         printf '  PyPI fallback   : %s %s (if GitHub Release download fails)\n' "$UV_INSTALL_CMD" "$PYPI_FALLBACK_SPEC"
     else
         printf '  gateway install : %s %s (%s)\n' "$UV_INSTALL_CMD" "$INSTALL_SOURCE" "$INSTALL_SOURCE_KIND"
@@ -442,7 +509,7 @@ if [ "$NEED_RELEASE_DOWNLOAD" -eq 1 ]; then
         TMP_DIR="$(mktemp -d)"
     fi
     RELEASE_WHEEL_PATH="${TMP_DIR}/${RELEASE_WHEEL_NAME}"
-    if download_release_wheel "$RELEASE_WHEEL_URL" "$RELEASE_WHEEL_PATH"; then
+    if download_release_wheel "$RELEASE_WHEEL_URL" "$RELEASE_SHA256SUMS_URL" "$RELEASE_WHEEL_PATH" "$RELEASE_WHEEL_NAME"; then
         INSTALL_SOURCE="$RELEASE_WHEEL_PATH"
         INSTALL_SOURCE_KIND="GitHub Release wheel"
     else
