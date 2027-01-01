@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Windows PowerShell 5.1+ installer for MCP for MCP (per-user, no elevation by default).
 
@@ -69,7 +69,7 @@ $FIREWALL_RULE_NAME = 'MCP for MCP Gateway (TCP 8765)'
 
 function Show-Usage {
     Write-Output @"
-MCP for MCP — Windows Installer (PowerShell 5.1+ compatible, per-user, no UAC by default)
+MCP for MCP - Windows Installer (PowerShell 5.1+ compatible, per-user, no UAC by default)
 
 Usage:
   install.ps1 [-Service] [-NoStart] [-ForceFirewallRule] [-Version <ver>] [-WheelPath <path>] [-Upgrade] [-DryRun] [-Help]
@@ -318,14 +318,15 @@ function Install-PinnedUvIfMissing {
         [string]$LocalBinDir
     )
 
+    # The caller uses the output of this function as the path to uv, so messages go to Write-Host.
     $existingUv = Get-Command uv -ErrorAction SilentlyContinue
     $targetUvExe = Join-Path $LocalBinDir 'uv.exe'
     if ($null -ne $existingUv) {
-        Write-Output "uv already available at $($existingUv.Source); skipping download."
+        Write-Host "uv already available at $($existingUv.Source); skipping download."
         return $existingUv.Source
     }
     if (Test-Path -LiteralPath $targetUvExe -PathType Leaf) {
-        Write-Output "uv already installed at $targetUvExe; skipping download."
+        Write-Host "uv already installed at $targetUvExe; skipping download."
         return $targetUvExe
     }
 
@@ -344,7 +345,7 @@ function Install-PinnedUvIfMissing {
         $shaPath = Join-Path $tempRoot ($UvSpec.AssetName + '.sha256')
         $extractDir = Join-Path $tempRoot 'extract'
 
-        Write-Output "Downloading uv $($UvSpec.Version) ($($UvSpec.Arch)) from $($UvSpec.AssetUrl)..."
+        Write-Host "Downloading uv $($UvSpec.Version) ($($UvSpec.Arch)) from $($UvSpec.AssetUrl)..."
         Invoke-WebRequest -Uri $UvSpec.AssetUrl -OutFile $zipPath -UseBasicParsing
         Invoke-WebRequest -Uri $UvSpec.ChecksumUrl -OutFile $shaPath -UseBasicParsing
 
@@ -376,7 +377,7 @@ function Install-PinnedUvIfMissing {
             Copy-Item -LiteralPath $uvxFound.FullName -Destination (Join-Path $LocalBinDir 'uvx.exe') -Force
         }
 
-        Write-Output "Verified SHA-256 ($actualSha256) and installed uv to $targetUvExe."
+        Write-Host "Verified SHA-256 ($actualSha256) and installed uv to $targetUvExe."
         return $targetUvExe
     }
     finally {
