@@ -521,6 +521,20 @@ function buildOnboardCliCommand(
   return `${parts.join(" ")}${clientFlags}`;
 }
 
+function isLoopbackHost(host?: string | null): boolean {
+  if (!host) return true;
+  const h = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return !h || h === "127.0.0.1" || h === "::1" || h === "localhost";
+}
+
+function formatPlaceholderEnvComment(
+  name: string,
+  placeholder: string,
+  shell: "posix" | "powershell"
+): string {
+  return `# ${formatEnvSet(name, placeholder, shell)}  # Replace with real value after asking the user`;
+}
+
 function buildLanConfigurationSteps(
   options: BootstrapPromptOptions,
   gatewayUrl: string,
@@ -528,7 +542,9 @@ function buildLanConfigurationSteps(
   patIsPlaceholder: boolean,
   shell: PromptShell
 ): string[] {
-  const bindHost = options.bindHost?.trim() || "0.0.0.0";
+  const rawBindHost = options.bindHost?.trim();
+  const bindHost =
+    !rawBindHost || isLoopbackHost(rawBindHost) ? "0.0.0.0" : rawBindHost;
   const bindPort = options.bindPort ?? 8765;
   const allowedHosts = options.allowedHosts ?? [];
   const allowedOrigins = options.allowedOrigins ?? [];
@@ -634,14 +650,26 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
   const { value: clientTokValue, isPlaceholder: clientTokIsPlaceholder } =
     resolveClientToken(options.clientToken);
 
+  const isHttps = Boolean(
+    options.tlsEnabled || gatewayUrl.toLowerCase().startsWith("https://")
+  );
   const grantAll = options.grantAll !== false;
   const useSetupCommand =
-    options.useSetupCommand ?? (options.mode !== "connect-existing" && !options.tlsEnabled);
+    !isHttps &&
+    (options.useSetupCommand ?? options.mode !== "connect-existing");
   const installService = options.installService !== false;
   const importLocalServers = options.importLocalServers ?? useSetupCommand;
   const configuredServerSlugs = (options.configuredServerSlugs ?? [])
     .map((s) => s.trim())
     .filter(Boolean);
+  const effectiveLanBindHost = isLoopbackHost(options.bindHost)
+    ? "0.0.0.0"
+    : (options.bindHost?.trim() ?? "0.0.0.0");
+  const hasSingleClient = Boolean(
+    options.clientIds && options.clientIds.length === 1
+  );
+  const safeAgentSlug = hasSingleClient ? options.agentSlug : null;
+  const safeConnectMachineSlug = safeAgentSlug ? options.machineSlug : null;
 
   const policyLabel = grantAll
     ? "Grant all servers (`--grant-all`)"
@@ -650,7 +678,7 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
     ? `\n- Config entry name: \`${options.serverName.trim()}\``
     : "";
   const lanNote = options.lanMode
-    ? `\n- Network exposure: **LAN** (\`${options.bindHost?.trim() || "0.0.0.0"}:${options.bindPort ?? 8765}\`${options.tlsEnabled ? ", TLS enabled" : ", plain HTTP — HTTPS recommended"})`
+    ? `\n- Network exposure: **LAN** (\`${effectiveLanBindHost}:${options.bindPort ?? 8765}\`${isHttps ? ", TLS enabled" : ", plain HTTP — HTTPS recommended"})`
     : `\n- Network exposure: **Local only** (\`127.0.0.1:${options.bindPort ?? 8765}\`)`;
   const clientList = SUPPORTED_CLIENTS.join(", ");
 
@@ -676,7 +704,7 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
           clientIds: options.clientIds,
           grantAll,
           machineSlug: options.machineSlug,
-          agentSlug: options.agentSlug,
+          agentSlug: safeAgentSlug,
           serverName: options.serverName,
         },
         active
@@ -691,9 +719,8 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
       lines.push(formatEnvSet("MFM_TOKEN", clientTokValue, active));
     } else {
       lines.push(
-        `# Replace with a real client token from the user (never run with literal ${CLIENT_TOKEN_PLACEHOLDER})`
+        formatPlaceholderEnvComment("MFM_TOKEN", CLIENT_TOKEN_PLACEHOLDER, active)
       );
-      lines.push(formatEnvSet("MFM_TOKEN", CLIENT_TOKEN_PLACEHOLDER, active));
     }
     lines.push(
       buildOnboardCliCommand(
@@ -701,8 +728,8 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
         {
           clientIds: options.clientIds,
           grantAll: false,
-          machineSlug: options.machineSlug,
-          agentSlug: options.agentSlug,
+          machineSlug: safeConnectMachineSlug,
+          agentSlug: safeAgentSlug,
           serverName: options.serverName,
         },
         active
@@ -738,6 +765,11 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
     }
     return [
       `${indent}- Check \`GET ${gatewayUrl}/healthz\`. If unreachable, start \`mcp-for-mcp serve\`${installService ? " (or enable the background service)" : ""} and wait until \`/healthz\` returns HTTP 200.`,
+      ...(isHttps
+        ? [
+            `${indent}- Note: \`mcp-for-mcp setup\` only handles local HTTP gateways, so this HTTPS/TLS configuration uses \`mcp-for-mcp serve\` + \`mcp-for-mcp onboard\`.`,
+          ]
+        : []),
       `${indent}- Run deterministic onboarding:`,
       ...renderShellBlocks(shell, renderProvisionCmds, indent),
       `${indent}- Works without \`MFM_ADMIN_PAT\` on a fresh loopback-unlocked local gateway. If an admin password is already set, **STOP and ask the user** for an admin PAT first.`,
@@ -794,8 +826,11 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
               (active) => [
                 ...(patIsPlaceholder
                   ? [
-                      `# Replace with a real admin PAT from the user (never run with literal ${ADMIN_PAT_PLACEHOLDER})`,
-                      formatEnvSet("MFM_ADMIN_PAT", ADMIN_PAT_PLACEHOLDER, active),
+                      formatPlaceholderEnvComment(
+                        "MFM_ADMIN_PAT",
+                        ADMIN_PAT_PLACEHOLDER,
+                        active
+                      ),
                     ]
                   : [formatEnvSet("MFM_ADMIN_PAT", patValue, active)]),
                 buildOnboardCliCommand(
@@ -804,7 +839,7 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
                     clientIds: options.clientIds,
                     grantAll,
                     machineSlug: options.machineSlug,
-                    agentSlug: options.agentSlug,
+                    agentSlug: safeAgentSlug,
                     serverName: options.serverName,
                   },
                   active
@@ -842,8 +877,11 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
         (active) => [
           ...(patIsPlaceholder
             ? [
-                `# Replace with a real admin PAT from the user (never run with literal ${ADMIN_PAT_PLACEHOLDER})`,
-                formatEnvSet("MFM_ADMIN_PAT", ADMIN_PAT_PLACEHOLDER, active),
+                formatPlaceholderEnvComment(
+                  "MFM_ADMIN_PAT",
+                  ADMIN_PAT_PLACEHOLDER,
+                  active
+                ),
               ]
             : [formatEnvSet("MFM_ADMIN_PAT", patValue, active)]),
           buildOnboardCliCommand(
@@ -852,7 +890,7 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
               clientIds: options.clientIds,
               grantAll,
               machineSlug: options.machineSlug,
-              agentSlug: options.agentSlug,
+              agentSlug: safeAgentSlug,
               serverName: options.serverName,
             },
             active
@@ -1381,11 +1419,14 @@ export function buildClientConnectPrompt(
 
   const machineSlug = options.machine?.slug?.trim() || null;
   const agentSlug = options.agent?.slug?.trim() || null;
-  const canTargetExplicitRoute = Boolean(
-    machineSlug &&
-      agentSlug &&
-      (!effectiveClientIds || effectiveClientIds.length === 1)
+  const hasExactlyOneClient = Boolean(
+    effectiveClientIds && effectiveClientIds.length === 1
   );
+  const canTargetExplicitRoute = Boolean(
+    machineSlug && agentSlug && hasExactlyOneClient
+  );
+  const safeProvisionAgentSlug =
+    agentSlug && hasExactlyOneClient ? agentSlug : null;
 
   const contextLines: string[] = [];
   if (options.machine) {
@@ -1415,10 +1456,11 @@ export function buildClientConnectPrompt(
     const lines: string[] = [];
     if (clientTokIsPlaceholder) {
       lines.push(
-        `# Replace with a real client token issued for this agent (never run with literal ${CLIENT_TOKEN_PLACEHOLDER})`
+        formatPlaceholderEnvComment("MFM_TOKEN", CLIENT_TOKEN_PLACEHOLDER, active)
       );
+    } else {
+      lines.push(formatEnvSet("MFM_TOKEN", clientTokValue, active));
     }
-    lines.push(formatEnvSet("MFM_TOKEN", clientTokValue, active));
     lines.push(
       buildOnboardCliCommand(
         gatewayUrl,
@@ -1439,18 +1481,19 @@ export function buildClientConnectPrompt(
     const lines: string[] = [];
     if (patIsPlaceholder) {
       lines.push(
-        `# Replace with a real admin PAT if auth is required (never run with literal ${ADMIN_PAT_PLACEHOLDER})`
+        formatPlaceholderEnvComment("MFM_ADMIN_PAT", ADMIN_PAT_PLACEHOLDER, active)
       );
+    } else {
+      lines.push(formatEnvSet("MFM_ADMIN_PAT", patValue, active));
     }
-    lines.push(formatEnvSet("MFM_ADMIN_PAT", patValue, active));
     lines.push(
       buildOnboardCliCommand(
         gatewayUrl,
         {
           clientIds: effectiveClientIds,
           grantAll: allowGrantAll,
-          machineSlug: canTargetExplicitRoute ? machineSlug : machineSlug,
-          agentSlug: canTargetExplicitRoute ? agentSlug : null,
+          machineSlug,
+          agentSlug: safeProvisionAgentSlug,
           serverName: options.serverName,
         },
         active

@@ -79,6 +79,39 @@ describe("agentPrompts", () => {
       expect(prompt).toContain("Windows service note");
     });
 
+    it("coerces loopback bindHost to 0.0.0.0 in LAN mode and forces serve+onboard for HTTPS/TLS", () => {
+      const lan = buildBootstrapPrompt({
+        gatewayUrl: "http://127.0.0.1:8765",
+        mode: "install-local",
+        lanMode: true,
+        bindHost: "127.0.0.1",
+        bindPort: 8765,
+      });
+      expect(lan).toContain('"bind_host": "0.0.0.0"');
+      expect(lan).not.toContain('"bind_host": "127.0.0.1"');
+
+      const tlsPrompt = buildBootstrapPrompt({
+        gatewayUrl: "https://gateway.ts.net",
+        mode: "install-local",
+        useSetupCommand: true,
+      });
+      expect(tlsPrompt).toContain("mcp-for-mcp serve");
+      expect(tlsPrompt).toContain("only handles local HTTP gateways");
+      expect(tlsPrompt).not.toContain("mcp-for-mcp setup --dry-run");
+    });
+
+    it("comments out placeholder tokens instead of emitting runnable literal exports", () => {
+      const prompt = buildBootstrapPrompt({
+        gatewayUrl: "http://192.168.1.24:8765",
+        mode: "connect-existing",
+        shell: "both",
+      });
+      expect(prompt).toContain("# export MFM_ADMIN_PAT='<ADMIN_PAT>'");
+      expect(prompt).toContain("# $env:MFM_TOKEN = '<CLIENT_TOKEN>'");
+      expect(prompt).not.toMatch(/^export MFM_ADMIN_PAT=/m);
+      expect(prompt).not.toMatch(/^\$env:MFM_TOKEN =/m);
+    });
+
     it("renders manual serve + onboard when useSetupCommand is false and honors grantAll=false", () => {
       const prompt = buildBootstrapPrompt({
         gatewayUrl: "http://127.0.0.1:8765",
@@ -108,7 +141,7 @@ describe("agentPrompts", () => {
       expect(prompt).toContain(
         "mcp-for-mcp onboard --url 'https://mcp.lan.local:8765' --grant-all --server-name 'work-mcp' --client 'cursor' --client 'claude-code'"
       );
-      expect(prompt).toContain("$env:MFM_TOKEN = '<CLIENT_TOKEN>'");
+      expect(prompt).toContain("# $env:MFM_TOKEN = '<CLIENT_TOKEN>'");
       expect(prompt).toContain("do NOT pass `--grant-all`");
       expect(prompt).toContain("do NOT start a new local gateway");
       expect(prompt).toContain("never a remote gateway");
@@ -123,7 +156,7 @@ describe("agentPrompts", () => {
       expect(prompt).toContain("Branch A — Gateway is reachable");
       expect(prompt).toContain("Branch B — Gateway is not reachable");
       expect(prompt).toContain("http://192.168.1.24:8765/healthz");
-      expect(prompt).toContain("export MFM_ADMIN_PAT='<ADMIN_PAT>'");
+      expect(prompt).toContain("# export MFM_ADMIN_PAT='<ADMIN_PAT>'");
       expect(prompt).toContain("mcp-for-mcp setup --dry-run");
       expect(prompt).toContain("never a remote gateway");
     });
@@ -290,6 +323,22 @@ describe("agentPrompts", () => {
       expect(prompt).toContain("no `--grant-all`");
       expect(prompt).toContain("already provisioned — do NOT recreate them");
       expect(prompt).toContain("10.0.0.0/24");
+
+      // Unmapped client_type (custom) must NOT emit --agent-slug or lone connect-only --machine-slug.
+      const customPrompt = buildClientConnectPrompt({
+        gatewayUrl: "http://10.0.0.5:8765",
+        alreadyProvisioned: true,
+        clientToken: tok,
+        machine: { id: "m-2", slug: "desktop", display_name: "Desktop" },
+        agent: {
+          id: "a-3",
+          slug: "custom-agent",
+          display_name: "Custom",
+          client_type: "custom",
+        },
+      });
+      expect(customPrompt).not.toContain("--agent-slug");
+      expect(customPrompt).not.toContain("--machine-slug 'desktop'");
     });
 
     it("safely quotes shell metacharacters in both POSIX and PowerShell", () => {

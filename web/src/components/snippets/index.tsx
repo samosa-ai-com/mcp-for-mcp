@@ -164,6 +164,9 @@ function SnippetsPageView({
                 importLocalServers: ctx.importLocalServers,
                 keepOriginals: ctx.keepOriginals,
                 lanMode: ctx.lanMode,
+                bindHost: ctx.lanMode
+                  ? settingsQuery.data?.bind_host || "0.0.0.0"
+                  : "127.0.0.1",
                 bindPort: ctx.bindPort,
                 clientIds: ctx.clientIds,
                 grantAll: ctx.grantAll,

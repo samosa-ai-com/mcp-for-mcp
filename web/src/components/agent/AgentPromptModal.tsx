@@ -115,7 +115,7 @@ function getDefaultPort(url: string): number {
       const n = Number.parseInt(parsed.port, 10);
       if (Number.isFinite(n) && n >= 1 && n <= 65535) return n;
     }
-    return parsed.protocol === "https:" ? 443 : 8765;
+    return 8765;
   } catch {
     return 8765;
   }
@@ -219,7 +219,26 @@ export function AgentPromptModal({
 
   const mountedRef = useRef(true);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const initRef = useRef({
+    defaultGatewayUrl,
+    initialBootstrapMode,
+    defaultTtlHours,
+    defaultSetupOptionsExpanded,
+    initialClientToken,
+    initialOptions,
+  });
   const dialogRef = useDialogFocus({ open, onClose });
+
+  useEffect(() => {
+    initRef.current = {
+      defaultGatewayUrl,
+      initialBootstrapMode,
+      defaultTtlHours,
+      defaultSetupOptionsExpanded,
+      initialClientToken,
+      initialOptions,
+    };
+  });
 
   useEffect(() => {
     mountedRef.current = true;
@@ -239,35 +258,38 @@ export function AgentPromptModal({
 
   useEffect(() => {
     if (open) {
+      const latest = initRef.current;
       const nextUrl =
-        initialOptions?.gatewayUrl ??
-        defaultGatewayUrl ??
+        latest.initialOptions?.gatewayUrl ??
+        latest.defaultGatewayUrl ??
         getDefaultGatewayUrl();
       setGatewayUrl(nextUrl);
-      setBootstrapMode(initialOptions?.bootstrapMode ?? initialBootstrapMode);
-      setShell(initialOptions?.shell ?? detectDefaultPromptShell());
-      setUseSetupCommand(initialOptions?.useSetupCommand ?? true);
-      setInstallService(initialOptions?.installService ?? true);
-      setImportLocalServers(initialOptions?.importLocalServers ?? true);
-      setKeepOriginals(initialOptions?.keepOriginals ?? false);
-      setLanMode(initialOptions?.lanMode ?? false);
-      setBindPort(initialOptions?.bindPort ?? getDefaultPort(nextUrl));
-      setClientIds(initialOptions?.clientIds ?? []);
-      setGrantAll(initialOptions?.grantAll ?? true);
-      setServerName(initialOptions?.serverName ?? "");
-      setMachineSlug(initialOptions?.machineSlug ?? "");
-      setAgentSlug(initialOptions?.agentSlug ?? "");
-      setSetupExpanded(defaultSetupOptionsExpanded);
+      setBootstrapMode(
+        latest.initialOptions?.bootstrapMode ?? latest.initialBootstrapMode
+      );
+      setShell(latest.initialOptions?.shell ?? detectDefaultPromptShell());
+      setUseSetupCommand(latest.initialOptions?.useSetupCommand ?? true);
+      setInstallService(latest.initialOptions?.installService ?? true);
+      setImportLocalServers(latest.initialOptions?.importLocalServers ?? true);
+      setKeepOriginals(latest.initialOptions?.keepOriginals ?? false);
+      setLanMode(latest.initialOptions?.lanMode ?? false);
+      setBindPort(latest.initialOptions?.bindPort ?? getDefaultPort(nextUrl));
+      setClientIds(latest.initialOptions?.clientIds ?? []);
+      setGrantAll(latest.initialOptions?.grantAll ?? true);
+      setServerName(latest.initialOptions?.serverName ?? "");
+      setMachineSlug(latest.initialOptions?.machineSlug ?? "");
+      setAgentSlug(latest.initialOptions?.agentSlug ?? "");
+      setSetupExpanded(latest.defaultSetupOptionsExpanded);
       setAdvancedExpanded(
         Boolean(
-          initialOptions?.serverName ||
-            initialOptions?.machineSlug ||
-            initialOptions?.agentSlug
+          latest.initialOptions?.serverName ||
+            latest.initialOptions?.machineSlug ||
+            latest.initialOptions?.agentSlug
         )
       );
-      setIncludeInitialClientToken(Boolean(initialClientToken));
-      setClientToken(initialClientToken || "");
-      setTtlHours(defaultTtlHours);
+      setIncludeInitialClientToken(Boolean(latest.initialClientToken));
+      setClientToken(latest.initialClientToken || "");
+      setTtlHours(latest.defaultTtlHours);
       setCopied(false);
       setPatError(null);
     } else {
@@ -279,9 +301,10 @@ export function AgentPromptModal({
       setPatError(null);
       setCopied(false);
     }
-    // Only reset when modal opens/closes or key props change
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, defaultGatewayUrl, initialBootstrapMode, defaultTtlHours]);
+  }, [open]);
+
+  const isHttpsUrl = gatewayUrl.trim().toLowerCase().startsWith("https://");
+  const effectiveUseSetupCommand = isHttpsUrl ? false : useSetupCommand;
 
   const promptText = useMemo(
     () =>
@@ -291,7 +314,7 @@ export function AgentPromptModal({
         clientToken: showClientTokenField ? clientToken : "",
         bootstrapMode,
         shell,
-        useSetupCommand,
+        useSetupCommand: effectiveUseSetupCommand,
         installService,
         importLocalServers,
         keepOriginals,
@@ -311,7 +334,7 @@ export function AgentPromptModal({
       clientToken,
       bootstrapMode,
       shell,
-      useSetupCommand,
+      effectiveUseSetupCommand,
       installService,
       importLocalServers,
       keepOriginals,
@@ -401,7 +424,7 @@ export function AgentPromptModal({
   const summaryPills: string[] = [];
   if (showSetupOptions) {
     summaryPills.push(
-      useSetupCommand && bootstrapMode !== "connect-existing"
+      effectiveUseSetupCommand && bootstrapMode !== "connect-existing"
         ? "Setup CLI"
         : "Onboard CLI"
     );
@@ -554,7 +577,8 @@ export function AgentPromptModal({
                       <Label className="flex cursor-pointer items-start gap-2 font-normal">
                         <Checkbox
                           className="mt-0.5"
-                          checked={useSetupCommand && installService}
+                          disabled={isHttpsUrl}
+                          checked={!isHttpsUrl && useSetupCommand && installService}
                           onChange={(e) => {
                             const checked = e.target.checked;
                             setUseSetupCommand(checked);
@@ -566,10 +590,16 @@ export function AgentPromptModal({
                           Install as background service &amp; import existing
                           local app servers (
                           <code className="font-mono">mcp-for-mcp setup</code>)
+                          {isHttpsUrl && (
+                            <span className="mt-0.5 block text-muted-foreground">
+                              HTTPS gateways use serve + onboard (setup is local
+                              HTTP only).
+                            </span>
+                          )}
                         </span>
                       </Label>
 
-                      {useSetupCommand && importLocalServers && (
+                      {!isHttpsUrl && useSetupCommand && importLocalServers && (
                         <Label className="ml-6 flex cursor-pointer items-start gap-2 font-normal text-muted-foreground">
                           <Checkbox
                             className="mt-0.5"

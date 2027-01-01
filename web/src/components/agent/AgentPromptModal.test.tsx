@@ -367,4 +367,45 @@ describe("AgentPromptButton & AgentPromptModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  it("defaults port to 8765 for portless https URLs and disables setup CLI on HTTPS", async () => {
+    render(
+      <AgentPromptButton
+        label="Open HTTPS prompt"
+        showBootstrapModes
+        initialBootstrapMode="install-local"
+        showSetupOptions
+        defaultSetupOptionsExpanded
+        defaultGatewayUrl="https://gateway.ts.net"
+        buildPrompt={(ctx) =>
+          buildBootstrapPrompt({
+            gatewayUrl: ctx.gatewayUrl,
+            adminPat: ctx.adminPat,
+            mode: ctx.bootstrapMode,
+            shell: ctx.shell,
+            useSetupCommand: ctx.useSetupCommand,
+            bindPort: ctx.bindPort,
+          })
+        }
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Open HTTPS prompt" }));
+    const portInput = (await screen.findByLabelText("Port")) as HTMLInputElement;
+    expect(portInput.value).toBe("8765");
+
+    const setupCheckbox = screen.getByLabelText(
+      /Install as background service/i
+    ) as HTMLInputElement;
+    expect(setupCheckbox).toBeDisabled();
+    expect(
+      screen.getByText(/HTTPS gateways use serve \+ onboard/i)
+    ).toBeInTheDocument();
+
+    const preview = screen.getByLabelText(
+      "Generated AI agent prompt"
+    ) as HTMLTextAreaElement;
+    expect(preview.value).toContain("mcp-for-mcp serve");
+    expect(preview.value).not.toContain("mcp-for-mcp setup --dry-run");
+  });
 });
