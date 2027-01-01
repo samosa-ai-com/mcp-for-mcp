@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Copy, Plus, RotateCw, ShieldAlert, X } from "lucide-react";
@@ -13,13 +13,14 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import {
+  areNetworkDraftsEqual,
   formatErrorMessage,
   networkDraftFromSettings,
   type NetworkDraft,
   type SettingsPatchRequest,
   type SettingsResponseDTO,
 } from "./utils";
-import { useSettingsDraftState } from "./draft";
+import { useSettingsDraftMeta, useSettingsDraftState } from "./draft";
 
 interface StringListEditorProps {
   id: string;
@@ -104,6 +105,7 @@ export function GatewaySettingsSection() {
     "network",
     null
   );
+  const { setKeyDirty } = useSettingsDraftMeta();
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
@@ -120,6 +122,7 @@ export function GatewaySettingsSection() {
       setSavedAt(new Date().toLocaleTimeString());
       queryClient.setQueryData(["settings"], updated);
       updateDraft(null);
+      setKeyDirty("network", false);
       pushToast(
         updated.network_info.restart_required
           ? "Settings saved (gateway restart required)"
@@ -131,9 +134,23 @@ export function GatewaySettingsSection() {
     },
   });
 
-  const current =
-    draft ??
-    (settingsQuery.data ? networkDraftFromSettings(settingsQuery.data) : null);
+  const serverDraft = settingsQuery.data
+    ? networkDraftFromSettings(settingsQuery.data)
+    : null;
+  const current = draft ?? serverDraft;
+  const isDirty = Boolean(
+    draft && serverDraft && !areNetworkDraftsEqual(draft, serverDraft)
+  );
+
+  useEffect(() => {
+    setKeyDirty("network", isDirty);
+  }, [isDirty, setKeyDirty]);
+
+  const handleDiscard = () => {
+    updateDraft(null);
+    setKeyDirty("network", false);
+    setSaveError(null);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,7 +175,12 @@ export function GatewaySettingsSection() {
 
   const update = (patch: Partial<NetworkDraft>) => {
     if (!current) return;
-    updateDraft({ ...current, ...patch });
+    const next = { ...current, ...patch };
+    if (serverDraft && areNetworkDraftsEqual(next, serverDraft)) {
+      updateDraft(null);
+    } else {
+      updateDraft(next);
+    }
   };
 
   const restartRequired =
@@ -185,6 +207,9 @@ export function GatewaySettingsSection() {
               <h2 className="text-base font-semibold tracking-tight">
                 Network
               </h2>
+              {isDirty && (
+                <Badge variant="degraded">Unsaved changes</Badge>
+              )}
               {restartRequired && (
                 <Badge variant="degraded" className="gap-1">
                   <RotateCw className="h-3 w-3" aria-hidden="true" />
@@ -499,7 +524,18 @@ export function GatewaySettingsSection() {
               <Button type="submit" size="sm" disabled={patchMutation.isPending}>
                 {patchMutation.isPending ? "Saving…" : "Save settings"}
               </Button>
-              {savedAt && !patchMutation.isPending && (
+              {isDirty && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={patchMutation.isPending}
+                  onClick={handleDiscard}
+                >
+                  Discard changes
+                </Button>
+              )}
+              {savedAt && !isDirty && !patchMutation.isPending && (
                 <span className="text-xs text-muted-foreground">
                   Saved at {savedAt}
                 </span>

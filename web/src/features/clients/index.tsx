@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   useInRouterContext,
   useSearchParams,
@@ -30,7 +30,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs } from "@/components/ui/tabs";
+import { TabPanel, Tabs } from "@/components/ui/tabs";
 import { pushToast } from "@/components/ui/toast";
 import { AgentFormModal } from "./AgentFormModal";
 import { MachineFormModal } from "./MachineFormModal";
@@ -184,6 +184,8 @@ function ClientsPageWithRouter() {
 
 function ClientsPageContent({ view }: { view: ClientsView }) {
   const queryClient = useQueryClient();
+  const machineTabsId = useId();
+  const agentTabsId = useId();
 
   const [agentModalOpen, setAgentModalOpen] = useState(false);
   const [editingAgent, setEditingAgent] = useState<AgentDTO | null>(null);
@@ -195,6 +197,7 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
   );
   const [agentToDelete, setAgentToDelete] = useState<AgentDTO | null>(null);
   const [agentPromptOpen, setAgentPromptOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const machinesQuery = useQuery({
     queryKey: ["machines"],
@@ -230,16 +233,12 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
 
   const machineAgents = useMemo(() => {
     if (!selectedMachine) return [];
-    const fromAgentsEndpoint = agentsQuery.data?.items?.filter(
-      (a) => a.machine_id === selectedMachine.id
-    );
-    if (fromAgentsEndpoint && fromAgentsEndpoint.length > 0) {
-      return fromAgentsEndpoint;
+    if (agentsQuery.data?.items) {
+      return agentsQuery.data.items.filter(
+        (a) => a.machine_id === selectedMachine.id
+      );
     }
-    if (selectedMachine.agents && selectedMachine.agents.length > 0) {
-      return selectedMachine.agents;
-    }
-    return fromAgentsEndpoint ?? [];
+    return selectedMachine.agents ?? [];
   }, [agentsQuery.data, selectedMachine]);
 
   // Auto-select first agent when machine changes
@@ -308,6 +307,7 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
     mutationFn: (machine: MachineDTO) =>
       api.delete(`/api/v1/machines/${machine.id}`),
     onSuccess: (_res, machine) => {
+      setActionError(null);
       // Drop it from the list first, so nothing asks for it again.
       const remaining = machines.filter((m) => m.id !== machine.id);
       queryClient.setQueryData<MachineListResponse>(["machines"], {
@@ -323,18 +323,19 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
       pushToast(`Deleted ${machine.display_name}`);
     },
     onError: (err, machine) => {
-      pushToast(
+      const message =
         err instanceof Error
           ? err.message
-          : `Failed to delete ${machine.display_name}`,
-        "destructive"
-      );
+          : `Failed to delete ${machine.display_name}`;
+      setActionError(message);
+      pushToast(message, "destructive");
     },
   });
 
   const deleteAgentMutation = useMutation({
     mutationFn: (agent: AgentDTO) => api.delete(`/api/v1/agents/${agent.id}`),
     onSuccess: (_res, agent) => {
+      setActionError(null);
       queryClient.setQueryData<AgentListResponse>(["agents"], (list) => {
         if (!list) return list;
         const items = list.items.filter((a) => a.id !== agent.id);
@@ -345,12 +346,12 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
       pushToast(`Deleted ${agent.display_name}`);
     },
     onError: (err, agent) => {
-      pushToast(
+      const message =
         err instanceof Error
           ? err.message
-          : `Failed to delete ${agent.display_name}`,
-        "destructive"
-      );
+          : `Failed to delete ${agent.display_name}`;
+      setActionError(message);
+      pushToast(message, "destructive");
     },
   });
 
@@ -360,6 +361,7 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
         enabled: !machine.enabled,
       }),
     onSuccess: (updated) => {
+      setActionError(null);
       void queryClient.invalidateQueries({ queryKey: ["machines"] });
       pushToast(
         updated.enabled
@@ -368,10 +370,12 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
       );
     },
     onError: (err) => {
-      pushToast(
-        err instanceof Error ? err.message : "Could not change whether this machine can connect",
-        "destructive"
-      );
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Could not change whether this machine can connect";
+      setActionError(message);
+      pushToast(message, "destructive");
     },
   });
 
@@ -438,6 +442,7 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
         discovery_mode: discoveryMode,
       }),
     onSuccess: (updated) => {
+      setActionError(null);
       void queryClient.invalidateQueries({ queryKey: ["agents"] });
       void queryClient.invalidateQueries({ queryKey: ["machines"] });
       pushToast(
@@ -447,10 +452,10 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
       );
     },
     onError: (err) => {
-      pushToast(
-        err instanceof Error ? err.message : "Failed to update discovery mode",
-        "destructive"
-      );
+      const message =
+        err instanceof Error ? err.message : "Failed to update discovery mode";
+      setActionError(message);
+      pushToast(message, "destructive");
     },
   });
 
@@ -549,6 +554,26 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
         />
       </div>
 
+      {actionError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm text-status-failed"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{actionError}</span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => setActionError(null)}
+          >
+            Dismiss
+          </Button>
+        </div>
+      )}
+
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         <MachinesSidebar
           machines={machines}
@@ -584,6 +609,7 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
               </div>
 
               <Tabs
+                idPrefix={machineTabsId}
                 label="Machine view"
                 value={view.machineView}
                 onValueChange={view.setMachineView}
@@ -591,13 +617,26 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
                   {
                     value: "agents",
                     label: `Agents (${machineAgents.length})`,
+                    panelId: `${machineTabsId}-panel-agents`,
                   },
-                  { value: "machine_limits", label: "Machine limits" },
-                  { value: "machine_settings", label: "Machine settings" },
+                  {
+                    value: "machine_limits",
+                    label: "Machine limits",
+                    panelId: `${machineTabsId}-panel-machine_limits`,
+                  },
+                  {
+                    value: "machine_settings",
+                    label: "Machine settings",
+                    panelId: `${machineTabsId}-panel-machine_settings`,
+                  },
                 ]}
               />
 
-              <div className="min-w-0 pt-1">
+              <TabPanel
+                id={`${machineTabsId}-panel-${view.machineView}`}
+                labelledBy={`${machineTabsId}-tab-${view.machineView}`}
+                className="min-w-0 pt-1"
+              >
                 {view.machineView === "machine_limits" && (
                   <div className="space-y-3">
                     <div className="flex justify-end">
@@ -626,7 +665,7 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
                                       effect: "allow" as const,
                                     },
                                   ]
-                                : buildRulesFromServerItems(s)
+                                : buildRulesFromServerItems(s, "machine")
                           );
                           return buildPermissionsPrompt({
                             gatewayUrl,
@@ -865,6 +904,7 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
                         </div>
 
                         <Tabs
+                          idPrefix={agentTabsId}
                           label="Agent configuration tabs"
                           value={view.agentTab}
                           onValueChange={view.setAgentTab}
@@ -873,16 +913,22 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
                               value: "permissions",
                               label: "Permissions",
                               icon: Shield,
+                              panelId: `${agentTabsId}-panel-permissions`,
                             },
                             {
                               value: "tokens",
                               label: `Tokens (${selectedAgent.active_token_count})`,
                               icon: KeyRound,
+                              panelId: `${agentTabsId}-panel-tokens`,
                             },
                           ]}
                         />
 
-                        <div className="min-w-0">
+                        <TabPanel
+                          id={`${agentTabsId}-panel-${view.agentTab}`}
+                          labelledBy={`${agentTabsId}-tab-${view.agentTab}`}
+                          className="min-w-0"
+                        >
                           {view.agentTab === "permissions" ? (
                             <PermissionMatrix
                               scopeType="agent"
@@ -894,12 +940,12 @@ function ClientsPageContent({ view }: { view: ClientsView }) {
                               agentDisplayName={selectedAgent.display_name}
                             />
                           )}
-                        </div>
+                        </TabPanel>
                       </div>
                     )}
                   </div>
                 )}
-              </div>
+              </TabPanel>
             </div>
           )}
         </section>

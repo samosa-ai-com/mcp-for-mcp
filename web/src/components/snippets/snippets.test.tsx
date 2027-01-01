@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import SnippetsPage, { SnippetDrawer } from "./index";
+import SnippetsPage, { SnippetDrawer, SnippetViewer } from "./index";
 import * as clipboardLib from "@/lib/clipboard";
 import type { ApiSchemas } from "@/lib/api";
 
@@ -918,5 +918,117 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
         screen.getByLabelText("Cursor config snippet").textContent
       ).toContain("http://100.64.12.34:8765/mcp");
     });
+  });
+
+  it("clears bearer token and selected base URL when switching agents and offers reset to detected address", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const urlStr = typeof input === "string" ? input : input.toString();
+      const parsed = new URL(urlStr, "http://localhost");
+      const baseUrl =
+        parsed.searchParams.get("base_url") ?? "http://127.0.0.1:8765";
+      if (parsed.pathname === "/api/v1/agents/agent-1/snippets") {
+        return jsonResponse(makeSnippetsResponse(baseUrl));
+      }
+      if (parsed.pathname === "/api/v1/agents/agent-2/snippets") {
+        return jsonResponse({
+          ...makeSnippetsResponse(baseUrl),
+          agent_id: "agent-2",
+          agent_slug: "claude-code",
+          agent_display_name: "Claude Code",
+          client_type: "claude_code",
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <SnippetViewer agentId="agent-1" />
+      </QueryClientProvider>
+    );
+
+    const tokenInput = (await screen.findByLabelText(
+      "Client bearer token"
+    )) as HTMLInputElement;
+    fireEvent.change(tokenInput, { target: { value: "mfm_agent_one_secret" } });
+    expect(tokenInput.value).toBe("mfm_agent_one_secret");
+
+    fireEvent.click(screen.getByRole("button", { name: /192\.168\.1\.24:8765/i }));
+    const resetBtn = await screen.findByRole("button", {
+      name: "Reset to detected address",
+    });
+    fireEvent.click(resetBtn);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Reset to detected address" })
+      ).not.toBeInTheDocument()
+    );
+    expect(
+      screen.getByLabelText("Cursor config snippet").textContent
+    ).toContain("http://127.0.0.1:8765/mcp");
+
+    // Re-select preset and switch agentId -> both token and override clear
+    fireEvent.click(screen.getByRole("button", { name: /192\.168\.1\.24:8765/i }));
+    rerender(
+      <QueryClientProvider client={client}>
+        <SnippetViewer agentId="agent-2" />
+      </QueryClientProvider>
+    );
+
+    await screen.findByRole("tab", { name: "Claude Code CLI" });
+    expect(
+      (screen.getByLabelText("Client bearer token") as HTMLInputElement).value
+    ).toBe("");
+    expect(
+      screen.getByLabelText("Claude Code CLI config snippet").textContent
+    ).toContain("<YOUR_MFM_TOKEN>");
+    expect(
+      screen.getByLabelText("Claude Code CLI config snippet").textContent
+    ).not.toContain("mfm_agent_one_secret");
+    expect(
+      screen.getByLabelText("Claude Code CLI config snippet").textContent
+    ).toContain("http://127.0.0.1:8765/mcp");
+  });
+
+  it("shows readable client labels in dropdown, warns when settings fail, and clarifies gateway-host test copy", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const urlStr = typeof input === "string" ? input : input.toString();
+      const parsed = new URL(urlStr, "http://localhost");
+      if (parsed.pathname === "/api/v1/agents") {
+        return jsonResponse({
+          total: 1,
+          items: [
+            {
+              ...makeAgentsResponse().items[0],
+              client_type: "claude_code",
+            },
+          ],
+        });
+      }
+      if (parsed.pathname === "/api/v1/settings") {
+        return jsonResponse({ error: { code: "ERR", message: "down" } }, 500);
+      }
+      if (parsed.pathname === "/api/v1/agents/agent-1/snippets") {
+        return jsonResponse(makeSnippetsResponse());
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<SnippetsPage />);
+    const select = await screen.findByLabelText("Select agent");
+    expect(select).toHaveTextContent("MacBook Pro / Cursor (Claude Code)");
+    expect(select).not.toHaveTextContent("(claude_code)");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Couldn't load gateway network settings/i
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "curl verify" }));
+    expect(
+      screen.getByText(/Test from the gateway host against/i)
+    ).toBeInTheDocument();
   });
 });

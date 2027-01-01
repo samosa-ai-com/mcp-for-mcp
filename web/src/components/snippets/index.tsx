@@ -1,12 +1,13 @@
 import { useCallback, useMemo, useState } from "react";
 import { useInRouterContext, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, FileCode2, Laptop, RefreshCw } from "lucide-react";
+import { AlertCircle, AlertTriangle, FileCode2, Laptop, RefreshCw } from "lucide-react";
 import { api, ApiClientError, type ApiSchemas } from "@/lib/api";
 import {
   buildBootstrapPrompt,
   buildClientConnectPrompt,
 } from "@/lib/agentPrompts";
+import { CLIENT_TYPE_LABELS } from "@/features/clients/utils";
 import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -215,6 +216,33 @@ function SnippetsPageView({
         </div>
       </div>
 
+      {settingsQuery.isError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-degraded/40 bg-status-degraded/10 px-4 py-2.5 text-xs text-foreground"
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle
+              className="mt-0.5 h-4 w-4 shrink-0 text-status-degraded"
+              aria-hidden="true"
+            />
+            <span>
+              Couldn&apos;t load gateway network settings. AI prompts may use
+              default URLs and auth assumptions until retried.
+            </span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void settingsQuery.refetch()}
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Retry
+          </Button>
+        </div>
+      )}
+
       {agentsQuery.isLoading && (
         <div className="space-y-4" aria-busy="true">
           <Skeleton className="h-24 w-full" />
@@ -283,7 +311,7 @@ function SnippetsPageView({
                 {agents.map((agent) => (
                   <option key={agent.id} value={agent.id}>
                     {agent.machine_display_name} / {agent.display_name} (
-                    {agent.client_type})
+                    {CLIENT_TYPE_LABELS[agent.client_type] ?? agent.client_type})
                   </option>
                 ))}
               </Select>

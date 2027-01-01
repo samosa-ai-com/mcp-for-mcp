@@ -194,9 +194,12 @@ describe("AgentPromptButton & AgentPromptModal", () => {
       expect(localStorage.length).toBe(0);
       expect(sessionStorage.length).toBe(0);
 
-      // Close and reopen -> PAT must be cleared
+      // Close and reopen -> PAT must be cleared, toast points to Settings -> API tokens
       fireEvent.click(screen.getByRole("button", { name: "Close" }));
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(
+        await screen.findByText(/Closed without copying prompt/i)
+      ).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
       const reopenedInput = (await screen.findByLabelText(

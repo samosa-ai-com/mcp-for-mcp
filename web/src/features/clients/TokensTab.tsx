@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -37,11 +37,21 @@ const OVERLAP_PRESETS = [
   { value: 1440, label: "24 hours (1440 min)" },
 ];
 
+function formatTimestamp(iso: string | null | undefined): string {
+  if (!iso) return "Never";
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "Unknown";
+  return parsed.toLocaleString();
+}
+
 export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
   const queryClient = useQueryClient();
+  const ttlInputRef = useRef<HTMLInputElement | null>(null);
 
   const [labelInput, setLabelInput] = useState("default");
   const [ttlDaysInput, setTtlDaysInput] = useState("");
+  const [ttlError, setTtlError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [oneTimePayload, setOneTimePayload] =
     useState<OneTimeTokenPayload | null>(null);
 
@@ -64,6 +74,8 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
         payload
       ),
     onSuccess: (res) => {
+      setActionError(null);
+      setTtlError(null);
       void queryClient.invalidateQueries({ queryKey: ["agent-tokens", agentId] });
       void queryClient.invalidateQueries({ queryKey: ["agents"] });
       void queryClient.invalidateQueries({ queryKey: ["machines"] });
@@ -78,10 +90,10 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
       setTtlDaysInput("");
     },
     onError: (err) => {
-      pushToast(
-        err instanceof Error ? err.message : "Failed to create token",
-        "destructive"
-      );
+      const message =
+        err instanceof Error ? err.message : "Failed to create token";
+      setActionError(message);
+      pushToast(message, "destructive");
     },
   });
 
@@ -98,6 +110,7 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
         { overlap_minutes: overlap }
       ),
     onSuccess: (res) => {
+      setActionError(null);
       void queryClient.invalidateQueries({ queryKey: ["agent-tokens", agentId] });
       setRotatingToken(null);
       setOneTimePayload({
@@ -111,10 +124,10 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
       });
     },
     onError: (err) => {
-      pushToast(
-        err instanceof Error ? err.message : "Failed to rotate token",
-        "destructive"
-      );
+      const message =
+        err instanceof Error ? err.message : "Failed to rotate token";
+      setActionError(message);
+      pushToast(message, "destructive");
     },
   });
 
@@ -122,16 +135,17 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
     mutationFn: (tokenId: string) =>
       api.post<ClientTokenDTO>(`/api/v1/tokens/${tokenId}/revoke`),
     onSuccess: () => {
+      setActionError(null);
       void queryClient.invalidateQueries({ queryKey: ["agent-tokens", agentId] });
       void queryClient.invalidateQueries({ queryKey: ["agents"] });
       setRevokingTokenId(null);
       pushToast("Token revoked");
     },
     onError: (err) => {
-      pushToast(
-        err instanceof Error ? err.message : "Failed to revoke token",
-        "destructive"
-      );
+      const message =
+        err instanceof Error ? err.message : "Failed to revoke token";
+      setActionError(message);
+      pushToast(message, "destructive");
     },
   });
 
@@ -143,9 +157,12 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
       parsedTtl !== null &&
       (!Number.isInteger(parsedTtl) || parsedTtl <= 0)
     ) {
-      pushToast("TTL days must be a positive whole number", "destructive");
+      setTtlError("TTL days must be a positive whole number.");
+      ttlInputRef.current?.focus();
       return;
     }
+    setTtlError(null);
+    setActionError(null);
     createMutation.mutate({ label, ttl_days: parsedTtl });
   }
 
@@ -155,38 +172,78 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
     <div className="space-y-4">
       <form
         onSubmit={handleCreateSubmit}
-        className="flex flex-wrap items-end gap-3 border-b border-border pb-4"
+        noValidate
+        className="space-y-2 border-b border-border pb-4"
       >
-        <div className="min-w-[180px] flex-1 space-y-1">
-          <Label htmlFor="new-token-label">Token label</Label>
-          <Input
-            id="new-token-label"
-            type="text"
-            value={labelInput}
-            onChange={(e) => setLabelInput(e.target.value)}
-            placeholder="cursor-laptop"
-            controlSize="sm"
-          />
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[180px] flex-1 space-y-1">
+            <Label htmlFor="new-token-label">Token label</Label>
+            <Input
+              id="new-token-label"
+              type="text"
+              value={labelInput}
+              onChange={(e) => setLabelInput(e.target.value)}
+              placeholder="cursor-laptop"
+              controlSize="sm"
+            />
+          </div>
+
+          <div className="w-36 min-w-0 space-y-1">
+            <Label htmlFor="new-token-ttl">TTL days (optional)</Label>
+            <Input
+              ref={ttlInputRef}
+              id="new-token-ttl"
+              type="number"
+              min={1}
+              value={ttlDaysInput}
+              onChange={(e) => {
+                setTtlDaysInput(e.target.value);
+                if (ttlError) setTtlError(null);
+              }}
+              placeholder="Never expires"
+              controlSize="sm"
+              aria-invalid={ttlError ? true : undefined}
+              aria-describedby={ttlError ? "new-token-ttl-error" : undefined}
+            />
+          </div>
+
+          <Button type="submit" size="sm" disabled={createMutation.isPending}>
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {createMutation.isPending ? "Issuing…" : "Create token"}
+          </Button>
         </div>
 
-        <div className="w-36 min-w-0 space-y-1">
-          <Label htmlFor="new-token-ttl">TTL days (optional)</Label>
-          <Input
-            id="new-token-ttl"
-            type="number"
-            min={1}
-            value={ttlDaysInput}
-            onChange={(e) => setTtlDaysInput(e.target.value)}
-            placeholder="Never expires"
-            controlSize="sm"
-          />
-        </div>
-
-        <Button type="submit" size="sm" disabled={createMutation.isPending}>
-          <Plus className="h-3.5 w-3.5" />
-          {createMutation.isPending ? "Issuing…" : "Create token"}
-        </Button>
+        {ttlError && (
+          <p
+            id="new-token-ttl-error"
+            role="alert"
+            className="flex items-start gap-1.5 text-xs text-status-failed"
+          >
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{ttlError}</span>
+          </p>
+        )}
       </form>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-status-failed"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{actionError}</span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => setActionError(null)}
+          >
+            Dismiss
+          </Button>
+        </div>
+      )}
 
       {rotatingToken && (
         <div
@@ -254,13 +311,27 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
           <Skeleton className="h-12 w-full" />
         </div>
       ) : tokensQuery.isError ? (
-        <div className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-status-failed">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>
-            {tokensQuery.error instanceof Error
-              ? tokensQuery.error.message
-              : "Failed to load tokens."}
-          </span>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-status-failed"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              {tokensQuery.error instanceof Error
+                ? tokensQuery.error.message
+                : "Failed to load tokens."}
+            </span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void tokensQuery.refetch()}
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Retry
+          </Button>
         </div>
       ) : tokens.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border p-8 text-center">
@@ -300,15 +371,24 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
                       {tok.status}
                     </Badge>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Last used: {formatRelativeTime(tok.last_used_at)}
-                    {tok.last_ip ? (
-                      <>
-                        {" "}
-                        <span className="break-all font-mono">{tok.last_ip}</span>
-                      </>
-                    ) : null}
-                  </p>
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                    <span>
+                      Last used: {formatRelativeTime(tok.last_used_at)}
+                      {tok.last_ip ? (
+                        <>
+                          {" "}
+                          <span className="break-all font-mono">{tok.last_ip}</span>
+                        </>
+                      ) : null}
+                    </span>
+                    <span className="tabular-nums">
+                      Created: {formatTimestamp(tok.created_at)}
+                    </span>
+                    <span className="tabular-nums">
+                      Expires:{" "}
+                      {tok.expires_at ? formatTimestamp(tok.expires_at) : "Never"}
+                    </span>
+                  </div>
                 </div>
 
                 {tok.status === "active" ? (

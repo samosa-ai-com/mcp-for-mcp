@@ -132,7 +132,7 @@ export function MachineFormModal({
                 value={osHint}
                 onChange={(e) => setOsHint(e.target.value as OsHint | "")}
               >
-                {!machine.os_hint && <option value="">Not set</option>}
+                <option value="">Not set</option>
                 {Object.entries(OS_HINT_LABELS).map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}

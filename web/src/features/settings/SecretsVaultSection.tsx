@@ -576,15 +576,32 @@ export function SecretsVaultSection() {
             )}
 
             {bulkResult && (
-              <div className="space-y-1 border-t border-border pt-2 text-xs tabular-nums">
-                Created: {bulkResult.created.length} · Updated:{" "}
-                {bulkResult.updated.length} · Skipped:{" "}
-                {bulkResult.skipped.length}
+              <div className="space-y-1.5 border-t border-border pt-2 text-xs tabular-nums">
+                <div>
+                  Created: {bulkResult.created.length} · Updated:{" "}
+                  {bulkResult.updated.length} · Skipped:{" "}
+                  {bulkResult.skipped.length}
+                  {bulkResult.errors.length > 0 && (
+                    <span className="text-status-failed">
+                      {" "}
+                      · Errors: {bulkResult.errors.length}
+                    </span>
+                  )}
+                </div>
                 {bulkResult.errors.length > 0 && (
-                  <span className="text-status-failed">
-                    {" "}
-                    · Errors: {bulkResult.errors.length}
-                  </span>
+                  <ul
+                    role="alert"
+                    className="space-y-1 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-status-failed"
+                  >
+                    {bulkResult.errors.map((err, idx) => (
+                      <li key={`${err.key}-${idx}`} className="break-words">
+                        <code className="break-all font-mono font-medium">
+                          {err.key}
+                        </code>
+                        : {err.message}
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </div>
             )}
@@ -613,8 +630,8 @@ export function SecretsVaultSection() {
           if (!secretToDelete) return;
           deleteSecretMutation.mutate({
             name: secretToDelete.name,
-            // The question named the servers that use it.
-            force: secretToDelete.referenced_by.length > 0,
+            // Attempt normal delete first; stale referenced_by falls through to 409 Delete anyway.
+            force: false,
           });
           setSecretToDelete(null);
         }}

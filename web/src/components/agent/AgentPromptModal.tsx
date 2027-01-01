@@ -25,7 +25,7 @@ import { useDialogFocus } from "@/lib/useDialogFocus";
 import { cn } from "@/lib/utils";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { Checkbox, Input, Label, Select, Textarea } from "@/components/ui/field";
-import { Tabs } from "@/components/ui/tabs";
+import { TabPanel, Tabs } from "@/components/ui/tabs";
 import { pushToast } from "@/components/ui/toast";
 
 type AdminPatCreateResponse = ApiSchemas["AdminPatCreateResponse"];
@@ -144,6 +144,8 @@ export function AgentPromptModal({
   const ttlSelectId = useId();
   const shellSelectId = useId();
   const previewId = useId();
+  const bootstrapTabsId = useId();
+  const previewPanelId = useId();
 
   const resolvedDefaultUrl =
     initialOptions?.gatewayUrl ?? defaultGatewayUrl ?? getDefaultGatewayUrl();
@@ -174,6 +176,7 @@ export function AgentPromptModal({
   );
   const [patError, setPatError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   const mountedRef = useRef(true);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -184,7 +187,17 @@ export function AgentPromptModal({
     initialClientToken,
     initialOptions,
   });
-  const dialogRef = useDialogFocus({ open, onClose });
+
+  function handleClose() {
+    if (createdPatMeta && !copiedPrompt) {
+      pushToast(
+        `Closed without copying prompt. To revoke PAT ${createdPatMeta.prefix}, go to Settings → API tokens.`
+      );
+    }
+    onClose();
+  }
+
+  const dialogRef = useDialogFocus({ open, onClose: handleClose });
 
   useEffect(() => {
     initRef.current = {
@@ -229,6 +242,7 @@ export function AgentPromptModal({
       setClientToken(latest.initialClientToken || "");
       setTtlHours(latest.defaultTtlHours);
       setCopied(false);
+      setCopiedPrompt(false);
       setPatError(null);
     } else {
       setAdminPat("");
@@ -238,6 +252,7 @@ export function AgentPromptModal({
       setCreatedPatMeta(null);
       setPatError(null);
       setCopied(false);
+      setCopiedPrompt(false);
     }
   }, [open]);
 
@@ -317,7 +332,10 @@ export function AgentPromptModal({
         label: response.pat.label,
         expiresAt: response.pat.expires_at,
       });
-      pushToast("Admin PAT created (shown once)");
+      setCopiedPrompt(false);
+      pushToast(
+        `Admin PAT created (${response.pat.token_prefix}). Shown once — revoke anytime in Settings → API tokens.`
+      );
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent(ADMIN_PATS_CHANGED_EVENT));
       }
@@ -347,6 +365,7 @@ export function AgentPromptModal({
     if (result.ok) {
       pushToast("Prompt copied");
       setCopied(true);
+      setCopiedPrompt(true);
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
@@ -364,6 +383,55 @@ export function AgentPromptModal({
   const hasPat = Boolean(adminPat.trim());
   const hasClientToken = Boolean(clientToken.trim());
 
+  const previewContent = (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Label htmlFor={previewId}>Prompt preview</Label>
+          {!hasPat && (
+            <span className="text-xs text-muted-foreground">
+              Uses <code className="font-mono">{ADMIN_PAT_PLACEHOLDER}</code>
+            </span>
+          )}
+        </div>
+        {showShellSelector && (
+          <div className="flex items-center gap-1.5">
+            <Label
+              htmlFor={shellSelectId}
+              className="text-xs font-normal text-muted-foreground"
+            >
+              Shell
+            </Label>
+            <Select
+              id={shellSelectId}
+              value={shell}
+              onChange={(e) => setShell(e.target.value as PromptShell)}
+              aria-label="Shell syntax"
+              controlSize="sm"
+              className="w-auto"
+            >
+              {SHELL_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
+      </div>
+      <Textarea
+        id={previewId}
+        readOnly
+        value={promptText}
+        aria-label="Generated AI agent prompt"
+        rows={11}
+        onFocus={(e) => e.currentTarget.select()}
+        mono
+        className="leading-relaxed"
+      />
+    </>
+  );
+
   const modalContent = (
     <div
       ref={dialogRef}
@@ -373,7 +441,7 @@ export function AgentPromptModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-xs sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          onClose();
+          handleClose();
         }
       }}
     >
@@ -395,7 +463,7 @@ export function AgentPromptModal({
             type="button"
             variant="ghost"
             size="icon"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close prompt modal"
             className="shrink-0"
           >
@@ -412,12 +480,14 @@ export function AgentPromptModal({
                 Setup mode
               </span>
               <Tabs
+                idPrefix={bootstrapTabsId}
                 label="Bootstrap setup mode"
                 value={bootstrapMode}
                 onValueChange={setBootstrapMode}
                 items={BOOTSTRAP_MODE_OPTIONS.map((opt) => ({
                   value: opt.value,
                   label: opt.label,
+                  panelId: previewPanelId,
                 }))}
               />
             </div>
@@ -666,61 +736,28 @@ export function AgentPromptModal({
           </div>
 
           {/* Zone 4: Live preview */}
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Label htmlFor={previewId}>Prompt preview</Label>
-                {!hasPat && (
-                  <span className="text-xs text-muted-foreground">
-                    Uses <code className="font-mono">{ADMIN_PAT_PLACEHOLDER}</code>
-                  </span>
-                )}
-              </div>
-              {showShellSelector && (
-                <div className="flex items-center gap-1.5">
-                  <Label
-                    htmlFor={shellSelectId}
-                    className="text-xs font-normal text-muted-foreground"
-                  >
-                    Shell
-                  </Label>
-                  <Select
-                    id={shellSelectId}
-                    value={shell}
-                    onChange={(e) => setShell(e.target.value as PromptShell)}
-                    aria-label="Shell syntax"
-                    controlSize="sm"
-                    className="w-auto"
-                  >
-                    {SHELL_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              )}
-            </div>
-            <Textarea
-              id={previewId}
-              readOnly
-              value={promptText}
-              aria-label="Generated AI agent prompt"
-              rows={11}
-              onFocus={(e) => e.currentTarget.select()}
-              mono
-              className="leading-relaxed"
-            />
-          </div>
+          {showBootstrapModes ? (
+            <TabPanel
+              id={previewPanelId}
+              labelledBy={`${bootstrapTabsId}-tab-${bootstrapMode}`}
+              className="space-y-1.5"
+            >
+              {previewContent}
+            </TabPanel>
+          ) : (
+            <div className="space-y-1.5">{previewContent}</div>
+          )}
         </div>
 
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/20 px-4 py-3 sm:px-5">
           <p className="text-xs text-muted-foreground">
-            Tokens stay in memory only and clear on close.
+            {createdPatMeta && !copiedPrompt
+              ? `PAT ${createdPatMeta.prefix} won't be shown again — copy the prompt or revoke it in Settings → API tokens.`
+              : "Tokens stay in memory only and clear on close."}
           </p>
           <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            <Button type="button" variant="outline" size="sm" onClick={handleClose}>
               Close
             </Button>
             <Button

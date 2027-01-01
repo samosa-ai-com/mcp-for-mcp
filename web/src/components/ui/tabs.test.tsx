@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Tabs } from "./tabs";
+import { TabPanel, Tabs } from "./tabs";
 
 type TabValue = "one" | "two" | "three";
 
@@ -113,5 +113,29 @@ describe("Tabs", () => {
     fireEvent.keyDown(one, { key: "ArrowRight" });
     expect(two).toHaveAttribute("aria-selected", "true");
     expect(document.activeElement).toBe(two);
+  });
+
+  it("generates stable tab ids and pairs with TabPanel aria-labelledby", () => {
+    render(
+      <>
+        <Tabs
+          idPrefix="demo"
+          label="Demo"
+          value="one"
+          onValueChange={() => {}}
+          items={[{ value: "one", label: "One", panelId: "demo-panel-one" }]}
+        />
+        <TabPanel id="demo-panel-one" labelledBy="demo-tab-one">
+          Panel body
+        </TabPanel>
+      </>
+    );
+
+    const tab = screen.getByRole("tab", { name: "One" });
+    const panel = screen.getByRole("tabpanel", { name: "One" });
+    expect(tab).toHaveAttribute("id", "demo-tab-one");
+    expect(tab).toHaveAttribute("aria-controls", "demo-panel-one");
+    expect(panel).toHaveAttribute("id", "demo-panel-one");
+    expect(panel).toHaveAttribute("aria-labelledby", "demo-tab-one");
   });
 });

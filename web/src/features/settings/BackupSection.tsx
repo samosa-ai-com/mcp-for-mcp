@@ -4,6 +4,7 @@ import { Database, Download, Upload } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Checkbox, Label, Select } from "@/components/ui/field";
 import { pushToast } from "@/components/ui/toast";
 import { useSettingsDraftState } from "./draft";
@@ -35,7 +36,9 @@ export function BackupSection() {
     "replace" | "skip" | "rename"
   >("backup.collisionPolicy", "replace");
   const [dryRun, setDryRun] = useSettingsDraftState("backup.dryRun", true);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [confirmReplaceOpen, setConfirmReplaceOpen] = useState(false);
   const [importResult, setImportResult] = useState<BackupImportResponse | null>(
     null
   );
@@ -69,11 +72,14 @@ export function BackupSection() {
     label: string
   ) => {
     setDownloading(key);
+    setDownloadError(null);
     try {
       await downloadBackupFromApi(url, filename);
       pushToast(`Downloaded ${label}`);
     } catch (err) {
-      pushToast(formatErrorMessage(err, `Failed to download ${label}`), "destructive");
+      const message = formatErrorMessage(err, `Failed to download ${label}`);
+      setDownloadError(message);
+      pushToast(message, "destructive");
     } finally {
       setDownloading(null);
     }
@@ -89,12 +95,7 @@ export function BackupSection() {
     setImportError(null);
   };
 
-  const handleImportSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!importContent.trim()) {
-      setImportError("Select a YAML or JSON configuration file first.");
-      return;
-    }
+  const executeImport = () => {
     setImportError(null);
     importMutation.mutate({
       content: importContent,
@@ -103,6 +104,20 @@ export function BackupSection() {
       collision_policy: collisionPolicy,
       dry_run: dryRun,
     });
+  };
+
+  const handleImportSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!importContent.trim()) {
+      setImportError("Select a YAML or JSON configuration file first.");
+      return;
+    }
+    if (!dryRun && importMode === "replace") {
+      setImportError(null);
+      setConfirmReplaceOpen(true);
+      return;
+    }
+    executeImport();
   };
 
   return (
@@ -173,6 +188,23 @@ export function BackupSection() {
               : "Download SQLite backup"}
           </Button>
         </div>
+
+        {downloadError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-status-failed"
+          >
+            <span>{downloadError}</span>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setDownloadError(null)}
+            >
+              Dismiss
+            </Button>
+          </div>
+        )}
 
         <form
           onSubmit={handleImportSubmit}
@@ -313,6 +345,26 @@ export function BackupSection() {
           </Button>
         </form>
       </div>
+
+      <ConfirmDialog
+        open={confirmReplaceOpen}
+        title="Replace current configuration?"
+        confirmLabel="Replace configuration"
+        busy={importMutation.isPending}
+        onCancel={() => setConfirmReplaceOpen(false)}
+        onConfirm={() => {
+          setConfirmReplaceOpen(false);
+          executeImport();
+        }}
+      >
+        Applying a replace import from{" "}
+        <code className="break-all font-mono text-foreground">
+          {importFilename ?? "the selected file"}
+        </code>{" "}
+        replaces existing servers, machines, agents, and access rules. This
+        cannot be undone. Stored secret values are not changed by config
+        imports.
+      </ConfirmDialog>
     </Card>
   );
 }
