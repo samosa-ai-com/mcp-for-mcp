@@ -9,6 +9,8 @@ import {
 } from "@tanstack/react-table";
 import {
   Activity,
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   Pencil,
   RotateCw,
@@ -42,6 +44,22 @@ interface ServersTableProps {
 }
 
 const columnHelper = createColumnHelper<UpstreamServerDTO>();
+
+const HEALTH_SORT_ORDER: Record<string, number> = {
+  failed: 0,
+  degraded: 1,
+  restarting: 2,
+  starting: 3,
+  unknown: 4,
+  disabled: 5,
+  healthy: 6,
+};
+
+function healthSortRank(server: UpstreamServerDTO): number {
+  if (!server.enabled) return HEALTH_SORT_ORDER.disabled;
+  const state = server.runtime?.health_state ?? "unknown";
+  return HEALTH_SORT_ORDER[state] ?? HEALTH_SORT_ORDER.unknown;
+}
 
 function formatRunsAs(server: UpstreamServerDTO): string {
   if (server.transport === "stdio") {
@@ -317,9 +335,10 @@ export function ServersTable({
         header: "Name",
         cell: (info) => <ServerName server={info.row.original} />,
       }),
-      columnHelper.accessor((row) => row.runtime?.health_state ?? "unknown", {
+      columnHelper.accessor((row) => healthSortRank(row), {
         id: "health",
         header: "Status",
+        sortDescFirst: false,
         cell: (info) => <ServerStatus server={info.row.original} />,
       }),
       columnHelper.accessor((row) => row.runtime?.tool_count ?? 0, {
@@ -496,10 +515,20 @@ export function ServersTable({
               >
                 {headerGroup.headers.map((header) => {
                   const canSort = header.column.getCanSort();
+                  const sorted = header.column.getIsSorted();
                   const rightAligned = isRightAligned(header.column.id);
                   return (
                     <th
                       key={header.id}
+                      aria-sort={
+                        canSort
+                          ? sorted === "asc"
+                            ? "ascending"
+                            : sorted === "desc"
+                              ? "descending"
+                              : "none"
+                          : undefined
+                      }
                       className={cn(
                         "px-4 py-3",
                         columnVisibilityClass(header.column.id),
@@ -519,7 +548,16 @@ export function ServersTable({
                             header.column.columnDef.header,
                             header.getContext()
                           )}
-                          <ArrowUpDown className="h-3 w-3 opacity-60" />
+                          {sorted === "asc" ? (
+                            <ArrowUp className="h-3 w-3" aria-hidden="true" />
+                          ) : sorted === "desc" ? (
+                            <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                          ) : (
+                            <ArrowUpDown
+                              className="h-3 w-3 opacity-60"
+                              aria-hidden="true"
+                            />
+                          )}
                         </button>
                       ) : (
                         flexRender(

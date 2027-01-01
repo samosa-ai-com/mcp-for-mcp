@@ -175,7 +175,8 @@ export function buildInitialFormState(fields: SchemaFieldSpec[]): FormFieldState
 
 export function formStateToArguments(
   fields: SchemaFieldSpec[],
-  state: FormFieldState
+  state: FormFieldState,
+  touchedBooleans?: ReadonlySet<string>
 ): { ok: true; args: Record<string, unknown> } | { ok: false; error: string } {
   const args: Record<string, unknown> = {};
 
@@ -184,7 +185,7 @@ export function formStateToArguments(
 
     if (field.kind === "boolean") {
       if (typeof raw === "boolean") {
-        if (raw || field.required) {
+        if (raw || field.required || touchedBooleans?.has(field.name)) {
           args[field.name] = raw;
         }
       }

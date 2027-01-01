@@ -35,7 +35,9 @@ interface ReviewTableProps {
   warnings: string[];
   rows: CandidateRowState[];
   isCommitting: boolean;
+  isCommitted: boolean;
   commitError: { code: string; message: string } | null;
+  rowErrorsBySourceKey: Record<string, string[]>;
   commitResultsBySlug: Record<string, ImportCommitResult>;
   onActionChange: (sourceKey: string, action: RowAction) => void;
   onRenameSlugChange: (sourceKey: string, nextSlug: string) => void;
@@ -46,6 +48,7 @@ interface ReviewTableProps {
     nextName: string
   ) => void;
   onCommit: (testBeforeImport: boolean) => void;
+  onReset: () => void;
 }
 
 export function ReviewTable({
@@ -53,15 +56,24 @@ export function ReviewTable({
   warnings,
   rows,
   isCommitting,
+  isCommitted,
   commitError,
+  rowErrorsBySourceKey,
   commitResultsBySlug,
   onActionChange,
   onRenameSlugChange,
   onToggleSecretPromote,
   onSecretNameChange,
   onCommit,
+  onReset,
 }: ReviewTableProps) {
   const activeRows = rows.filter((r) => r.action !== "skip");
+  const hasInvalidRename = activeRows.some(
+    (r) => r.action === "rename" && r.renameSlug.trim().length === 0
+  );
+  const controlsLocked = isCommitting || isCommitted;
+  const commitDisabled =
+    controlsLocked || activeRows.length === 0 || hasInvalidRename;
   const totalSecretsToPromote = rows.reduce(
     (acc, r) =>
       r.action === "skip"
@@ -88,18 +100,28 @@ export function ReviewTable({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {isCommitted && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onReset}
+            >
+              Start new import
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
             size="sm"
-            disabled={isCommitting || activeRows.length === 0}
+            disabled={commitDisabled}
             onClick={() => onCommit(false)}
           >
             Import without testing
           </Button>
           <Button
             type="button"
-            disabled={isCommitting || activeRows.length === 0}
+            disabled={commitDisabled}
             onClick={() => onCommit(true)}
           >
             {isCommitting ? (
@@ -163,7 +185,11 @@ export function ReviewTable({
                 commitResultsBySlug[candidate.slug];
               const envEntries = Object.entries(candidate.env_refs ?? {});
               const headerEntries = Object.entries(candidate.headers_refs ?? {});
-              const isRowBusy = isCommitting && action !== "skip";
+              const isSkipped = action === "skip";
+              const isRenameEmpty =
+                action === "rename" && renameSlug.trim().length === 0;
+              const rowErrors = rowErrorsBySourceKey[candidate.source_key] ?? [];
+              const isRowBusy = isCommitting && !isSkipped;
 
               return (
                 <div
@@ -171,7 +197,7 @@ export function ReviewTable({
                   data-testid={`importer-row-${candidate.source_key}`}
                   className={cn(
                     "rounded-lg border border-border bg-card p-4 transition-colors",
-                    action === "skip" && "opacity-70"
+                    isSkipped && "opacity-70"
                   )}
                 >
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
@@ -259,7 +285,7 @@ export function ReviewTable({
                       <SegmentedControl
                         label={`Import action for ${candidate.slug}`}
                         value={action}
-                        disabled={isCommitting}
+                        disabled={controlsLocked}
                         onValueChange={(nextAction) =>
                           onActionChange(candidate.source_key, nextAction)
                         }
@@ -271,28 +297,44 @@ export function ReviewTable({
                       />
 
                       {action === "rename" && (
-                        <div className="flex items-center gap-1.5">
-                          <Label
-                            htmlFor={`rename-${candidate.source_key}`}
-                          >
-                            Slug:
-                          </Label>
-                          <Input
-                            id={`rename-${candidate.source_key}`}
-                            aria-label={`Rename slug for ${candidate.slug}`}
-                            type="text"
-                            value={renameSlug}
-                            disabled={isCommitting}
-                            onChange={(e) =>
-                              onRenameSlugChange(
-                                candidate.source_key,
-                                e.target.value
-                              )
-                            }
-                            controlSize="sm"
-                            mono
-                            className="w-44"
-                          />
+                        <div className="flex flex-col items-start gap-1 lg:items-end">
+                          <div className="flex items-center gap-1.5">
+                            <Label
+                              htmlFor={`rename-${candidate.source_key}`}
+                            >
+                              Slug:
+                            </Label>
+                            <Input
+                              id={`rename-${candidate.source_key}`}
+                              aria-label={`Rename slug for ${candidate.slug}`}
+                              type="text"
+                              value={renameSlug}
+                              disabled={controlsLocked}
+                              aria-invalid={isRenameEmpty ? true : undefined}
+                              aria-describedby={
+                                isRenameEmpty
+                                  ? `rename-error-${candidate.source_key}`
+                                  : undefined
+                              }
+                              onChange={(e) =>
+                                onRenameSlugChange(
+                                  candidate.source_key,
+                                  e.target.value
+                                )
+                              }
+                              controlSize="sm"
+                              mono
+                              className="w-44"
+                            />
+                          </div>
+                          {isRenameEmpty && (
+                            <p
+                              id={`rename-error-${candidate.source_key}`}
+                              className="text-xs text-status-failed"
+                            >
+                              Slug is required when renaming.
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -347,7 +389,9 @@ export function ReviewTable({
                                   type="text"
                                   aria-label={`Secret name for ${sec.key}`}
                                   value={sec.secretName}
-                                  disabled={isCommitting || !sec.promote}
+                                  disabled={
+                                    controlsLocked || isSkipped || !sec.promote
+                                  }
                                   onChange={(e) =>
                                     onSecretNameChange(
                                       candidate.source_key,
@@ -361,10 +405,17 @@ export function ReviewTable({
                                 />
                               </Label>
 
-                              <Label className="inline-flex cursor-pointer items-center gap-1.5">
+                              <Label
+                                className={cn(
+                                  "inline-flex items-center gap-1.5",
+                                  isSkipped || controlsLocked
+                                    ? "cursor-not-allowed opacity-60"
+                                    : "cursor-pointer"
+                                )}
+                              >
                                 <Checkbox
                                   checked={sec.promote}
-                                  disabled={isCommitting}
+                                  disabled={controlsLocked || isSkipped}
                                   onChange={() =>
                                     onToggleSecretPromote(
                                       candidate.source_key,
@@ -372,12 +423,30 @@ export function ReviewTable({
                                     )
                                   }
                                 />
-                                <span>Save in Secrets</span>
+                                <span>
+                                  {isSkipped
+                                    ? "Save in Secrets (row skipped)"
+                                    : "Save in Secrets"}
+                                </span>
                               </Label>
                             </div>
                           </div>
                         ))}
                       </div>
+                    </div>
+                  )}
+
+                  {rowErrors.length > 0 && (
+                    <div
+                      role="alert"
+                      className="mt-3 space-y-1 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-status-failed"
+                    >
+                      {rowErrors.map((msg, idx) => (
+                        <div key={idx} className="flex items-start gap-2">
+                          <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>{msg}</span>
+                        </div>
+                      ))}
                     </div>
                   )}
 

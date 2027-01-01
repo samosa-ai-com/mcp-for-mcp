@@ -111,7 +111,7 @@ export function SecretVaultPicker({
                   : "No matching secret names."}
               </div>
             ) : (
-              <ul className="space-y-0.5" role="listbox" aria-label="Secrets">
+              <ul className="space-y-0.5" aria-label="Secrets">
                 {filtered.map((secret) => (
                   <li key={secret.name}>
                     <button

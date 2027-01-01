@@ -4,7 +4,16 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ArrowUp, Eye, Search, Sparkles, X } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  Search,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,6 +39,9 @@ import type {
   VisibilityFilter,
 } from "./types";
 import { buildUpdatedServerRules, formatTokens } from "./utils";
+
+const CATALOG_PAGE_SIZE = 200;
+const SEARCH_DEBOUNCE_MS = 250;
 
 function mediaMatches(query: string): boolean {
   return window.matchMedia?.(query).matches ?? false;
@@ -170,9 +182,30 @@ function ToolsPageContent({ view }: { view: ToolsView }) {
   } = view;
 
   const [selected, setSelected] = useState<SelectedCatalogItem | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [debouncedSearch, setDebouncedSearch] = useState(() =>
+    searchQuery.trim()
+  );
   const detailsRef = useRef<HTMLDivElement>(null);
   const listScrollY = useRef(0);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setDebouncedSearch("");
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Reset pagination whenever filters or tab change.
+  useEffect(() => {
+    setOffset(0);
+  }, [activeTab, serverFilter, debouncedSearch, previewAgentId, visibilityFilter]);
 
   // Show the start of the details for every pick. Side by side they are already in view (sticky);
   // stacked, they sit below the whole list, so the page has to move to them.
@@ -207,25 +240,25 @@ function ToolsPageContent({ view }: { view: ToolsView }) {
       }),
   });
 
-  const trimmedSearch = searchQuery.trim();
-
   const toolsQuery = useQuery({
     queryKey: [
       "tools",
       serverFilter,
-      trimmedSearch,
+      debouncedSearch,
       previewAgentId,
       visibilityFilter,
+      offset,
     ],
     enabled: activeTab === "tools",
     queryFn: () =>
       api.get<ToolCatalogListResponse>("/api/v1/tools", {
         query: {
           server_id: serverFilter || undefined,
-          q: trimmedSearch || undefined,
+          q: debouncedSearch || undefined,
           preview_agent_id: previewAgentId || undefined,
           visibility: previewAgentId ? visibilityFilter : undefined,
-          limit: 200,
+          limit: CATALOG_PAGE_SIZE,
+          offset,
         },
       }),
   });
@@ -234,19 +267,21 @@ function ToolsPageContent({ view }: { view: ToolsView }) {
     queryKey: [
       "resources",
       serverFilter,
-      trimmedSearch,
+      debouncedSearch,
       previewAgentId,
       visibilityFilter,
+      offset,
     ],
     enabled: activeTab === "resources",
     queryFn: () =>
       api.get<ResourceCatalogListResponse>("/api/v1/resources", {
         query: {
           server_id: serverFilter || undefined,
-          q: trimmedSearch || undefined,
+          q: debouncedSearch || undefined,
           preview_agent_id: previewAgentId || undefined,
           visibility: previewAgentId ? visibilityFilter : undefined,
-          limit: 200,
+          limit: CATALOG_PAGE_SIZE,
+          offset,
         },
       }),
   });
@@ -255,19 +290,21 @@ function ToolsPageContent({ view }: { view: ToolsView }) {
     queryKey: [
       "prompts",
       serverFilter,
-      trimmedSearch,
+      debouncedSearch,
       previewAgentId,
       visibilityFilter,
+      offset,
     ],
     enabled: activeTab === "prompts",
     queryFn: () =>
       api.get<PromptCatalogListResponse>("/api/v1/prompts", {
         query: {
           server_id: serverFilter || undefined,
-          q: trimmedSearch || undefined,
+          q: debouncedSearch || undefined,
           preview_agent_id: previewAgentId || undefined,
           visibility: previewAgentId ? visibilityFilter : undefined,
-          limit: 200,
+          limit: CATALOG_PAGE_SIZE,
+          offset,
         },
       }),
   });
@@ -515,6 +552,13 @@ function ToolsPageContent({ view }: { view: ToolsView }) {
         ? resources.length
         : prompts.length;
 
+  const activeTotal = activeQuery.data?.total ?? activeCount;
+  const activeHasMore = activeQuery.data?.has_more ?? false;
+  const showPagination =
+    activeHasMore || offset > 0 || activeTotal > activeCount;
+  const rangeStart = activeTotal === 0 || activeCount === 0 ? 0 : offset + 1;
+  const rangeEnd = offset + activeCount;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -702,23 +746,64 @@ function ToolsPageContent({ view }: { view: ToolsView }) {
               </CardContent>
             </Card>
           ) : (
-            <CatalogList
-              activeTab={activeTab}
-              tools={tools}
-              resources={resources}
-              prompts={prompts}
-              selected={resolvedSelected}
-              onSelect={setSelected}
-              previewAgentId={previewAgentId}
-              togglingKey={togglingKey}
-              onToggleRule={(params) => {
-                if (!previewAgentId) return;
-                toggleRuleMutation.mutate({
-                  agentId: previewAgentId,
-                  ...params,
-                });
-              }}
-            />
+            <div className="space-y-3">
+              <CatalogList
+                activeTab={activeTab}
+                tools={tools}
+                resources={resources}
+                prompts={prompts}
+                selected={resolvedSelected}
+                onSelect={setSelected}
+                previewAgentId={previewAgentId}
+                togglingKey={togglingKey}
+                onToggleRule={(params) => {
+                  if (!previewAgentId) return;
+                  toggleRuleMutation.mutate({
+                    agentId: previewAgentId,
+                    ...params,
+                  });
+                }}
+              />
+
+              {showPagination && (
+                <div
+                  data-testid="catalog-pagination"
+                  className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"
+                >
+                  <span className="tabular-nums">
+                    Showing {rangeStart}–{rangeEnd} of {activeTotal} {activeTab}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={offset === 0 || activeQuery.isFetching}
+                      onClick={() =>
+                        setOffset((prev) =>
+                          Math.max(0, prev - CATALOG_PAGE_SIZE)
+                        )
+                      }
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      Previous
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!activeHasMore || activeQuery.isFetching}
+                      onClick={() =>
+                        setOffset((prev) => prev + CATALOG_PAGE_SIZE)
+                      }
+                    >
+                      Next
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </div>
 

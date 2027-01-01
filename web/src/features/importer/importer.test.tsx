@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import ImporterPage from "./index";
+import { extractSecretValueFromContent } from "./utils";
 
 const RAW_GITHUB_SECRET = "ghp_super_secret_raw_token_99999";
 
@@ -536,5 +537,191 @@ describe("ImporterPage (Screen 4)", () => {
       { name: "CUSTOM_API_KEY", value: rawKey },
     ]);
     expect(sentBody.items[0].env_refs.API_KEY).toBe("${secret:CUSTOM_API_KEY}");
+
+    // Post-commit buttons are disabled to prevent duplicate re-import
+    expect(
+      screen.getByRole("button", { name: /Import without testing/i })
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /Test all and import/i })
+    ).toBeDisabled();
+
+    // CommitSummary Go to servers link must not nest a <button> inside <a>
+    const goLink = screen.getByRole("link", { name: /Go to servers/i });
+    expect(goLink.querySelector("button")).toBeNull();
+
+    // Start new import resets review state cleanly
+    fireEvent.click(
+      within(screen.getByTestId("importer-commit-summary")).getByRole("button", {
+        name: /Start new import/i,
+      })
+    );
+    expect(screen.queryByTestId("importer-commit-summary")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("importer-row-existing")).not.toBeInTheDocument();
+  });
+
+  it("strips leading Bearer case-insensitively when candidate ref uses Bearer prefix", () => {
+    const jsonCfg = JSON.stringify({
+      mcpServers: {
+        api: {
+          url: "https://example.com/mcp",
+          headers: {
+            Authorization: "Bearer tok_json_123",
+            Other: "Bearer kept_456",
+          },
+        },
+      },
+    });
+    expect(
+      extractSecretValueFromContent(
+        jsonCfg,
+        "mcp_servers_json",
+        "api",
+        "headers_refs",
+        "Authorization",
+        "Bearer ${secret:API_TOKEN}"
+      )
+    ).toBe("tok_json_123");
+    expect(
+      extractSecretValueFromContent(
+        jsonCfg,
+        "mcp_servers_json",
+        "api",
+        "headers_refs",
+        "Authorization",
+        "bearer ${secret:API_TOKEN}"
+      )
+    ).toBe("tok_json_123");
+    expect(
+      extractSecretValueFromContent(
+        jsonCfg,
+        "mcp_servers_json",
+        "api",
+        "headers_refs",
+        "Other",
+        "${secret:OTHER_HEADER}"
+      )
+    ).toBe("Bearer kept_456");
+
+    const tomlCfg = `[mcp_servers.api.headers]\nAuthorization = "bEaReR tok_toml_789"`;
+    expect(
+      extractSecretValueFromContent(
+        tomlCfg,
+        "codex_toml",
+        "api",
+        "headers_refs",
+        "Authorization",
+        "Bearer ${secret:API_TOKEN}"
+      )
+    ).toBe("tok_toml_789");
+  });
+
+  it("clears stale review table on failed re-parse and blocks missing secret extraction, empty rename slug, and skipped secret toggles", async () => {
+    let parseCallCount = 0;
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/importers/parse") {
+        parseCallCount += 1;
+        if (parseCallCount === 1) {
+          return jsonResponse({
+            detected_format: "mcp_servers_json",
+            warnings: [],
+            candidates: [
+              {
+                source_key: "broken",
+                slug: "broken",
+                suggested_rename_slug: "broken-2",
+                display_name: "Broken Server",
+                collision_status: "collision",
+                default_action: "create",
+                transport: "streamable_http",
+                url: "https://example.com/mcp",
+                env_refs: {},
+                headers_refs: {
+                  Authorization: "Bearer ${secret:MISSING_KEY}",
+                },
+                session_mode: "shared_pool",
+                startup_mode: "eager",
+                detected_secrets: [
+                  {
+                    secret_name: "MISSING_KEY",
+                    field: "headers_refs",
+                    key: "Authorization",
+                    masked_preview: "••••",
+                    already_in_vault: false,
+                    reason: "Detected token",
+                  },
+                ],
+              },
+            ],
+          });
+        }
+        return jsonResponse(
+          { error: { code: "BAD", message: "Second parse failed" } },
+          400
+        );
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderImporter();
+
+    // Parse config whose raw content does NOT contain the Authorization key -> extraction returns null
+    fireEvent.change(screen.getByLabelText("Config content"), {
+      target: { value: JSON.stringify({ mcpServers: { broken: {} } }) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Parse config" }));
+
+    const row = await screen.findByTestId("importer-row-broken");
+    fireEvent.click(
+      screen.getByRole("button", { name: /Import without testing/i })
+    );
+    expect(
+      await within(row).findByText(/Could not extract secret value/i)
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([u]) => u === "/api/v1/importers/commit")
+    ).toBe(false);
+
+    // Empty rename slug disables commit and displays error
+    fireEvent.click(
+      within(
+        within(row).getByRole("group", { name: "Import action for broken" })
+      ).getByRole("button", { name: "Rename slug" })
+    );
+    const renameInput = within(row).getByLabelText("Rename slug for broken");
+    fireEvent.change(renameInput, { target: { value: "   " } });
+    expect(
+      within(row).getByText("Slug is required when renaming.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Import without testing/i })
+    ).toBeDisabled();
+
+    // Skip row disables Save in Secrets checkbox and secret name input
+    fireEvent.click(
+      within(
+        within(row).getByRole("group", { name: "Import action for broken" })
+      ).getByRole("button", { name: "Skip" })
+    );
+    expect(
+      within(row).getByRole("checkbox", { name: /Save in Secrets/i })
+    ).toBeDisabled();
+    expect(
+      within(row).getByLabelText("Secret name for Authorization")
+    ).toBeDisabled();
+
+    // Failed re-parse clears stale review table
+    fireEvent.change(screen.getByLabelText("Config content"), {
+      target: { value: "{invalid" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Parse config" }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /BAD: Second parse failed/
+      );
+    });
+    expect(screen.queryByTestId("importer-row-broken")).not.toBeInTheDocument();
   });
 });

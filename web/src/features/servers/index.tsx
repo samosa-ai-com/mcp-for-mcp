@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
   useInRouterContext,
@@ -99,6 +99,12 @@ function ServersPageContent({
   const [rowTestResult, setRowTestResult] =
     useState<ServerTestResponseDTO | null>(null);
   const [rowTestError, setRowTestError] = useState<string | null>(null);
+  const [rowTestPendingId, setRowTestPendingId] = useState<string | null>(null);
+  const activeTestRequestRef = useRef<{
+    serverId: string;
+    requestId: number;
+  } | null>(null);
+  const nextTestRequestIdRef = useRef(1);
 
   const [togglingIds, setTogglingIds] = useState<Record<string, boolean>>({});
   const [restartingIds, setRestartingIds] = useState<Record<string, boolean>>(
@@ -149,6 +155,10 @@ function ServersPageContent({
         };
       }
     );
+  });
+
+  useSseEvent("system.resync", () => {
+    void queryClient.invalidateQueries({ queryKey: ["servers"] });
   });
 
   const toggleMutation = useMutation({
@@ -293,29 +303,58 @@ function ServersPageContent({
   });
 
   const rowTestMutation = useMutation({
-    mutationFn: (payload: ServerTestRequestDTO) =>
-      api.post<ServerTestResponseDTO>("/api/v1/servers/test", payload),
-    onSuccess: (data) => {
+    mutationFn: (vars: {
+      payload: ServerTestRequestDTO;
+      serverId: string;
+      requestId: number;
+    }) =>
+      api.post<ServerTestResponseDTO>("/api/v1/servers/test", vars.payload),
+    onSuccess: (data, vars) => {
+      const active = activeTestRequestRef.current;
+      if (
+        !active ||
+        active.serverId !== vars.serverId ||
+        active.requestId !== vars.requestId
+      ) {
+        return;
+      }
+      setRowTestPendingId(null);
       setRowTestError(null);
       setRowTestResult(data);
     },
-    onError: (err) => {
+    onError: (err, vars) => {
+      const active = activeTestRequestRef.current;
+      if (
+        !active ||
+        active.serverId !== vars.serverId ||
+        active.requestId !== vars.requestId
+      ) {
+        return;
+      }
       const parsed = extractApiValidationErrors(err);
+      setRowTestPendingId(null);
       setRowTestResult(null);
       setRowTestError(parsed.general);
     },
   });
 
   function handleOpenRowTest(server: UpstreamServerDTO) {
+    const requestId = nextTestRequestIdRef.current++;
+    activeTestRequestRef.current = { serverId: server.id, requestId };
     setTestingServer(server);
     setRowTestResult(null);
     setRowTestError(null);
+    setRowTestPendingId(server.id);
     rowTestMutation.mutate({
-      server_id: server.id,
-      slug: server.slug,
-      transport: server.transport,
-      timeout_s: 20,
-      try_upgrade_streamable_http: false,
+      serverId: server.id,
+      requestId,
+      payload: {
+        server_id: server.id,
+        slug: server.slug,
+        transport: server.transport,
+        timeout_s: 20,
+        try_upgrade_streamable_http: false,
+      },
     });
   }
 
@@ -562,10 +601,14 @@ function ServersPageContent({
         <LiveTestModal
           server={testingServer}
           result={rowTestResult}
-          isTesting={rowTestMutation.isPending}
+          isTesting={rowTestPendingId === testingServer.id}
           errorMessage={rowTestError}
           onRunTest={() => handleOpenRowTest(testingServer)}
-          onClose={() => setTestingServer(null)}
+          onClose={() => {
+            activeTestRequestRef.current = null;
+            setRowTestPendingId(null);
+            setTestingServer(null);
+          }}
         />
       )}
     </div>

@@ -4,18 +4,22 @@ import {
   ArrowRight,
   CheckCircle2,
   KeyRound,
+  RotateCcw,
   Zap,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import type { ImportCommitResponse } from "./types";
 
 interface CommitSummaryProps {
   response: ImportCommitResponse;
+  onReset?: () => void;
 }
 
-export function CommitSummary({ response }: CommitSummaryProps) {
+export function CommitSummary({ response, onReset }: CommitSummaryProps) {
   const hasFailures = response.failed_count > 0;
   const secretsCreated = response.secrets_created ?? [];
 
@@ -42,12 +46,24 @@ export function CommitSummary({ response }: CommitSummaryProps) {
           </CardTitle>
         </div>
 
-        <Link to="/servers">
-          <Button type="button" size="sm" variant="outline">
+        <div className="flex flex-wrap items-center gap-2">
+          {onReset && (
+            <Button type="button" size="sm" variant="ghost" onClick={onReset}>
+              <RotateCcw className="h-3.5 w-3.5" />
+              Start new import
+            </Button>
+          )}
+          <Link
+            to="/servers"
+            className={cn(
+              buttonVariants({ variant: "outline", size: "sm" }),
+              "gap-1.5"
+            )}
+          >
             Go to servers
             <ArrowRight className="h-3.5 w-3.5" />
-          </Button>
-        </Link>
+          </Link>
+        </div>
       </CardHeader>
 
       <CardContent className="space-y-3">
