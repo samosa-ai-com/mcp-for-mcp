@@ -62,7 +62,9 @@ co-locating the proxy.
 
 The gateway validates the `Host` header (and `Origin`, when present) on every route except
 `/healthz` and `/readyz` to block DNS-rebinding. Defaults are `localhost`, `127.0.0.1`,
-`[::1]`; LAN mode adds the host's IP addresses automatically, but **never a hostname**.
+`[::1]`; LAN mode automatically discovers non-loopback local interface IPs (LAN, Tailscale
+`100.64.0.0/10` and `fd7a:115c:a1e0::/48`, VPN, and other interfaces, filtering container bridges
+when other interfaces exist), but **never a hostname**.
 (Note: `/api/v1/auth/status` still goes through this `Host`/`Origin` check — it is only exempt
 from admin authentication so the UI can render the login screen.)
 
@@ -126,11 +128,13 @@ check setup/auth state before login, though still subject to the Host/Origin gua
 rejecting client `mfm_*` tokens with `403`), so a `200` there proves nothing about admin auth —
 use `/api/v1/settings` (or any other protected admin route) as the auth check.
 
-Then point clients at `https://${TS_HOST}/p/<machine>/<agent>/mcp`. The Snippets screen does
-**not** discover a proxy hostname: its presets are built from the gateway's own bind port, the
-scheme the gateway is serving (`http` unless TLS is configured on the gateway itself) and the LAN
-IPs/mDNS names it can detect locally. In the recommended loopback-plus-proxy topology it
-therefore defaults to `http://127.0.0.1:8765`. Enter the public URL yourself:
+Then point clients at `https://${TS_HOST}/p/<machine>/<agent>/mcp`. Detected candidate URLs
+include all non-loopback local interfaces such as LAN, Tailscale, and VPN interfaces (filtering
+container/virtual bridges when other interfaces exist), alongside `.local` mDNS names. However,
+the gateway does **not** discover a reverse-proxy hostname: its presets use the gateway's own
+bind port and scheme (`http` unless TLS is configured on the gateway itself). In the recommended
+loopback-plus-proxy topology it therefore defaults to `http://127.0.0.1:8765`, and you can enter a
+custom URL/host in Setup, Settings, or Snippets:
 
 1. **Snippets → Gateway Address → Custom gateway base URL**: paste the scheme and host only —
    `https://${TS_HOST}` (no port unless the proxy uses one, no path, no query) — and press

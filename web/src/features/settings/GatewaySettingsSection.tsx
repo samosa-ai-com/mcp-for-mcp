@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, Copy, Plus, RotateCw, ShieldAlert, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { copyToClipboard } from "@/lib/clipboard";
+import { extractHostFromUrl } from "@/lib/gatewayUrl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -346,26 +347,56 @@ export function GatewaySettingsSection() {
                   <div className="text-xs font-medium text-muted-foreground">
                     Detected LAN / mDNS URLs
                   </div>
-                  <ul className="space-y-1">
-                    {lanCandidateUrls.map((c) => (
-                      <li
-                        key={c.url}
-                        className="flex flex-wrap items-center justify-between gap-2 text-xs"
-                      >
-                        <code className="font-mono text-primary">{c.url}</code>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() =>
-                            void copyToClipboard(c.url, { label: c.label })
-                          }
+                  <p className="text-xs text-muted-foreground">
+                    Includes LAN, Tailscale, VPN, and other detected interfaces.
+                  </p>
+                  <ul className="space-y-1.5">
+                    {lanCandidateUrls.map((c) => {
+                      const candidateHost = extractHostFromUrl(c.url);
+                      return (
+                        <li
+                          key={c.url}
+                          className="flex flex-wrap items-center justify-between gap-2 text-xs"
                         >
-                          <Copy className="h-3 w-3" />
-                          Copy
-                        </Button>
-                      </li>
-                    ))}
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <span className="font-medium text-foreground">
+                              {c.label}
+                            </span>
+                            <code className="break-all font-mono text-primary">
+                              {c.url}
+                            </code>
+                          </div>
+                          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Copy ${c.label} URL`}
+                              onClick={() =>
+                                void copyToClipboard(c.url, { label: c.label })
+                              }
+                            >
+                              <Copy className="h-3 w-3" />
+                              Copy
+                            </Button>
+                            {candidateHost && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                aria-label={`Use ${c.label} as bind host`}
+                                onClick={() => {
+                                  update({ bindHost: candidateHost });
+                                  pushToast(`Bind host set to ${candidateHost}`);
+                                }}
+                              >
+                                Use as bind host
+                              </Button>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               )}

@@ -297,7 +297,8 @@ describe("AgentPromptButton & AgentPromptModal", () => {
         initialClientToken={clientTok}
         candidateGatewayUrls={[
           { label: "Loopback", url: "http://127.0.0.1:8765", kind: "loopback" },
-          { label: "LAN", url: "http://192.168.1.42:8765", kind: "lan_ipv4" },
+          { label: "LAN (eno1)", url: "http://192.168.1.42:8765", kind: "lan_ip" },
+          { label: "Tailscale (tailscale0)", url: "http://100.64.12.34:8765", kind: "lan_ip" },
         ]}
         buildPrompt={(ctx) =>
           buildBootstrapPrompt({
@@ -328,11 +329,24 @@ describe("AgentPromptButton & AgentPromptModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Windows (PowerShell)" }));
     expect(preview.value).toContain("install.ps1 | iex");
 
+    // Pick Tailscale candidate URL chip, then verify custom URL input remains editable
+    fireEvent.click(
+      screen.getByRole("button", { name: "Tailscale (tailscale0): http://100.64.12.34:8765" })
+    );
+    expect(preview.value).toContain("http://100.64.12.34:8765");
+
     // Pick LAN candidate URL chip
     fireEvent.click(
-      screen.getByRole("button", { name: "LAN: http://192.168.1.42:8765" })
+      screen.getByRole("button", { name: "LAN (eno1): http://192.168.1.42:8765" })
     );
     expect(preview.value).toContain("http://192.168.1.42:8765");
+
+    const gatewayInput = screen.getByLabelText("Gateway URL") as HTMLInputElement;
+    fireEvent.change(gatewayInput, { target: { value: "https://custom.ts.net" } });
+    expect(preview.value).toContain("https://custom.ts.net");
+    fireEvent.click(
+      screen.getByRole("button", { name: "LAN (eno1): http://192.168.1.42:8765" })
+    );
 
     // Toggle LAN exposure, client chip, least privilege, and keep-originals
     fireEvent.click(screen.getByRole("button", { name: "LAN (0.0.0.0)" }));

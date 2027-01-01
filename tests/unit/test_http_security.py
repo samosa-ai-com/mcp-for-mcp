@@ -32,10 +32,18 @@ from mcp_for_mcp.http.security import (
     AuthRateLimiter,
     DnsRebindingGuard,
     DnsRebindingMiddleware,
+    LanAddress,
     LanPasswordRequiredError,
     SecurityPolicy,
     build_allowed_hosts,
+    detect_lan_addresses,
+    detect_lan_hosts,
     is_loopback_host,
+    parse_ifconfig_output,
+    parse_ip_addr_json,
+    parse_proc_fib_trie,
+    parse_windows_ipconfig,
+    parse_windows_net_ip_json,
     validate_bind_config,
     validate_bind_for_settings,
     validate_host_header,
@@ -470,3 +478,348 @@ def test_security_policy_from_settings_malformed_json_fails_closed() -> None:
         .allowed
         is False
     )
+
+
+def test_parse_ip_addr_json_filters_and_labels_interfaces(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+
+    sample = json.dumps(
+        [
+            {
+                "ifname": "lo",
+                "flags": ["LOOPBACK", "UP", "LOWER_UP"],
+                "addr_info": [
+                    {"family": "inet", "local": "127.0.0.1", "scope": "host"},
+                    {"family": "inet6", "local": "::1", "scope": "host"},
+                ],
+            },
+            {
+                "ifname": "eth0",
+                "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"],
+                "addr_info": [
+                    {"family": "inet", "local": "192.168.1.42", "scope": "global"},
+                    {"family": "inet6", "local": "fe80::1", "scope": "link"},
+                    {
+                        "family": "inet6",
+                        "local": "2001:db8::temp",
+                        "scope": "global",
+                        "temporary": True,
+                    },
+                    {
+                        "family": "inet6",
+                        "local": "2001:db8::99",
+                        "scope": "global",
+                        "deprecated": True,
+                    },
+                    {
+                        "family": "inet6",
+                        "local": "2001:db8::55",
+                        "scope": "global",
+                        "preferred_life_time": 0,
+                    },
+                    {
+                        "family": "inet6",
+                        "local": "2001:db8::10",
+                        "scope": "global",
+                        "preferred_life_time": 3600,
+                    },
+                ],
+            },
+            {
+                "ifname": "wlan0",
+                "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"],
+                "addr_info": [
+                    {"family": "inet", "local": "192.168.1.50", "scope": "global"},
+                ],
+            },
+            {
+                "ifname": "tailscale0",
+                "flags": ["POINTOPOINT", "MULTICAST", "NOARP", "UP", "LOWER_UP"],
+                "operstate": "UNKNOWN",
+                "addr_info": [
+                    {"family": "inet", "local": "100.64.12.34", "scope": "global"},
+                    {"family": "inet6", "local": "fd7a:115c:a1e0::34", "scope": "global"},
+                    {"family": "inet6", "local": "fe80::ts", "scope": "link"},
+                ],
+            },
+            {
+                "ifname": "wg0",
+                "flags": ["POINTOPOINT", "NOARP", "UP", "LOWER_UP"],
+                "operstate": "UNKNOWN",
+                "addr_info": [
+                    {"family": "inet", "local": "10.8.0.2", "scope": "global"},
+                ],
+            },
+            {
+                "ifname": "eth_down",
+                "flags": ["BROADCAST", "MULTICAST"],
+                "addr_info": [
+                    {"family": "inet", "local": "192.168.99.9", "scope": "global"},
+                ],
+            },
+            *[
+                {
+                    "ifname": name,
+                    "flags": ["BROADCAST", "MULTICAST", "UP"],
+                    "addr_info": [{"family": "inet", "local": ip, "scope": "global"}],
+                }
+                for name, ip in (
+                    ("docker0", "172.17.0.1"),
+                    ("br-abc123", "172.18.0.1"),
+                    ("veth9999", "172.19.0.1"),
+                    ("virbr0", "192.168.122.1"),
+                    ("podman0", "10.88.0.1"),
+                    ("lxcbr0", "10.0.3.1"),
+                    ("lxdbr0", "10.10.10.1"),
+                    ("cni0", "10.244.0.1"),
+                    ("flannel.1", "10.244.1.0"),
+                )
+            ],
+        ]
+    )
+
+    # First verify raw parser tags container bridges and drops loopback/link-local/temp/deprecated
+    parsed = parse_ip_addr_json(sample)
+    raw_ips = {item.address for item in parsed}
+    assert "127.0.0.1" not in raw_ips
+    assert "::1" not in raw_ips
+    assert "fe80::1" not in raw_ips
+    assert "2001:db8::temp" not in raw_ips
+    assert "2001:db8::99" not in raw_ips
+    assert "2001:db8::55" not in raw_ips
+    assert "192.168.99.9" not in raw_ips
+    assert "172.17.0.1" in raw_ips  # tagged virtual, filtered by detect_lan_addresses
+
+    # Verify detect_lan_addresses excludes virtual bridges and orders deterministically
+    monkeypatch.setattr("mcp_for_mcp.http.security.sys.platform", "linux")
+    monkeypatch.setattr(
+        "mcp_for_mcp.http.security._run_command_stdout",
+        lambda *_args, **_kwargs: sample,
+    )
+    detected = detect_lan_addresses()
+    assert [(a.label, a.address, a.family, a.kind) for a in detected] == [
+        ("LAN (eth0)", "192.168.1.42", "ipv4", "lan"),
+        ("LAN (wlan0)", "192.168.1.50", "ipv4", "lan"),
+        ("Tailscale (tailscale0)", "100.64.12.34", "ipv4", "tailscale"),
+        ("Interface (wg0)", "10.8.0.2", "ipv4", "interface"),
+        ("LAN (eth0)", "2001:db8::10", "ipv6", "lan"),
+        ("Tailscale (tailscale0)", "fd7a:115c:a1e0::34", "ipv6", "tailscale"),
+    ]
+
+    # When only virtual bridge interfaces exist, fallback keeps them usable
+    docker_only = json.dumps(
+        [
+            {
+                "ifname": "docker0",
+                "flags": ["BROADCAST", "MULTICAST", "UP"],
+                "addr_info": [{"family": "inet", "local": "172.17.0.1", "scope": "global"}],
+            }
+        ]
+    )
+    monkeypatch.setattr(
+        "mcp_for_mcp.http.security._run_command_stdout",
+        lambda *_args, **_kwargs: docker_only,
+    )
+    fallback = detect_lan_addresses()
+    assert [(a.label, a.address, a.is_virtual_bridge) for a in fallback] == [
+        ("Interface (docker0)", "172.17.0.1", True)
+    ]
+
+
+def test_parse_ifconfig_output_and_other_parsers() -> None:
+    sample_ifconfig = """\
+lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384
+\tinet 127.0.0.1 netmask 0xff000000
+\tinet6 ::1 prefixlen 128
+en0: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
+\tinet6 fe80::aabb%en0 prefixlen 64 scopeid 0x4
+\tinet6 2001:db8::temp1 prefixlen 64 autoconf temporary
+\tinet6 2001:db8::old1 prefixlen 64 deprecated
+\tinet6 2001:db8::42 prefixlen 64 autoconf secured
+\tinet 192.168.1.25 netmask 0xffffff00 broadcast 192.168.1.255
+en1: flags=8822<BROADCAST,SMART,SIMPLEX,MULTICAST> mtu 1500
+\tinet 192.168.2.99 netmask 0xffffff00
+utun4: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1280
+\tinet 100.100.20.30 --> 100.100.20.30 netmask 0xffffffff
+\tinet6 fd7a:115c:a1e0::20 prefixlen 48
+docker0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST> mtu 1500
+\tinet 172.17.0.1 netmask 0xffff0000
+"""
+    parsed = parse_ifconfig_output(sample_ifconfig)
+    assert [(a.label, a.address, a.kind, a.is_virtual_bridge) for a in parsed] == [
+        ("LAN (en0)", "2001:db8::42", "lan", False),
+        ("LAN (en0)", "192.168.1.25", "lan", False),
+        ("Tailscale (utun4)", "100.100.20.30", "tailscale", False),
+        ("Tailscale (utun4)", "fd7a:115c:a1e0::20", "tailscale", False),
+        ("Interface (docker0)", "172.17.0.1", "interface", True),
+    ]
+
+    # /proc/net/fib_trie fallback
+    fib_sample = """\
+Local:
+  +-- 127.0.0.1/8 2 0 2
+     |-- 127.0.0.1
+        /32 host LOCAL
+  |-- 192.168.1.77
+     /32 host LOCAL
+  |-- 100.64.5.6
+     /32 host LOCAL
+  |-- 169.254.1.2
+     /32 host LOCAL
+Main:
+  |-- 10.99.99.99
+     /32 host LOCAL
+"""
+    fib_parsed = parse_proc_fib_trie(fib_sample)
+    assert [(a.label, a.address, a.kind) for a in fib_parsed] == [
+        ("LAN IP", "192.168.1.77", "lan"),
+        ("Tailscale", "100.64.5.6", "tailscale"),
+    ]
+
+    # Windows Get-NetIPAddress single-object JSON + Random IPv6 filtered
+    win_single = (
+        '{"InterfaceAlias":"Tailscale","IPAddress":"100.64.9.9",'
+        '"AddressFamily":"IPv4","SuffixOrigin":"Manual","AddressState":"Preferred"}'
+    )
+    assert [(a.label, a.address, a.kind) for a in parse_windows_net_ip_json(win_single)] == [
+        ("Tailscale (Tailscale)", "100.64.9.9", "tailscale")
+    ]
+    win_list = (
+        '[{"InterfaceAlias":"Wi-Fi","IPAddress":"2001:db8::abcd",'
+        '"AddressFamily":"IPv6","SuffixOrigin":"Random","AddressState":"Preferred"},'
+        '{"InterfaceAlias":"Wi-Fi","IPAddress":"192.168.1.88",'
+        '"AddressFamily":"IPv4","SuffixOrigin":"Dhcp","AddressState":"Preferred"}]'
+    )
+    assert [(a.label, a.address) for a in parse_windows_net_ip_json(win_list)] == [
+        ("LAN (Wi-Fi)", "192.168.1.88")
+    ]
+
+    # Windows ipconfig parser skips temporary and link-local IPv6
+    ipconfig_sample = """\
+Wireless LAN adapter Wi-Fi:
+   IPv6 Address. . . . . . . . . . . : 2001:db8::1234(Preferred)
+   Temporary IPv6 Address. . . . . . : 2001:db8::temp(Preferred)
+   Link-local IPv6 Address . . . . . : fe80::1%12(Preferred)
+   IPv4 Address. . . . . . . . . . . : 192.168.1.44(Preferred)
+
+Unknown adapter Tailscale:
+   IPv4 Address. . . . . . . . . . . : 100.64.4.4(Preferred)
+"""
+    assert [(a.label, a.address, a.kind) for a in parse_windows_ipconfig(ipconfig_sample)] == [
+        ("LAN (Wi-Fi)", "2001:db8::1234", "lan"),
+        ("LAN (Wi-Fi)", "192.168.1.44", "lan"),
+        ("Tailscale (Tailscale)", "100.64.4.4", "tailscale"),
+    ]
+
+
+def test_allowed_hosts_and_router_candidates_include_tailscale(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from mcp_for_mcp.api.routers.settings import _build_network_info
+    from mcp_for_mcp.api.routers.snippets import _discover_candidate_base_urls
+    from mcp_for_mcp.db.repositories import AppSettings
+
+    mocked_addrs = (
+        LanAddress(
+            address="192.168.1.42",
+            interface="eno1",
+            family="ipv4",
+            kind="lan",
+            label="LAN (eno1)",
+        ),
+        LanAddress(
+            address="100.64.12.34",
+            interface="tailscale0",
+            family="ipv4",
+            kind="tailscale",
+            label="Tailscale (tailscale0)",
+        ),
+        LanAddress(
+            address="10.8.0.2",
+            interface="wg0",
+            family="ipv4",
+            kind="interface",
+            label="Interface (wg0)",
+        ),
+        LanAddress(
+            address="fd7a:115c:a1e0::34",
+            interface="tailscale0",
+            family="ipv6",
+            kind="tailscale",
+            label="Tailscale (tailscale0)",
+        ),
+    )
+
+    monkeypatch.setattr(
+        "mcp_for_mcp.http.security.detect_lan_addresses",
+        lambda **_kw: mocked_addrs,
+    )
+    monkeypatch.setattr(
+        "mcp_for_mcp.api.routers.settings.detect_lan_addresses",
+        lambda **_kw: mocked_addrs,
+    )
+    monkeypatch.setattr(
+        "mcp_for_mcp.api.routers.snippets.detect_lan_addresses",
+        lambda **_kw: mocked_addrs,
+    )
+    monkeypatch.setattr("mcp_for_mcp.http.security.socket.gethostname", lambda: "mybox")
+    monkeypatch.setattr("mcp_for_mcp.api.routers.settings.socket.gethostname", lambda: "mybox")
+    monkeypatch.setattr("mcp_for_mcp.api.routers.snippets.socket.gethostname", lambda: "mybox")
+
+    assert "100.64.12.34" in detect_lan_hosts()
+    assert "fd7a:115c:a1e0::34" in detect_lan_hosts()
+
+    allowed = build_allowed_hosts(lan_mode_enabled=True)
+    assert validate_host_header("100.64.12.34:8765", allowed).allowed is True
+    assert validate_host_header("[fd7a:115c:a1e0::34]:8765", allowed).allowed is True
+    assert validate_host_header("192.168.1.42:8765", allowed).allowed is True
+    assert validate_host_header("10.8.0.2:8765", allowed).allowed is True
+
+    fake_req = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(
+                config=EnvConfig.from_env({"MFM_DATA_DIR": "/tmp/mfm-test"}),
+                bind_host="0.0.0.0",
+                bind_port=8765,
+                effective_scheme="http",
+                effective_tls_cert_path=None,
+                effective_tls_key_path=None,
+            )
+        )
+    )
+    settings = AppSettings(updated_at="2026-12-16T00:00:00Z")
+    net_info = _build_network_info(fake_req, settings, password_set=True)  # type: ignore[arg-type]
+    assert net_info.detected_lan_ips == [
+        "192.168.1.42",
+        "100.64.12.34",
+        "10.8.0.2",
+        "fd7a:115c:a1e0::34",
+    ]
+    assert [(c.label, c.url, c.kind) for c in net_info.candidate_urls] == [
+        ("Localhost (127.0.0.1)", "http://127.0.0.1:8765", "loopback"),
+        ("LAN (eno1)", "http://192.168.1.42:8765", "lan_ip"),
+        ("Tailscale (tailscale0)", "http://100.64.12.34:8765", "lan_ip"),
+        ("Interface (wg0)", "http://10.8.0.2:8765", "lan_ip"),
+        ("Tailscale (tailscale0)", "http://[fd7a:115c:a1e0::34]:8765", "lan_ip"),
+        ("mDNS (mybox.local)", "http://mybox.local:8765", "mdns"),
+    ]
+
+    snippet_candidates = _discover_candidate_base_urls(fake_req)  # type: ignore[arg-type]
+    assert [(c.label, c.url, c.kind) for c in snippet_candidates] == [
+        ("LAN (eno1)", "http://192.168.1.42:8765", "lan_ip"),
+        ("Tailscale (tailscale0)", "http://100.64.12.34:8765", "lan_ip"),
+        ("Interface (wg0)", "http://10.8.0.2:8765", "lan_ip"),
+        ("Tailscale (tailscale0)", "http://[fd7a:115c:a1e0::34]:8765", "lan_ip"),
+        ("mDNS (mybox.local)", "http://mybox.local:8765", "mdns"),
+        ("Localhost (127.0.0.1)", "http://127.0.0.1:8765", "loopback"),
+    ]
+
+    # HTTPS scheme preserves kind="https" while keeping interface labels
+    fake_req.app.state.effective_scheme = "https"
+    https_candidates = _discover_candidate_base_urls(fake_req)  # type: ignore[arg-type]
+    assert all(c.kind == "https" for c in https_candidates)
+    assert any(c.label == "Tailscale (tailscale0)" for c in https_candidates)

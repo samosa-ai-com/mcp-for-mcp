@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import {
   ChevronDown,
   ChevronUp,
+  Copy,
   Globe,
   Laptop,
   Lock,
@@ -13,6 +14,8 @@ import {
 } from "lucide-react";
 import { ApiClientError, api } from "@/lib/api";
 import { buildBootstrapPrompt } from "@/lib/agentPrompts";
+import { copyToClipboard } from "@/lib/clipboard";
+import { extractHostFromUrl } from "@/lib/gatewayUrl";
 import { cn } from "@/lib/utils";
 import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
 import { Badge } from "@/components/ui/badge";
@@ -461,27 +464,68 @@ export function Step1Network({
           {mode === "lan" && (
             <div className="space-y-5 rounded-lg border border-border bg-muted/30 p-4">
               <div className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Detected LAN addresses
-                </h3>
+                <div className="space-y-0.5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Detected LAN addresses
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Includes LAN, Tailscale, VPN, and other detected interfaces. Copy a URL or use an address as your bind host.
+                  </p>
+                </div>
                 {lanCandidates.length > 0 ? (
                   <ul className="space-y-1.5">
-                    {lanCandidates.map((candidate) => (
-                      <li
-                        key={candidate.url}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
-                      >
-                        <div className="flex items-center gap-2">
-                          <Badge variant="outline" className="font-mono text-xs">
-                            {candidate.kind}
-                          </Badge>
-                          <span className="font-medium">{candidate.label}</span>
-                        </div>
-                        <code className="font-mono text-xs text-primary">
-                          {candidate.url}
-                        </code>
-                      </li>
-                    ))}
+                    {lanCandidates.map((candidate) => {
+                      const candidateHost = extractHostFromUrl(candidate.url);
+                      return (
+                        <li
+                          key={candidate.url}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
+                        >
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <Badge variant="outline" className="font-mono text-xs">
+                              {candidate.kind}
+                            </Badge>
+                            <span className="font-medium">{candidate.label}</span>
+                            <code className="break-all font-mono text-xs text-primary">
+                              {candidate.url}
+                            </code>
+                          </div>
+                          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Copy ${candidate.label} URL`}
+                              onClick={() =>
+                                void copyToClipboard(candidate.url, {
+                                  label: candidate.label,
+                                })
+                              }
+                            >
+                              <Copy className="h-3 w-3" />
+                              Copy
+                            </Button>
+                            {candidateHost && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                aria-label={`Use ${candidate.label} as bind address`}
+                                onClick={() => {
+                                  setMode("lan");
+                                  setBindHost(candidateHost);
+                                  setAdvancedOpen(true);
+                                  setValidationError(null);
+                                  pushToast(`Bind address set to ${candidateHost}`);
+                                }}
+                              >
+                                Use as bind address
+                              </Button>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
                   <p className="text-xs text-muted-foreground">
@@ -493,7 +537,7 @@ export function Step1Network({
                     {settings.network_info.detected_mdns_host
                       ? ` (mDNS: ${settings.network_info.detected_mdns_host})`
                       : ""}
-                    .
+                    . You can also set a custom bind host under Advanced network for Tailscale, VPN, or other interfaces.
                   </p>
                 )}
               </div>

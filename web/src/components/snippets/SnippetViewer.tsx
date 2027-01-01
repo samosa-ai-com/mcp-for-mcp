@@ -22,6 +22,7 @@ import {
 import { api, ApiClientError, type ApiSchemas } from "@/lib/api";
 import { copyToClipboard } from "@/lib/clipboard";
 import { formatDurationMs } from "@/lib/format";
+import { validateBaseUrlInput } from "@/lib/gatewayUrl";
 import { useSseEvent, type ClientConnectedEvent } from "@/lib/sse";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -99,31 +100,6 @@ const CODEX_VARIANTS: {
   { variant: "env_var", label: "Env var (MFM_TOKEN)" },
   { variant: "inline_headers", label: "Inline header (http_headers)" },
 ];
-
-function validateBaseUrlInput(raw: string): { ok: true; url: string } | { ok: false; error: string } {
-  const cleaned = raw.trim();
-  if (!cleaned) {
-    return { ok: false, error: "Enter a gateway base URL." };
-  }
-  if (!cleaned.startsWith("http://") && !cleaned.startsWith("https://")) {
-    return { ok: false, error: "URL must start with http:// or https://" };
-  }
-  try {
-    const parsed = new URL(cleaned);
-    if (!parsed.host) {
-      return { ok: false, error: "URL must include a host." };
-    }
-    if (parsed.search || parsed.hash) {
-      return {
-        ok: false,
-        error: "Base URL must not contain query parameters or fragments.",
-      };
-    }
-  } catch {
-    return { ok: false, error: "Invalid URL format." };
-  }
-  return { ok: true, url: cleaned.replace(/\/+$/, "") };
-}
 
 function candidateKindBadge(kind: CandidateBaseUrlDTO["kind"]): string {
   switch (kind) {
@@ -714,7 +690,7 @@ export function SnippetViewer({
                     )}
                   >
                     <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">
-                      {candidateKindBadge(candidate.kind)}
+                      {candidate.label || candidateKindBadge(candidate.kind)}
                     </span>
                     <span className="min-w-0 break-all font-mono">{candidate.url}</span>
                   </button>

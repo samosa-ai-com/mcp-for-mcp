@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as clipboardLib from "@/lib/clipboard";
 import SettingsPage from "./index";
 import type { ApiSchemas } from "@/lib/api";
 import type {
@@ -857,5 +858,55 @@ describe("SettingsPage (Screen 9)", () => {
     expect(
       screen.getByRole("button", { name: "Remove password" })
     ).toBeDisabled();
+  });
+
+  it("shows Tailscale/interface labels and supports Copy and Use as bind host in Network settings", async () => {
+    const copySpy = vi
+      .spyOn(clipboardLib, "copyToClipboard")
+      .mockResolvedValue({ ok: true, method: "clipboard" });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/settings") {
+        return jsonResponse(
+          makeSettingsResponse({
+            lan_mode_enabled: true,
+            bind_host: "0.0.0.0",
+            bind_port: 8765,
+            network_info: {
+              ...makeSettingsResponse().network_info,
+              password_set: true,
+              candidate_urls: [
+                { kind: "loopback", label: "Localhost (127.0.0.1)", url: "http://127.0.0.1:8765" },
+                { kind: "lan_ip", label: "LAN (eno1)", url: "http://192.168.1.99:8765" },
+                { kind: "lan_ip", label: "Tailscale (tailscale0)", url: "http://[fd7a:115c:a1e0::12]:8765" },
+              ],
+            },
+          })
+        );
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderSettings("/settings/network");
+    expect(await screen.findByText("Tailscale (tailscale0)")).toBeInTheDocument();
+    expect(screen.getByText("LAN (eno1)")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Tailscale (tailscale0) URL" })
+    );
+    expect(copySpy).toHaveBeenCalledWith("http://[fd7a:115c:a1e0::12]:8765", {
+      label: "Tailscale (tailscale0)",
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use Tailscale (tailscale0) as bind host" })
+    );
+    const bindHostInput = screen.getByLabelText("Bind host") as HTMLInputElement;
+    expect(bindHostInput.value).toBe("fd7a:115c:a1e0::12");
+
+    // Custom bind host remains editable
+    fireEvent.change(bindHostInput, { target: { value: "0.0.0.0" } });
+    expect(bindHostInput.value).toBe("0.0.0.0");
   });
 });

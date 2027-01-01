@@ -31,7 +31,7 @@ from mcp_for_mcp.db.repositories import AppSettings, AppSettingsRepository
 from mcp_for_mcp.http.security import (
     SecurityPolicy,
     _normalize_origin,
-    detect_lan_hosts,
+    detect_lan_addresses,
     extract_host_parts,
     parse_json_string_list,
     validate_bind_config,
@@ -104,22 +104,30 @@ def _build_network_info(
         raw_hostname = ""
     detected_hostname = raw_hostname or None
 
-    detected_hosts = detect_lan_hosts()
+    detected_addresses = detect_lan_addresses()
     detected_lan_ips: list[str] = []
-    detected_mdns_host: str | None = None
+    lan_candidates: list[GatewayUrlCandidateDTO] = []
 
-    for h in detected_hosts:
-        if h.endswith(".local") and detected_mdns_host is None:
-            detected_mdns_host = h
-            continue
+    for item in detected_addresses:
         try:
-            addr = ipaddress.ip_address(h)
-            if not addr.is_loopback:
-                detected_lan_ips.append(str(addr))
+            addr = ipaddress.ip_address(item.address)
+            if addr.is_loopback:
+                continue
         except ValueError:
             continue
+        ip_str = str(addr)
+        detected_lan_ips.append(ip_str)
+        host_fmt = f"[{ip_str}]" if ":" in ip_str else ip_str
+        lan_candidates.append(
+            GatewayUrlCandidateDTO(
+                label=item.label or f"LAN IP ({ip_str})",
+                url=f"{effective_scheme}://{host_fmt}:{effective_bind_port}",
+                kind="https" if effective_scheme == "https" else "lan_ip",
+            )
+        )
 
-    if detected_mdns_host is None and detected_hostname and "." not in detected_hostname:
+    detected_mdns_host: str | None = None
+    if detected_hostname and "." not in detected_hostname:
         detected_mdns_host = f"{detected_hostname.lower()}.local"
 
     candidate_urls: list[GatewayUrlCandidateDTO] = [
@@ -127,17 +135,9 @@ def _build_network_info(
             label="Localhost (127.0.0.1)",
             url=f"{effective_scheme}://127.0.0.1:{effective_bind_port}",
             kind="https" if effective_scheme == "https" else "loopback",
-        )
+        ),
+        *lan_candidates,
     ]
-    for ip_str in detected_lan_ips:
-        host_fmt = f"[{ip_str}]" if ":" in ip_str else ip_str
-        candidate_urls.append(
-            GatewayUrlCandidateDTO(
-                label=f"LAN IP ({ip_str})",
-                url=f"{effective_scheme}://{host_fmt}:{effective_bind_port}",
-                kind="https" if effective_scheme == "https" else "lan_ip",
-            )
-        )
     if detected_mdns_host is not None:
         candidate_urls.append(
             GatewayUrlCandidateDTO(

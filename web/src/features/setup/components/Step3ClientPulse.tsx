@@ -20,6 +20,7 @@ import {
 } from "@/lib/agentPrompts";
 import { formatDurationMs } from "@/lib/format";
 import { copyToClipboard } from "@/lib/clipboard";
+import { validateBaseUrlInput } from "@/lib/gatewayUrl";
 import { sseStore, type ClientConnectedEvent } from "@/lib/sse";
 import { cn } from "@/lib/utils";
 import { AgentPromptButton } from "@/components/agent/AgentPromptModal";
@@ -66,6 +67,8 @@ interface Step3ClientPulseProps {
   onFinish: () => Promise<void>;
   finishing: boolean;
 }
+
+const CUSTOM_GATEWAY_URL_VALUE = "__custom__";
 
 const CLIENT_TYPE_OPTIONS: Array<{ value: ClientType; label: string }> = [
   { value: "claude_desktop", label: "Claude Desktop" },
@@ -156,6 +159,14 @@ export function Step3ClientPulse({
   const [snippetsRes, setSnippetsRes] =
     useState<AgentSnippetsResponseDTO | null>(null);
   const [selectedBaseUrl, setSelectedBaseUrl] = useState<string>("");
+  const [customUrlMode, setCustomUrlMode] = useState(false);
+  const [customBaseUrlInput, setCustomBaseUrlInput] = useState("");
+  const [customBaseUrlError, setCustomBaseUrlError] = useState<string | null>(
+    null
+  );
+  const [appliedCustomBaseUrl, setAppliedCustomBaseUrl] = useState<
+    string | null
+  >(null);
   const [routeStyle, setRouteStyle] = useState<"unified" | "explicit">(
     "unified"
   );
@@ -607,6 +618,30 @@ export function Step3ClientPulse({
 
   const isConnected = Boolean(connectedEvent || createdAgent?.last_seen_at);
   const restartRequired = Boolean(settings?.network_info?.restart_required);
+  const handleApplyCustomUrl = async () => {
+    if (!createdAgent) return;
+    const result = validateBaseUrlInput(customBaseUrlInput);
+    if (!result.ok) {
+      setCustomBaseUrlError(result.error);
+      return;
+    }
+    setCustomBaseUrlError(null);
+    setCustomBaseUrlInput(result.url);
+    try {
+      await fetchSnippets(createdAgent, result.url, routeStyle);
+      setAppliedCustomBaseUrl(result.url);
+      setSelectedBaseUrl(result.url);
+      pushToast(`Gateway URL updated to ${result.url}`);
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to load snippets for custom gateway URL.";
+      setCustomBaseUrlError(msg);
+      pushToast(msg, "destructive");
+    }
+  };
+
   const candidateUrls = useMemo(
     () =>
       snippetsRes?.candidate_base_urls ??
@@ -614,6 +649,33 @@ export function Step3ClientPulse({
       [],
     [snippetsRes?.candidate_base_urls, settings?.network_info?.candidate_urls]
   );
+
+  const promptCandidateUrls = useMemo(() => {
+    const customUrl = appliedCustomBaseUrl?.trim();
+    if (!customUrl) return candidateUrls;
+    if (candidateUrls.some((c) => c.url === customUrl)) return candidateUrls;
+    return [
+      ...candidateUrls,
+      { label: "Custom", url: customUrl, kind: "custom" },
+    ];
+  }, [candidateUrls, appliedCustomBaseUrl]);
+
+  const activeSelectValue =
+    customUrlMode ||
+    candidateUrls.length === 0 ||
+    (selectedBaseUrl !== "" &&
+      !candidateUrls.some((c) => c.url === selectedBaseUrl))
+      ? CUSTOM_GATEWAY_URL_VALUE
+      : selectedBaseUrl ||
+        (snippetsRes?.base_url &&
+        candidateUrls.some((c) => c.url === snippetsRes.base_url)
+          ? snippetsRes.base_url
+          : candidateUrls[0]?.url ?? CUSTOM_GATEWAY_URL_VALUE);
+
+  const showCustomUrlInput =
+    customUrlMode ||
+    candidateUrls.length === 0 ||
+    activeSelectValue === CUSTOM_GATEWAY_URL_VALUE;
 
   const mappedClientId = mapClientTypeToOnboardClientId(
     createdAgent?.client_type ?? clientType
@@ -988,7 +1050,7 @@ export function Step3ClientPulse({
                     label="Copy prompt for AI"
                     modalTitle={`Connect ${createdAgent.display_name} with AI`}
                     modalDescription="Targets this exact machine, agent, selected servers, and optional in-memory token."
-                    candidateGatewayUrls={candidateUrls}
+                    candidateGatewayUrls={promptCandidateUrls}
                     showClientTokenField
                     initialClientToken={oneTimeToken}
                     defaultGatewayUrl={
@@ -1066,8 +1128,8 @@ export function Step3ClientPulse({
             </div>
 
             {createdAgent && (
-              <div className="flex flex-wrap items-center gap-3 border-t border-border/60 pt-3">
-                {candidateUrls.length > 0 && (
+              <div className="space-y-2.5 border-t border-border/60 pt-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-2">
                     <Label htmlFor="step3-base-url" className="shrink-0">
                       Gateway URL
@@ -1075,9 +1137,21 @@ export function Step3ClientPulse({
                     <Select
                       id="step3-base-url"
                       controlSize="sm"
-                      value={selectedBaseUrl || snippetsRes.base_url}
+                      value={activeSelectValue}
                       onChange={(e) => {
                         const nextUrl = e.target.value;
+                        if (nextUrl === CUSTOM_GATEWAY_URL_VALUE) {
+                          setCustomUrlMode(true);
+                          setCustomBaseUrlInput(
+                            (prev) =>
+                              prev || selectedBaseUrl || snippetsRes.base_url
+                          );
+                          setCustomBaseUrlError(null);
+                          return;
+                        }
+                        setCustomUrlMode(false);
+                        setCustomBaseUrlError(null);
+                        setAppliedCustomBaseUrl(null);
                         setSelectedBaseUrl(nextUrl);
                         void fetchSnippets(createdAgent, nextUrl, routeStyle);
                       }}
@@ -1087,25 +1161,68 @@ export function Step3ClientPulse({
                           {c.label}: {c.url}
                         </option>
                       ))}
+                      <option value={CUSTOM_GATEWAY_URL_VALUE}>
+                        Custom URL…
+                      </option>
                     </Select>
                   </div>
+                  <SegmentedControl
+                    label="Snippet route style"
+                    value={routeStyle}
+                    onValueChange={(nextStyle) => {
+                      setRouteStyle(nextStyle);
+                      void fetchSnippets(
+                        createdAgent,
+                        selectedBaseUrl || snippetsRes.base_url,
+                        nextStyle
+                      );
+                    }}
+                    options={[
+                      { value: "unified", label: "Unified (/mcp)" },
+                      { value: "explicit", label: "Explicit (/p/m/a/mcp)" },
+                    ]}
+                  />
+                </div>
+                {showCustomUrlInput && (
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input
+                        id="step3-custom-base-url"
+                        type="url"
+                        aria-label="Custom gateway URL"
+                        controlSize="sm"
+                        mono
+                        value={customBaseUrlInput}
+                        onChange={(e) => {
+                          setCustomBaseUrlInput(e.target.value);
+                          if (customBaseUrlError) setCustomBaseUrlError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void handleApplyCustomUrl();
+                          }
+                        }}
+                        placeholder="https://my-host.ts.net"
+                        aria-invalid={customBaseUrlError ? true : undefined}
+                        className="min-w-[220px] flex-1"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void handleApplyCustomUrl()}
+                      >
+                        Apply URL
+                      </Button>
+                    </div>
+                    {customBaseUrlError && (
+                      <p role="alert" className="text-xs text-status-failed">
+                        {customBaseUrlError}
+                      </p>
+                    )}
+                  </div>
                 )}
-                <SegmentedControl
-                  label="Snippet route style"
-                  value={routeStyle}
-                  onValueChange={(nextStyle) => {
-                    setRouteStyle(nextStyle);
-                    void fetchSnippets(
-                      createdAgent,
-                      selectedBaseUrl || snippetsRes.base_url,
-                      nextStyle
-                    );
-                  }}
-                  options={[
-                    { value: "unified", label: "Unified (/mcp)" },
-                    { value: "explicit", label: "Explicit (/p/m/a/mcp)" },
-                  ]}
-                />
               </div>
             )}
 

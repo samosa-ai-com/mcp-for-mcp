@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as clipboardLib from "@/lib/clipboard";
 import SetupPage from "./index";
 
 class MockEventSource {
@@ -1143,5 +1144,192 @@ describe("SetupPage wizard", () => {
     expect(
       await screen.findByRole("button", { name: "Copy config for Claude Desktop" })
     ).toBeInTheDocument();
+  });
+
+  it("supports Copy and Use as bind address (stripping IPv6 brackets) for Tailscale candidates in Step 1", async () => {
+    const copySpy = vi
+      .spyOn(clipboardLib, "copyToClipboard")
+      .mockResolvedValue({ ok: true, method: "clipboard" });
+    let patchBody: Record<string, unknown> | null = null;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "cookie",
+            authenticated: true,
+            lan_mode_enabled: true,
+            password_set: true,
+            password_updated_at: "2026-12-16T00:00:00Z",
+            session: null,
+            setup_completed: false,
+          });
+        }
+        if (url === "/api/v1/settings" && method === "GET") {
+          return jsonResponse(
+            createMockSettings({
+              lan_mode_enabled: true,
+              bind_host: "0.0.0.0",
+              network_info: {
+                ...createMockSettings().network_info,
+                password_set: true,
+                candidate_urls: [
+                  { kind: "loopback", label: "Localhost (127.0.0.1)", url: "http://127.0.0.1:8765" },
+                  { kind: "lan_ip", label: "LAN (eno1)", url: "http://192.168.1.42:8765" },
+                  { kind: "lan_ip", label: "Tailscale (tailscale0)", url: "http://[fd7a:115c:a1e0::34]:8765" },
+                ],
+              },
+            })
+          );
+        }
+        if (url === "/api/v1/settings" && method === "PATCH") {
+          patchBody = JSON.parse(String(init?.body ?? "{}"));
+          return jsonResponse(
+            createMockSettings({
+              lan_mode_enabled: true,
+              bind_host: "fd7a:115c:a1e0::34",
+              network_info: { ...createMockSettings().network_info, password_set: true },
+            })
+          );
+        }
+        if (url === "/api/v1/servers") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+    expect(screen.getByText(/Includes LAN, Tailscale, VPN/i)).toBeInTheDocument();
+    expect(screen.getByText("Tailscale (tailscale0)")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Tailscale (tailscale0) URL" })
+    );
+    expect(copySpy).toHaveBeenCalledWith("http://[fd7a:115c:a1e0::34]:8765", {
+      label: "Tailscale (tailscale0)",
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Use Tailscale (tailscale0) as bind address",
+      })
+    );
+
+    const bindHostInput = (await screen.findByLabelText("Bind host")) as HTMLInputElement;
+    expect(bindHostInput.value).toBe("fd7a:115c:a1e0::34");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    await waitFor(() => {
+      expect(patchBody).toMatchObject({
+        lan_mode_enabled: true,
+        bind_host: "fd7a:115c:a1e0::34",
+      });
+    });
+  });
+
+  it("validates custom gateway URL in Step 3, fetches snippets with base_url, and passes it into AI prompt", async () => {
+    const snippetUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/v1/auth/status") {
+          return jsonResponse({
+            auth_mode: "loopback_unlocked",
+            authenticated: true,
+            lan_mode_enabled: false,
+            password_set: false,
+            password_updated_at: null,
+            session: null,
+            setup_completed: false,
+          });
+        }
+        if (url === "/api/v1/settings") return jsonResponse(createMockSettings());
+        if (url === "/api/v1/servers") return jsonResponse({ items: [], total: 0 });
+        if (url.startsWith("/api/v1/tools")) return jsonResponse({ items: [], total: 0 });
+        if (url === "/api/v1/machines" && method === "GET") {
+          return jsonResponse({ items: [], total: 0 });
+        }
+        if (url === "/api/v1/machines" && method === "POST") {
+          return jsonResponse({ id: "m-1", slug: "my-workstation", display_name: "My Workstation", enabled: true }, 201);
+        }
+        if (url === "/api/v1/machines/m-1/agents" && method === "POST") {
+          return jsonResponse({ id: "a-1", slug: "claude-desktop", display_name: "Claude Desktop", client_type: "claude_desktop", discovery_mode: "direct", enabled: true }, 201);
+        }
+        if (url.startsWith("/api/v1/agents/a-1/snippets")) {
+          snippetUrls.push(url);
+          const parsed = new URL(url, "http://localhost");
+          const base = parsed.searchParams.get("base_url") ?? "http://127.0.0.1:8765";
+          return jsonResponse({
+            agent_id: "a-1",
+            base_url: base,
+            token_placeholder: "<MFM_TOKEN>",
+            candidate_base_urls: [
+              { kind: "lan_ip", label: "Tailscale (tailscale0)", url: "http://100.64.12.34:8765" },
+              { kind: "loopback", label: "Localhost (127.0.0.1)", url: "http://127.0.0.1:8765" },
+            ],
+            snippets: [
+              {
+                id: "claude-desktop",
+                title: "Claude Desktop",
+                file_path_hint: "claude_desktop_config.json",
+                content: `{"url":"${base}/mcp"}`,
+              },
+            ],
+          });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    renderSetup();
+    await screen.findByText(/Step 1: Network and security/i);
+    fireEvent.click(screen.getByRole("button", { name: /Client and connection/i }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Create machine, agent, and snippet/i })
+    );
+
+    const gatewaySelect = await screen.findByLabelText("Gateway URL");
+    fireEvent.change(gatewaySelect, { target: { value: "__custom__" } });
+    const customInput = screen.getByLabelText("Custom gateway URL");
+
+    // Reject missing scheme
+    fireEvent.change(customInput, { target: { value: "my-box.ts.net" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply URL" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/http:\/\/ or https:\/\//i);
+
+    // Reject query parameter
+    fireEvent.change(customInput, { target: { value: "https://my-box.ts.net?foo=bar" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply URL" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/query parameters or fragments/i);
+
+    // Reject fragment
+    fireEvent.change(customInput, { target: { value: "https://my-box.ts.net#frag" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply URL" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/query parameters or fragments/i);
+    expect(snippetUrls).toHaveLength(1);
+
+    // Accept valid URL and strip trailing slash
+    fireEvent.change(customInput, { target: { value: "https://my-box.ts.net/" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply URL" }));
+
+    await waitFor(() => {
+      expect(snippetUrls.some((u) => u.includes("base_url=https%3A%2F%2Fmy-box.ts.net"))).toBe(true);
+    });
+    expect(screen.getByText('{"url":"https://my-box.ts.net/mcp"}')).toBeInTheDocument();
+
+    // Open AI prompt modal -> custom URL is default and listed as candidate chip
+    fireEvent.click(screen.getByRole("button", { name: "Copy prompt for AI" }));
+    expect(
+      await screen.findByRole("button", { name: "Custom: https://my-box.ts.net" })
+    ).toBeInTheDocument();
+    const promptArea = screen.getByLabelText("Generated AI agent prompt") as HTMLTextAreaElement;
+    expect(promptArea.value).toContain("https://my-box.ts.net");
   });
 });

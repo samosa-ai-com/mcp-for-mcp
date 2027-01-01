@@ -852,4 +852,58 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       expect(params.get("keep")).toBe("1");
     });
   });
+
+  it("displays Tailscale and interface labels on candidate preset buttons and switches base URL", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const urlStr = typeof input === "string" ? input : input.toString();
+      const parsed = new URL(urlStr, "http://localhost");
+      if (parsed.pathname === "/api/v1/agents") {
+        return jsonResponse(makeAgentsResponse());
+      }
+      if (parsed.pathname === "/api/v1/agents/agent-1/snippets") {
+        const baseUrl =
+          parsed.searchParams.get("base_url") ?? "http://127.0.0.1:8765";
+        return jsonResponse({
+          ...makeSnippetsResponse(baseUrl),
+          candidate_base_urls: [
+            {
+              label: "LAN (eno1)",
+              url: "http://192.168.1.24:8765",
+              kind: "lan_ip",
+            },
+            {
+              label: "Tailscale (tailscale0)",
+              url: "http://100.64.12.34:8765",
+              kind: "lan_ip",
+            },
+            {
+              label: "Interface (wg0)",
+              url: "http://10.8.0.2:8765",
+              kind: "lan_ip",
+            },
+            {
+              label: "Localhost (127.0.0.1)",
+              url: "http://127.0.0.1:8765",
+              kind: "loopback",
+            },
+          ],
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<SnippetsPage />);
+    const tsBtn = await screen.findByRole("button", {
+      name: /Tailscale \(tailscale0\).*100\.64\.12\.34:8765/i,
+    });
+    expect(screen.getByText("LAN (eno1)")).toBeInTheDocument();
+    expect(screen.getByText("Interface (wg0)")).toBeInTheDocument();
+
+    fireEvent.click(tsBtn);
+    await waitFor(() => {
+      expect(
+        screen.getByLabelText("Cursor config snippet").textContent
+      ).toContain("http://100.64.12.34:8765/mcp");
+    });
+  });
 });
