@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { useInRouterContext, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, FileCode2, Laptop, RefreshCw } from "lucide-react";
 import { api, ApiClientError, type ApiSchemas } from "@/lib/api";
@@ -28,10 +29,59 @@ function getInitialAgentIdFromUrl(): string | null {
   return params.get("agent_id");
 }
 
-export default function SnippetsPage() {
+function SnippetsPageWithRouter() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedAgentId = searchParams.get("agent_id");
+
+  const handleSelectAgent = useCallback(
+    (agentId: string) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("agent_id", agentId);
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
+
+  return (
+    <SnippetsPageView
+      selectedAgentId={selectedAgentId}
+      onSelectAgent={handleSelectAgent}
+    />
+  );
+}
+
+function SnippetsPageWithoutRouter() {
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(
     getInitialAgentIdFromUrl
   );
+
+  return (
+    <SnippetsPageView
+      selectedAgentId={selectedAgentId}
+      onSelectAgent={setSelectedAgentId}
+    />
+  );
+}
+
+export default function SnippetsPage() {
+  const inRouter = useInRouterContext();
+  return inRouter ? <SnippetsPageWithRouter /> : <SnippetsPageWithoutRouter />;
+}
+
+interface SnippetsPageViewProps {
+  selectedAgentId: string | null;
+  onSelectAgent: (agentId: string) => void;
+}
+
+function SnippetsPageView({
+  selectedAgentId,
+  onSelectAgent,
+}: SnippetsPageViewProps) {
 
   const agentsQuery = useQuery({
     queryKey: ["agents", "snippets-page"],
@@ -175,7 +225,7 @@ export default function SnippetsPage() {
                 id="snippets-agent-select"
                 aria-label="Select agent"
                 value={effectiveAgentId}
-                onChange={(e) => setSelectedAgentId(e.target.value)}
+                onChange={(e) => onSelectAgent(e.target.value)}
                 className="min-w-0 truncate sm:max-w-md sm:flex-1"
               >
                 {agents.map((agent) => (

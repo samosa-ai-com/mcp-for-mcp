@@ -54,12 +54,12 @@ export function ConfirmDialog({
         >
           {title}
         </h2>
-        <p
+        <div
           id={textId}
           className="mt-2 break-words text-sm text-muted-foreground"
         >
           {children}
-        </p>
+        </div>
         <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
           <Button
             ref={cancelRef}

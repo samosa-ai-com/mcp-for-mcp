@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SnippetsPage, { SnippetDrawer } from "./index";
 import * as clipboardLib from "@/lib/clipboard";
@@ -756,6 +757,99 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       expect(screen.getByLabelText("Zed config snippet").textContent).toContain(
         "http://127.0.0.1:8765/p/macbook-pro/cursor/mcp"
       );
+    });
+  });
+
+  it("syncs selected agent with URL agent_id search param in both directions", async () => {
+    const twoAgents: AgentListResponse = {
+      total: 2,
+      items: [
+        makeAgentsResponse().items[0],
+        {
+          ...makeAgentsResponse().items[0],
+          id: "agent-2",
+          slug: "claude-code",
+          display_name: "Claude Code",
+          client_type: "claude_code",
+        },
+      ],
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const urlStr = typeof input === "string" ? input : input.toString();
+      const parsed = new URL(urlStr, "http://localhost");
+      if (parsed.pathname === "/api/v1/agents") {
+        return jsonResponse(twoAgents);
+      }
+      if (parsed.pathname === "/api/v1/agents/agent-1/snippets") {
+        return jsonResponse(makeSnippetsResponse());
+      }
+      if (parsed.pathname === "/api/v1/agents/agent-2/snippets") {
+        return jsonResponse({
+          ...makeSnippetsResponse(),
+          agent_id: "agent-2",
+          agent_slug: "claude-code",
+          agent_display_name: "Claude Code",
+          client_type: "claude_code",
+        });
+      }
+      return jsonResponse(
+        { error: { code: "NOT_FOUND", message: "Not found" } },
+        404
+      );
+    });
+
+    function RouterHarness() {
+      const location = useLocation();
+      const navigate = useNavigate();
+      return (
+        <>
+          <div data-testid="current-search">{location.search}</div>
+          <button
+            type="button"
+            onClick={() => navigate("/snippets?agent_id=agent-1&keep=1")}
+          >
+            Go agent-1
+          </button>
+          <SnippetsPage />
+        </>
+      );
+    }
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/snippets?agent_id=agent-2&keep=1"]}>
+          <RouterHarness />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    const select = await screen.findByLabelText("Select agent");
+    expect(select).toHaveValue("agent-2");
+    expect(
+      await screen.findByRole("tab", { name: "Claude Code CLI" })
+    ).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Go agent-1" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Select agent")).toHaveValue("agent-1");
+    });
+    expect(
+      await screen.findByRole("tab", { name: "Cursor" })
+    ).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.change(screen.getByLabelText("Select agent"), {
+      target: { value: "agent-2" },
+    });
+    await waitFor(() => {
+      const params = new URLSearchParams(
+        screen.getByTestId("current-search").textContent ?? ""
+      );
+      expect(params.get("agent_id")).toBe("agent-2");
+      expect(params.get("keep")).toBe("1");
     });
   });
 });

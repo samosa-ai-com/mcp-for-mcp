@@ -211,12 +211,16 @@ function sanitizeRefMap(
   };
 }
 
+function quoteShellArg(value: string): string {
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
 function buildClientFlags(clientIds?: string[]): string {
   if (!clientIds || clientIds.length === 0) return "";
   return clientIds
     .map((id) => id.trim())
     .filter(Boolean)
-    .map((id) => ` --client ${id}`)
+    .map((id) => ` --client ${quoteShellArg(id)}`)
     .join("");
 }
 
@@ -273,8 +277,8 @@ export function buildBootstrapPrompt(options: BootstrapPromptOptions): string {
     `- Useful flags: \`--dry-run\` (preview without writing), \`--list-clients\` (inspect detected CLIs), \`--client <id>\` (target specific clients)`,
   ].join("\n");
 
-  const onboardProvisionCmd = `mcp-for-mcp onboard --url ${gatewayUrl}${grantAllFlag}${clientFlags}`;
-  const onboardConnectOnlyCmd = `mcp-for-mcp onboard --url ${gatewayUrl}${clientFlags}`;
+  const onboardProvisionCmd = `mcp-for-mcp onboard --url ${quoteShellArg(gatewayUrl)}${grantAllFlag}${clientFlags}`;
+  const onboardConnectOnlyCmd = `mcp-for-mcp onboard --url ${quoteShellArg(gatewayUrl)}${clientFlags}`;
   const adminPatExport = formatShellEnvExport("MFM_ADMIN_PAT", patValue);
   const clientTokenExport = formatShellEnvExport("MFM_TOKEN", CLIENT_TOKEN_PLACEHOLDER);
 
@@ -473,10 +477,10 @@ export function buildAddServerPrompt(options: AddServerPromptOptions): string {
     "   ```",
     "   Example using `curl` (equivalent `Invoke-RestMethod` works in PowerShell):",
     "   ```sh",
-    `   curl -fsS -X ${method} "${gatewayUrl}${endpointPath}" \\`,
-    `     -H "Authorization: Bearer ${patValue}" \\`,
+    `   curl -fsS -X ${method} ${quoteShellArg(`${gatewayUrl}${endpointPath}`)} \\`,
+    `     -H ${quoteShellArg(`Authorization: Bearer ${patValue}`)} \\`,
     `     -H "Content-Type: application/json" \\`,
-    `     -d '${payloadJson.replace(/'/g, "'\\''")}'`,
+    `     -d ${quoteShellArg(payloadJson)}`,
     "   ```",
     "",
     "4. **Verify discovery & gateway readiness:**",
@@ -573,10 +577,10 @@ export function buildPermissionsPrompt(
     "   ```",
     "   Example using `curl` (equivalent `Invoke-RestMethod` works in PowerShell):",
     "   ```sh",
-    `   curl -fsS -X PUT "${gatewayUrl}/api/v1/rules/${scopeType}/${scopeId}" \\`,
-    `     -H "Authorization: Bearer ${patValue}" \\`,
+    `   curl -fsS -X PUT ${quoteShellArg(`${gatewayUrl}/api/v1/rules/${scopeType}/${scopeId}`)} \\`,
+    `     -H ${quoteShellArg(`Authorization: Bearer ${patValue}`)} \\`,
     `     -H "Content-Type: application/json" \\`,
-    `     -d '${bodyJson.replace(/'/g, "'\\''")}'`,
+    `     -d ${quoteShellArg(bodyJson)}`,
     "   ```",
     "",
     "3. **Verify effective access with dry-run preview:**",
@@ -663,10 +667,10 @@ export function buildToolPrompt(options: ToolPromptOptions): string {
     "  ```",
     "  Example using `curl` (equivalent `Invoke-RestMethod` works in PowerShell):",
     "  ```sh",
-    `  curl -fsS -X POST "${gatewayUrl}/api/v1/tools/invoke" \\`,
-    `    -H "Authorization: Bearer ${patValue}" \\`,
+    `  curl -fsS -X POST ${quoteShellArg(`${gatewayUrl}/api/v1/tools/invoke`)} \\`,
+    `    -H ${quoteShellArg(`Authorization: Bearer ${patValue}`)} \\`,
     `    -H "Content-Type: application/json" \\`,
-    `    -d '${invokePayload.replace(/'/g, "'\\''")}'`,
+    `    -d ${quoteShellArg(invokePayload)}`,
     "  ```",
     "",
     buildSafetyConstraints(),
@@ -709,12 +713,12 @@ export function buildClientConnectPrompt(
     `Use \`mcp-for-mcp onboard\` (alias \`mfm onboard\`) to provision the machine/agent/token (when given \`MFM_ADMIN_PAT\` or a loopback-unlocked local gateway), merge config into every detected CLI (${SUPPORTED_CLIENTS.join(", ")}), and verify via MCP:`,
     "```sh",
     adminPatExport,
-    `mcp-for-mcp onboard --url ${gatewayUrl}${grantAllFlag}${clientFlags}`,
+    `mcp-for-mcp onboard --url ${quoteShellArg(gatewayUrl)}${grantAllFlag}${clientFlags}`,
     "```",
     "Connect-only alternative with a pre-issued client token (do NOT pass `--grant-all`):",
     "```sh",
     clientTokenExport,
-    `mcp-for-mcp onboard --url ${gatewayUrl}${clientFlags}`,
+    `mcp-for-mcp onboard --url ${quoteShellArg(gatewayUrl)}${clientFlags}`,
     "```",
     `- Use \`--dry-run\` to preview or \`--list-clients\` to list detected CLIs.`,
     `- Keep credentials in \`MFM_ADMIN_PAT\` / \`MFM_TOKEN\` environment variables rather than CLI arguments. Do NOT pass \`--grant-all\` with a client token.`,

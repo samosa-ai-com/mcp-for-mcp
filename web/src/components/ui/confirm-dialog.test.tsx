@@ -44,4 +44,28 @@ describe("ConfirmDialog", () => {
       screen.getByRole("button", { name: "Delete machine" })
     ).toBeDisabled();
   });
+
+  it("renders block children inside a div container rather than a p tag", () => {
+    render(
+      <ConfirmDialog
+        open
+        title="Delete server?"
+        confirmLabel="Delete server"
+        onCancel={vi.fn()}
+        onConfirm={vi.fn()}
+      >
+        <p>First paragraph.</p>
+        <ul>
+          <li>Detail item</li>
+        </ul>
+      </ConfirmDialog>
+    );
+    const dialog = screen.getByRole("dialog", { name: "Delete server?" });
+    const descId = dialog.getAttribute("aria-describedby");
+    expect(descId).toBeTruthy();
+    const container = document.getElementById(descId!);
+    expect(container?.tagName).toBe("DIV");
+    expect(container?.querySelector("p")?.textContent).toBe("First paragraph.");
+    expect(container?.querySelector("ul li")?.textContent).toBe("Detail item");
+  });
 });
