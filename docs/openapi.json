@@ -2155,7 +2155,7 @@
             "type": "integer"
           },
           "version": {
-            "default": "1.0.0",
+            "default": "1.0.1",
             "title": "Version",
             "type": "string"
           }
@@ -6752,7 +6752,7 @@
   },
   "info": {
     "title": "MCP for MCP Admin API",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   "openapi": "3.1.0",
   "paths": {

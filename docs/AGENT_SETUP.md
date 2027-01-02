@@ -116,7 +116,7 @@ The prompts above collapse to these commands. Run them in order if you are doing
 
 | Step | Command | Notes |
 |---|---|---|
-| Install | `MFM_WHEEL=/path/to/mcp_for_mcp-1.0.0-py3-none-any.whl ./install/install.sh` | Linux/macOS; `install.ps1 -WheelPath …` on Windows |
+| Install | `MFM_WHEEL=/path/to/mcp_for_mcp-1.0.1-py3-none-any.whl ./install/install.sh` | Linux/macOS; `install.ps1 -WheelPath …` on Windows |
 | Set up | `mcp-for-mcp setup --yes` | starts the background service, moves servers from local apps into the gateway, connects the apps; preview with `--dry-run` |
 | Check | `mcp-for-mcp status` | gateway, servers and connected apps; `--json` for scripts |
 | Undo | `mcp-for-mcp uninstall --yes` | restores the apps' own servers and removes the service; data is kept unless `--purge` |
@@ -169,7 +169,7 @@ Equivalent manual commands:
 
 ```bash
 # 1. install (see Manual recipes → Install for the other sources)
-MFM_WHEEL=/path/to/mcp_for_mcp-1.0.0-py3-none-any.whl ./install/install.sh
+MFM_WHEEL=/path/to/mcp_for_mcp-1.0.1-py3-none-any.whl ./install/install.sh
 
 # 2. start (or install a user service with --service)
 mcp-for-mcp serve
@@ -287,14 +287,14 @@ Pick the source you have. The installers resolve in this order and stop at the f
    `MFM_RELEASE_BASE_URL` override the repo/base URL).
 4. **PyPI pin** `mcp-for-mcp==<MFM_VERSION>` — only if the release download fails.
 
-`MFM_VERSION` / `-Version` defaults to `1.0.0`. A failed or invalid release download logs a
+`MFM_VERSION` / `-Version` defaults to `1.0.1`. A failed or invalid release download logs a
 warning and falls through to PyPI; it never installs a partial file.
 
 **From the GitHub Release (wheel or installers):**
 
 ```bash
 # Linux/macOS, wheel downloaded from the release page
-MFM_WHEEL=$HOME/Downloads/mcp_for_mcp-1.0.0-py3-none-any.whl ./install/install.sh
+MFM_WHEEL=$HOME/Downloads/mcp_for_mcp-1.0.1-py3-none-any.whl ./install/install.sh
 
 # or the installer attached to the release, after the release is public
 curl -fsSL https://github.com/samosa-ai-com/mcp-for-mcp/releases/latest/download/install.sh | sh
@@ -306,7 +306,7 @@ Invoke-WebRequest `
   -Uri https://github.com/samosa-ai-com/mcp-for-mcp/releases/latest/download/install.ps1 `
   -OutFile .\install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1
-# optional: pin a local wheel with -WheelPath C:\path\to\mcp_for_mcp-1.0.0-py3-none-any.whl
+# optional: pin a local wheel with -WheelPath C:\path\to\mcp_for_mcp-1.0.1-py3-none-any.whl
 ```
 
 **Source-build fallback (no PyPI needed; requires network access to clone and fetch dependencies unless already preinstalled locally):**
@@ -315,7 +315,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 git clone https://github.com/samosa-ai-com/mcp-for-mcp.git
 cd mcp-for-mcp
 bash scripts/build_dist.sh
-MFM_WHEEL=dist/mcp_for_mcp-1.0.0-py3-none-any.whl ./install/install.sh
+MFM_WHEEL=dist/mcp_for_mcp-1.0.1-py3-none-any.whl ./install/install.sh
 ```
 
 Or run straight from the checkout without installing a tool:

@@ -311,7 +311,7 @@ def test_cli_help_and_version_exit_zero() -> None:
             check=False,
         )
         assert ver_res.returncode == 0, ver_res.stderr
-        assert "1.0.0" in ver_res.stdout
+        assert "1.0.1" in ver_res.stdout
 
     connect_help = subprocess.run(
         [str(CLI_EXE), "connect", "--help"],

@@ -19,7 +19,7 @@ from mcp_for_mcp.config import (
 
 
 def test_package_version_and_engine_boundary() -> None:
-    assert mcp_for_mcp.__version__ == "1.0.0"
+    assert mcp_for_mcp.__version__ == "1.0.1"
     assert mcp_for_mcp.engine.__doc__ is not None
     # Verify the engine adapter boundary exposes the core middleware and transform exports.
     assert hasattr(mcp_for_mcp.engine, "GatewayNamespaceTransform")

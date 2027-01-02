@@ -7,10 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2027-01-02
+
 ### Fixed
 
 - **The one-line install for Windows works.** It stopped with a PowerShell error before it installed
   anything.
+- **`mcp-for-mcp setup` gives the right advice on Windows.** It said to run setup again to keep the
+  gateway in the background, which does not work there. It now shows the command that starts the
+  gateway whenever you sign in.
+- **You can run the Windows installer again while the gateway runs.** It skips a version that is
+  already installed, instead of replacing files that are in use.
 
 ## [1.0.0] - 2026-12-31
 
@@ -176,4 +183,5 @@ hot-reloading upstream supervision, and an embedded React 19 admin UI.
 - **Always-on host filesystem locality**: Local `stdio` filesystem/git MCP servers operate on the gateway host's filesystem (or explicitly mounted Docker volumes), not on remote client machines.
 - **Roadmap**: Optional PyApp single-binary distribution is tracked as a post-`v1.0.0` follow-up.
 
+[1.0.1]: https://github.com/samosa-ai-com/mcp-for-mcp/releases/tag/v1.0.1
 [1.0.0]: https://github.com/samosa-ai-com/mcp-for-mcp/releases/tag/v1.0.0

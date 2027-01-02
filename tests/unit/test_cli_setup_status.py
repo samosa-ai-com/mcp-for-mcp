@@ -6,6 +6,7 @@ import asyncio
 import io
 import json
 from argparse import Namespace
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,7 @@ from mcp_for_mcp.cli.onboard_clients import (
     detect_client,
 )
 from mcp_for_mcp.cli.service import (
+    WINDOWS_SERVICE_COMMAND,
     ServiceInstallResult,
     ServiceStatus,
     service_definition_path,
@@ -76,6 +78,43 @@ def test_status_exits_nonzero_when_installed_service_is_not_running(
     assert report["ok"] is False
     assert report["service"]["installed"] is True
     assert report["service"]["running"] is False
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_setup_says_how_to_keep_the_gateway_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
+    """`setup` cannot install the service on Windows, so it must not say to run it again there."""
+    monkeypatch.setattr(setup_mod, "fetch_gateway_version", lambda _url: "1.0.0")
+    monkeypatch.setattr(setup_mod, "detect_clients", lambda *_a, **_kw: [])
+
+    async def _no_import(self, _planned):
+        return ImportOutcome()
+
+    monkeypatch.setattr(_Setup, "import_servers", _no_import)
+    args = Namespace(
+        port=None,
+        machine_slug="laptop",
+        clients=None,
+        yes=True,
+        dry_run=False,
+        service_only=False,
+        no_start=False,
+        no_service=False,
+        refresh_service=False,
+        keep_originals=False,
+    )
+    out = io.StringIO()
+    rc = run_setup(
+        args,
+        env={"MFM_DATA_DIR": str(tmp_path / "data")},
+        roots=replace(_roots(tmp_path), platform=platform),
+        stdout=out,
+        stderr=io.StringIO(),
+    )
+    assert rc == EXIT_OK
+    assert (WINDOWS_SERVICE_COMMAND in out.getvalue()) == (platform == "win32")
+    assert ("started by hand" in out.getvalue()) == (platform == "linux")
 
 
 @pytest.mark.parametrize("mode", ["service_only", "refresh_service"])

@@ -56,6 +56,7 @@ from mcp_for_mcp.cli.onboard_clients import (
     remove_server_entries,
 )
 from mcp_for_mcp.cli.service import (
+    WINDOWS_SERVICE_COMMAND,
     CommandRunner,
     LocalGateway,
     ServiceError,
@@ -294,7 +295,8 @@ class _Setup:
     ) -> None:
         if running_version is not None:
             self.say(f"The gateway is already running at {self.gateway.base_url}.")
-            if not _service_file(self).is_file():
+            # On Windows the installer starts it without a terminal, or as a scheduled task.
+            if self.roots.platform != "win32" and not _service_file(self).is_file():
                 self.say(
                     "It was started by hand, so it stops with its terminal. To have it run in the "
                     "background instead, stop it before you run setup."
@@ -671,7 +673,13 @@ def _run_full_setup(
         setup.say("No supported apps were found to connect.")
 
     setup.say()
-    if version is not None and not _service_file(setup).is_file():
+    if version is not None and setup.roots.platform == "win32":
+        setup.say(
+            "To have the gateway start whenever you sign in, run this in PowerShell "
+            "(not needed if you installed it with -Service):"
+        )
+        setup.say(f"  {WINDOWS_SERVICE_COMMAND}")
+    elif version is not None and not _service_file(setup).is_file():
         setup.say(
             "The gateway was started by hand and stops with its terminal. To run it in the "
             "background, stop it and run `mcp-for-mcp setup` again."
