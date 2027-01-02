@@ -725,7 +725,8 @@ the admin PAT in **Settings → API tokens** immediately. Rotating is cheap;
 ## Related docs
 
 - [`INSTALL_WITH_AGENT.md`](./INSTALL_WITH_AGENT.md) — short copy-paste installation prompts.
-- [`../README.md`](../README.md) — install, quick start, CLI and configuration reference.
+- [`../README.md`](../README.md) — features and install.
+- [`REFERENCE.md`](./REFERENCE.md) — setup, architecture, CLI and configuration reference.
 - [`openapi.json`](./openapi.json) — generated OpenAPI schema for the admin API.
 - [`DOCKER_GUIDE.md`](./DOCKER_GUIDE.md) — container install and host mounts.
 - [`LAN_HTTPS_GUIDE.md`](./LAN_HTTPS_GUIDE.md) — TLS in front of LAN mode before remote onboarding.

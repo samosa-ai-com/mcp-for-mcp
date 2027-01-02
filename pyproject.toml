@@ -77,8 +77,8 @@ content-type = "text/markdown"
 path = "README.md"
 
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
-pattern = '(\]\(|src=")docs/screenshots/'
-replacement = '\1https://raw.githubusercontent.com/samosa-ai-com/mcp-for-mcp/v$HFPR_VERSION/docs/screenshots/'
+pattern = '(\]\(|src=")docs/(images|screenshots)/'
+replacement = '\1https://raw.githubusercontent.com/samosa-ai-com/mcp-for-mcp/v$HFPR_VERSION/docs/\2/'
 
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '\]\(\./'

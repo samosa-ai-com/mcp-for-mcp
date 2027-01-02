@@ -8,7 +8,8 @@ By taking part you agree to the [Code of Conduct](./CODE_OF_CONDUCT.md).
 
 ## Before you start
 
-- Read [`README.md`](./README.md) for what the product does and how it is put together.
+- Read [`README.md`](./README.md) for what the product does and
+  [`docs/REFERENCE.md`](./docs/REFERENCE.md) for how it is put together.
 - **Security problems never go in a public issue.** Follow [`SECURITY.md`](./SECURITY.md)
   (GitHub private advisory).
 - For a non-trivial change, open an issue first so we can agree on scope. Bug reports and
@@ -105,7 +106,9 @@ come with the regression test that proves the hole is closed.
 
 Any change that alters behaviour must update, in the same pull request:
 
-1. [`README.md`](./README.md) — any user-facing behaviour change or install step.
+1. [`README.md`](./README.md) — a new or changed feature, supported client or install step. Keep it
+   short: details, CLI options and `MFM_*` variables go in
+   [`docs/REFERENCE.md`](./docs/REFERENCE.md).
 2. [`CHANGELOG.md`](./CHANGELOG.md) — a concise entry under the next release section.
 3. Product guides under [`docs/`](./docs/) — e.g. `AGENT_SETUP.md`, `INSTALL_WITH_AGENT.md`,
    `DOCKER_GUIDE.md`, `LAN_HTTPS_GUIDE.md` when the change affects them.
