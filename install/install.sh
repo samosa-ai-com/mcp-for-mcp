@@ -1,8 +1,9 @@
 #!/bin/sh
 # POSIX sh installer for MCP for MCP (Linux & macOS).
 # Installs pinned `uv` (with SHA-256 verification) if missing, installs `mcp-for-mcp`
-# via `uv tool install --python 3.12`, and optionally configures a user service
-# (`systemd --user` on Linux, `launchd` LaunchAgent on macOS).
+# via `uv tool install --python 3.12`, and then runs `mcp-for-mcp setup` when there is a
+# terminal to ask in. With --service it only configures a user service (`systemd --user` on
+# Linux, `launchd` LaunchAgent on macOS).
 #
 # Never uses sudo and never writes outside $HOME (unless overridden via
 # MFM_DATA_DIR / UV_TOOL_DIR / UV_TOOL_BIN_DIR).
@@ -55,7 +56,9 @@ Usage:
   install.sh [OPTIONS]
 
 Options:
+  --no-setup    Only install; do not run 'mcp-for-mcp setup' afterwards
   --service     Install and enable user service (systemd --user on Linux, launchd on macOS)
+                instead of running setup
   --no-start    Do not start the user service after installing (implies no healthz wait)
   --upgrade     Pass --force to 'uv tool install' to upgrade/reinstall an existing tool
   --dry-run     Print planned actions (OS/arch, uv URL + checksum, install source, service) and exit
@@ -73,6 +76,7 @@ EOF
 # ---------------------------------------------------------------------------
 # Argument parsing
 # ---------------------------------------------------------------------------
+OPT_NO_SETUP=0
 OPT_SERVICE=0
 OPT_NO_START=0
 OPT_UPGRADE=0
@@ -80,6 +84,9 @@ OPT_DRY_RUN=0
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
+        --no-setup)
+            OPT_NO_SETUP=1
+            ;;
         --service)
             OPT_SERVICE=1
             ;;
@@ -107,6 +114,13 @@ done
 
 if [ -z "${HOME:-}" ]; then
     die "HOME environment variable is not set."
+fi
+
+# Setup asks questions, so it needs a terminal. `curl ... | sh` has one, but stdin is the script.
+RUN_SETUP=0
+if [ "$((OPT_NO_SETUP + OPT_SERVICE + OPT_NO_START + OPT_UPGRADE))" -eq 0 ] &&
+    [ -t 1 ] && (: </dev/tty) 2>/dev/null; then
+    RUN_SETUP=1
 fi
 
 # Resolve script directory (best effort; works even when piped via `sh -s`)
@@ -442,6 +456,11 @@ if [ "$OPT_DRY_RUN" -eq 1 ]; then
     else
         printf '  service unit    : none (run without --service)\n'
     fi
+    if [ "$RUN_SETUP" -eq 1 ]; then
+        printf '  setup           : mcp-for-mcp setup, which asks before it changes anything\n'
+    else
+        printf '  setup           : not run\n'
+    fi
     exit 0
 fi
 
@@ -603,6 +622,13 @@ esac
 
 if [ "$OPT_SERVICE" -eq 1 ] && [ "$OPT_NO_START" -eq 0 ]; then
     print_lan_candidates
+fi
+if [ "$RUN_SETUP" -eq 1 ]; then
+    printf 'To connect to a gateway on another machine, answer no below and use:\n  %s onboard --url <gateway address>\n\n' "$RUN_CMD"
+    if ! "$MFM_BIN" setup </dev/tty; then
+        die "mcp-for-mcp is installed, but setup did not finish (see above). Run it again with: ${RUN_CMD} setup"
+    fi
+    exit 0
 fi
 printf 'Next, start the gateway and connect your apps with:\n  %s setup\n' "$RUN_CMD"
 printf 'To connect to a gateway on another machine instead, use:\n  %s onboard --url <gateway address>\n' "$RUN_CMD"

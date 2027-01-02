@@ -1,6 +1,7 @@
 """Install and start the gateway as a per-user background service.
 
-Linux uses ``systemd --user`` and macOS uses a ``launchd`` LaunchAgent. Never needs root.
+Linux uses ``systemd --user`` and macOS uses a ``launchd`` LaunchAgent. Never needs root. Windows
+only gets a hidden process here; starting at sign-in is up to ``install.ps1 -Service``.
 
 A service does not inherit the login shell's environment, so stdio servers started through
 ``npx`` or ``uvx`` would not be found when Node or uv live in a per-user directory (nvm, Homebrew,
@@ -25,12 +26,15 @@ from typing import Literal
 
 import httpx
 
+from mcp_for_mcp import __version__
 from mcp_for_mcp.config import EnvConfig, enforce_private_dir_mode, ensure_data_dir
 from mcp_for_mcp.http.security import is_loopback_host
 
 SYSTEMD_UNIT_NAME = "mcp-for-mcp.service"
 LAUNCHD_LABEL = "dev.mcp-for-mcp"
 HEALTH_WAIT_S = 30.0
+# Downloads the package and its dependencies, and Python 3.12 if it is missing.
+_UV_INSTALL_TIMEOUT_S = 600.0
 # A gateway with connected apps takes several seconds to stop (see SHUTDOWN_GRACE_S).
 _LAUNCHD_START_ATTEMPTS = 20
 
@@ -135,6 +139,28 @@ def is_temporary_install(command: str) -> bool:
     return any(part.startswith("archive-v") for part in Path(command).parts)
 
 
+def _run_uv(cmd: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        list(cmd), capture_output=True, text=True, check=False, timeout=_UV_INSTALL_TIMEOUT_S
+    )
+
+
+def install_for_user(env: Mapping[str, str], *, runner: CommandRunner | None = None) -> Path:
+    """Install this version with ``uv tool install`` and return the path of its command."""
+    run = _run_uv if runner is None else runner
+    # uv passes its own path to what it runs, also when it is not on the PATH.
+    uv = env.get("UV", "").strip() or shutil.which("uv")
+    if not uv:
+        raise ServiceError("uv was not found. See https://docs.astral.sh/uv/ to install it.")
+    source = env.get("MFM_WHEEL", "").strip() or f"mcp-for-mcp=={__version__}"
+    _checked(run, (uv, "tool", "install", "--python", "3.12", source))
+    bin_dir = Path(_checked(run, (uv, "tool", "dir", "--bin")).stdout.strip())
+    for name in ("mcp-for-mcp", "mcp-for-mcp.exe"):
+        if (bin_dir / name).is_file():
+            return bin_dir / name
+    raise ServiceError(f"uv installed mcp-for-mcp, but the command is not in {bin_dir}.")
+
+
 def fetch_gateway_version(base_url: str, *, timeout_s: float = 2.0) -> str | None:
     """Return the version of the gateway answering at ``base_url``, or ``None``."""
     try:
@@ -171,6 +197,8 @@ def build_service_path(env: Mapping[str, str], home: Path) -> str:
         if not entry or entry in dirs or not os.path.isabs(entry):
             continue
         if any(ch in entry for ch in "\r\n\x00") or not os.path.isdir(entry):
+            continue
+        if is_temporary_install(entry):
             continue
         dirs.append(entry)
     return os.pathsep.join(dirs)
@@ -315,7 +343,7 @@ def _write_definition(path: Path, content: str) -> Path | None:
     return backup
 
 
-def _checked(run: CommandRunner, cmd: Sequence[str]) -> None:
+def _checked(run: CommandRunner, cmd: Sequence[str]) -> subprocess.CompletedProcess[str]:
     try:
         proc = run(cmd)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -323,6 +351,7 @@ def _checked(run: CommandRunner, cmd: Sequence[str]) -> None:
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "").strip() or f"exit code {proc.returncode}"
         raise ServiceError(f"`{' '.join(cmd)}` failed: {detail}")
+    return proc
 
 
 def _succeeds(run: CommandRunner, cmd: Sequence[str]) -> bool:
@@ -438,6 +467,26 @@ def install_service(
     return ServiceInstallResult("systemd", path, backup, notes)
 
 
+def start_windows_gateway(command: str, *, env: Mapping[str, str], home: Path) -> None:
+    """Start the gateway on Windows without a window, so it outlives this terminal."""
+    path = os.pathsep.join(
+        entry for entry in env.get("PATH", "").split(os.pathsep) if not is_temporary_install(entry)
+    )
+    # Not DETACHED_PROCESS: without a console of its own, every stdio server would open a window.
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(
+        subprocess, "CREATE_NEW_PROCESS_GROUP", 0
+    )
+    subprocess.Popen(
+        [command, "serve"],
+        cwd=home,
+        env={**env, "PATH": path},
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=flags,
+    )
+
+
 def get_service_status(
     *,
     env: Mapping[str, str],
@@ -533,6 +582,7 @@ __all__ = [
     "build_service_path",
     "fetch_gateway_version",
     "get_service_status",
+    "install_for_user",
     "install_service",
     "is_temporary_install",
     "logs_hint",
@@ -541,6 +591,7 @@ __all__ = [
     "resolve_cli_command",
     "resolve_local_gateway",
     "service_definition_path",
+    "start_windows_gateway",
     "stored_secret_backends",
     "uninstall_service",
     "wait_until_healthy",

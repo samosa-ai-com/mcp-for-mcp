@@ -73,6 +73,9 @@ npm test
 npm run build
 npm run test:e2e          # Playwright; first run needs `npx playwright install chromium`
 
+# npm launcher (when you touch npm/)
+(cd npm && npm test)
+
 # Packaging and licences (when you touch dependencies, packaging or the UI bundle)
 bash scripts/build_dist.sh            # add --smoke for an isolated uvx serve smoke test
 bash tests/smoke/test_installer_smoke.sh

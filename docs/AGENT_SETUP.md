@@ -276,7 +276,21 @@ If `uv` is already there, this is the shortest way on every system:
 uv tool install mcp-for-mcp
 ```
 
-Otherwise use the installers, which also install `uv`.
+With Python 3.12 or newer, `pip` works too. Use a virtual environment that you keep, because the
+background service runs from it. Later, upgrade with `pip install --upgrade mcp-for-mcp` and restart the
+gateway (on Linux and macOS: `mcp-for-mcp setup --refresh-service`). Do not use `mcp-for-mcp upgrade`,
+which installs a second copy with `uv`.
+
+```bash
+pip install mcp-for-mcp
+```
+
+Otherwise use the installers, which also install `uv`. When you run them in a terminal, they also run
+`mcp-for-mcp setup`, which asks before it changes anything. Use `--no-setup` (`-NoSetup` on Windows) to
+only install.
+
+Without installing first, `uvx mcp-for-mcp setup` does both steps: after you agree, setup installs
+`mcp-for-mcp` with `uv tool install`, because the gateway cannot keep running from the `uvx` cache.
 
 Pick the source you have. The installers resolve in this order and stop at the first hit:
 

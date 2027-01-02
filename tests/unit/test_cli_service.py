@@ -11,12 +11,14 @@ from pathlib import Path
 
 import pytest
 
+from mcp_for_mcp import __version__
 from mcp_for_mcp.cli import service
 from mcp_for_mcp.cli.service import (
     ServiceError,
     build_service_env,
     build_service_path,
     get_service_status,
+    install_for_user,
     install_service,
     render_systemd_unit,
     uninstall_service,
@@ -80,6 +82,32 @@ def test_service_path_keeps_callers_node_and_drops_unusable_entries(tmp_path: Pa
     assert "relative/bin" not in path
     assert "/does/not/exist" not in path
     assert "/usr/bin" in path.split(":")
+
+
+def test_service_path_drops_the_temporary_uvx_folder(tmp_path: Path) -> None:
+    uvx_bin = tmp_path / "uv" / "archive-v0" / "abc" / "bin"
+    uvx_bin.mkdir(parents=True)
+    path = build_service_path({"PATH": f"{uvx_bin}:/usr/bin"}, tmp_path)
+    assert str(uvx_bin) not in path
+    assert "/usr/bin" in path.split(":")
+
+
+@pytest.mark.parametrize("wheel", [None, "/tmp/mcp_for_mcp-9.9.9-py3-none-any.whl"])
+def test_install_for_user_installs_this_version_with_the_uv_that_runs_it(
+    tmp_path: Path, wheel: str | None
+) -> None:
+    runner = FakeRunner(outputs={"tool dir": f"{tmp_path}\n"})
+    env = {"UV": "/opt/uv", **({"MFM_WHEEL": wheel} if wheel else {})}
+
+    with pytest.raises(ServiceError, match="the command is not in"):
+        install_for_user(env, runner=runner)
+    (tmp_path / "mcp-for-mcp").touch()
+    assert install_for_user(env, runner=runner) == tmp_path / "mcp-for-mcp"
+    source = wheel or f"mcp-for-mcp=={__version__}"
+    assert runner.calls[0] == f"/opt/uv tool install --python 3.12 {source}"
+
+    with pytest.raises(ServiceError, match="refused"):
+        install_for_user(env, runner=FakeRunner(failing=("tool install",)))
 
 
 @pytest.mark.parametrize(

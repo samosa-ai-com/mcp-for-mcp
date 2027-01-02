@@ -8,7 +8,11 @@
     `uv tool install --python 3.12`, optionally registers a per-user logon
     Scheduled Task (-Service), optionally attempts a Windows Firewall rule for
     port 8765 ONLY when -ForceFirewallRule is explicitly specified, and
-    starts the gateway + opens the local UI unless -NoStart is passed.
+    starts the gateway + opens the local UI unless -NoStart is passed. When there is a
+    terminal to ask in, it also runs `mcp-for-mcp setup` before it opens the UI.
+
+.PARAMETER NoSetup
+    Do not run `mcp-for-mcp setup` after installation.
 
 .PARAMETER Service
     Register a per-user Scheduled Task at logon (no elevation / Limited run level).
@@ -44,6 +48,7 @@
 #>
 [CmdletBinding()]
 param(
+    [switch]$NoSetup,
     [switch]$Service,
     [switch]$NoStart,
     [switch]$ForceFirewallRule,
@@ -72,11 +77,12 @@ function Show-Usage {
 MCP for MCP - Windows Installer (PowerShell 5.1+ compatible, per-user, no UAC by default)
 
 Usage:
-  install.ps1 [-Service] [-NoStart] [-ForceFirewallRule] [-Version <ver>] [-WheelPath <path>] [-Upgrade] [-DryRun] [-Help]
+  install.ps1 [-NoSetup] [-Service] [-NoStart] [-ForceFirewallRule] [-Version <ver>] [-WheelPath <path>] [-Upgrade] [-DryRun] [-Help]
 
 Parameters:
-  -Service            Register a per-user Scheduled Task ($TASK_NAME) at logon.
-  -NoStart            Skip starting the gateway and opening the browser.
+  -NoSetup            Do not run 'mcp-for-mcp setup' after installing.
+  -Service            Register a per-user Scheduled Task ($TASK_NAME) at logon, without running setup.
+  -NoStart            Skip starting the gateway, running setup and opening the browser.
   -ForceFirewallRule  Explicitly attempt to add an inbound firewall rule for port $GATEWAY_PORT.
   -Version <ver>      mcp-for-mcp version for GitHub Release wheel and PyPI fallback (default: $Version).
   -WheelPath <path>   Install from an explicit local .whl file (overrides ./dist/*.whl, GitHub Release, and PyPI).
@@ -85,6 +91,7 @@ Parameters:
   -Help               Show this help message and exit.
 
 Environment overrides:
+  MFM_WHEEL             Path to a local mcp_for_mcp-*.whl file (-WheelPath takes precedence).
   MFM_RELEASE_REPO      GitHub owner/repo for release wheel fallback (default: $DEFAULT_RELEASE_REPO).
   MFM_RELEASE_BASE_URL  Override release download base URL (default: https://github.com/<repo>/releases/download).
 "@
@@ -500,6 +507,12 @@ if ($Help) {
 $arch = Get-TargetArchitecture
 $uvSpec = Get-UvReleaseSpec -Arch $arch
 $localBinDir = Join-Path $env:USERPROFILE '.local\bin'
+if ([string]::IsNullOrWhiteSpace($WheelPath) -and -not [string]::IsNullOrWhiteSpace($env:MFM_WHEEL)) {
+    $WheelPath = $env:MFM_WHEEL
+}
+# Setup asks questions, so it needs a terminal.
+$runSetup = -not ($NoSetup -or $Service -or $NoStart -or $Upgrade) -and
+    -not ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected)
 $sourceSpec = Resolve-InstallSource -ExplicitWheelPath $WheelPath -PackageVersion $Version
 
 if ($DryRun) {
@@ -519,6 +532,7 @@ if ($DryRun) {
     Write-Output "Upgrade (-Upgrade)  : $($Upgrade.IsPresent)"
     Write-Output "Scheduled Task (-Service) : $($Service.IsPresent) (TaskName: $TASK_NAME, per-user Limited)"
     Write-Output "Firewall Rule (-ForceFirewallRule) : $($ForceFirewallRule.IsPresent) (Rule: $FIREWALL_RULE_NAME, opt-in only)"
+    Write-Output "Run Setup           : $runSetup"
     Write-Output "Start & Browser     : $(-not $NoStart.IsPresent) (http://${GATEWAY_HOST}:${GATEWAY_PORT})"
     exit 0
 }
@@ -640,6 +654,16 @@ if (-not $NoStart) {
         if (-not (Wait-GatewayHealthy -HealthUrl $healthUrl -TimeoutSeconds 30)) {
             throw "Gateway did not become healthy at $healthUrl within 30 seconds."
         }
+    }
+
+    if ($runSetup) {
+        Write-Output ''
+        # Not called with &: inside `irm ... | iex` the questions would go into the pipeline.
+        $setup = Start-Process -FilePath $mcpExe -ArgumentList @('setup') -NoNewWindow -Wait -PassThru
+        if ($setup.ExitCode -ne 0) {
+            throw 'mcp-for-mcp is installed, but setup did not finish (see above). Run it again with: mcp-for-mcp setup'
+        }
+        Write-Output ''
     }
 
     Write-Output "Opening browser at $localUrl..."

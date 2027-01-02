@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -54,6 +55,8 @@ def test_version_parity_across_package_and_installers() -> None:
         "install/install.ps1 .PARAMETER Version default",
     )
 
+    npm_package = json.loads((REPO_ROOT / "npm" / "package.json").read_text(encoding="utf-8"))
+
     versions = {
         "pyproject.toml": pyproject_version,
         "mcp_for_mcp/__init__.py (file)": init_file_version,
@@ -61,5 +64,6 @@ def test_version_parity_across_package_and_installers() -> None:
         "install/install.sh": install_sh_version,
         "install/install.ps1 (param)": install_ps1_param_version,
         "install/install.ps1 (help)": install_ps1_doc_version,
+        "npm/package.json": npm_package["version"],
     }
     assert set(versions.values()) == {pyproject_version}, f"Version mismatch: {versions}"
