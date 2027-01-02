@@ -1,6 +1,6 @@
 [project]
 name = "mcp-for-mcp"
-version = "1.0.1"
+version = "1.1.0"
 description = "Single-endpoint LAN MCP proxy/gateway with per-machine and per-agent deny-by-default permissions"
 requires-python = ">=3.12"
 dynamic = ["readme"]

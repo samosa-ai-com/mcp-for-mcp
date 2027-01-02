@@ -1,7 +1,6 @@
 {
   "name": "mcp-for-mcp",
-  "version": "1.0.1",
-  "private": true,
+  "version": "1.1.0",
   "description": "Self-hosted MCP gateway: one endpoint for all your MCP servers, with tool permissions per agent. Installs MCP for MCP and connects Claude Code, Cursor, Codex, VS Code and your other AI agents.",
   "keywords": [
     "mcp",

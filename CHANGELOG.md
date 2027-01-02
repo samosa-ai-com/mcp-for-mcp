@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-02
+
 ### Added
 
 - **One command installs and sets up everything.** The Linux, macOS and Windows installers now run
@@ -193,5 +195,6 @@ hot-reloading upstream supervision, and an embedded React 19 admin UI.
 - **Always-on host filesystem locality**: Local `stdio` filesystem/git MCP servers operate on the gateway host's filesystem (or explicitly mounted Docker volumes), not on remote client machines.
 - **Roadmap**: Optional PyApp single-binary distribution is tracked as a post-`v1.0.0` follow-up.
 
+[1.1.0]: https://github.com/samosa-ai-com/mcp-for-mcp/releases/tag/v1.1.0
 [1.0.1]: https://github.com/samosa-ai-com/mcp-for-mcp/releases/tag/v1.0.1
 [1.0.0]: https://github.com/samosa-ai-com/mcp-for-mcp/releases/tag/v1.0.0

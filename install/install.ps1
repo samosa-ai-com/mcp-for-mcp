@@ -25,7 +25,7 @@
     Never triggers silent UAC; fails with an actionable message if access is denied.
 
 .PARAMETER Version
-    Target mcp-for-mcp package version when installing from PyPI (default: 1.0.1). Also used for the GitHub Release wheel fallback URL.
+    Target mcp-for-mcp package version when installing from PyPI (default: 1.1.0). Also used for the GitHub Release wheel fallback URL.
 
 .PARAMETER WheelPath
     Optional explicit path to a local mcp_for_mcp-*.whl file.
@@ -52,7 +52,7 @@ param(
     [switch]$Service,
     [switch]$NoStart,
     [switch]$ForceFirewallRule,
-    [string]$Version = '1.0.1',
+    [string]$Version = '1.1.0',
     [string]$WheelPath = '',
     [switch]$Upgrade,
     [switch]$DryRun,
