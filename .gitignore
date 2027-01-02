@@ -14,6 +14,10 @@ __pycache__/
 dist/
 build/
 mcp_for_mcp/ui_dist/
+# Copied into the npm package by its prepack script
+/npm/install/
+/npm/LICENSE
+/npm/*.tgz
 .DS_Store
 .pytest_cache/
 .coverage

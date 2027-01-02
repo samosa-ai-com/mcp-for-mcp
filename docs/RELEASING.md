@@ -45,7 +45,7 @@ download the image until then.
 ## Every release
 
 1. Set the new version in these files:
-   - `pyproject.toml`, `mcp_for_mcp/__init__.py` and `web/package.json`
+   - `pyproject.toml`, `mcp_for_mcp/__init__.py`, `web/package.json` and `npm/package.json`
    - `install/install.sh` and `install/install.ps1` (the parameter and its help text)
    - `docker-compose.yml`
    - the version checks in `tests/test_config.py`, `tests/integration/test_cli_connect.py` and
@@ -78,6 +78,19 @@ download the image until then.
 
 6. Approve the `pypi` step when GitHub asks.
 7. Try the result as a new user: `uv tool install mcp-for-mcp`, then `mcp-for-mcp setup`.
+
+## The npm package
+
+[`npm/`](../npm/) holds the launcher for `npx mcp-for-mcp`. It contains the installers and no application
+code. **It is not published yet**, and `"private": true` in its `package.json` makes `npm publish` refuse.
+
+To publish it:
+
+1. Choose the npm account or organisation that owns `mcp-for-mcp`, and turn on two-factor login.
+2. Remove `"private": true`.
+3. After the GitHub Release of the same version is out, run `npm publish` in `npm/`. The installers in
+   the package download that release.
+4. Only then put `npx mcp-for-mcp` in the README and on the website.
 
 ## If something goes wrong
 
