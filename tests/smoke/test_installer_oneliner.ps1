@@ -6,7 +6,8 @@
     test_installer_smoke.ps1 only parses install.ps1 and does dry runs from a file. This test serves
     the script over HTTP, as GitHub Releases does, and runs the same command as the README, so it
     installs uv and mcp-for-mcp and starts the gateway. The one-liner runs twice: first without uv on
-    the PATH, then with the uv that the first run installed. Last, it runs `mcp-for-mcp setup`.
+    the PATH, then with the uv that the first run installed. Last, it runs `mcp-for-mcp setup` and the
+    command that setup prints for starting the gateway at sign-in.
 
     It changes the current user's PATH, tools and app configs, so it only runs on a CI machine that
     is thrown away afterwards.
@@ -28,10 +29,12 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ('mfm-oneliner-' + [System.Guid]::NewGuid().ToString('N'))
 $site = Join-Path $work 'site'
 $cwd = Join-Path $work 'cwd'
-New-Item -ItemType Directory -Path $site, (Join-Path $cwd 'dist') -Force | Out-Null
+$wheel = Get-Item -Path (Join-Path $WheelDir 'mcp_for_mcp-*.whl')
+$version = $wheel.Name.Split('-')[1]
+# Laid out like GitHub Releases, so the installer downloads the wheel of this commit as users do.
+New-Item -ItemType Directory -Path $cwd, (Join-Path $site "v$version") -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $repoRoot 'install\install.ps1') -Destination $site
-# The installer prefers a wheel in .\dist, so this tests the wheel of this commit, not the last release.
-Copy-Item -Path (Join-Path $WheelDir 'mcp_for_mcp-*.whl') -Destination (Join-Path $cwd 'dist')
+Copy-Item -LiteralPath $wheel.FullName -Destination (Join-Path $site "v$version")
 
 $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)
 $listener.Start()
@@ -56,7 +59,8 @@ try {
         throw 'uv is still on the PATH, so the uv download would not be tested.'
     }
 
-    $url = "http://127.0.0.1:$port/install.ps1"
+    $env:MFM_RELEASE_BASE_URL = "http://127.0.0.1:$port"
+    $url = "$env:MFM_RELEASE_BASE_URL/install.ps1"
     for ($i = 0; $i -lt 40; $i++) {
         try { Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 2 | Out-Null; break }
         catch { Start-Sleep -Milliseconds 250 }
@@ -88,11 +92,24 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "mcp-for-mcp setup failed with exit code $LASTEXITCODE."
     }
+
+    # The same form as WINDOWS_SERVICE_COMMAND in mcp_for_mcp/cli/service.py.
+    Write-Output '--- Start at sign-in'
+    powershell -NoProfile -ExecutionPolicy Bypass -c "& ([scriptblock]::Create((irm $url))) -Service"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Installing with -Service failed with exit code $LASTEXITCODE."
+    }
+    $task = Get-ScheduledTask -TaskName 'MCP-for-MCP-Gateway'
+    if ($task.Actions[0].Execute -ne $mcpExe) {
+        throw "The scheduled task runs '$($task.Actions[0].Execute)' instead of '$mcpExe'."
+    }
 }
 finally {
     Pop-Location
     $env:PATH = $savedPath
+    Remove-Item Env:MFM_RELEASE_BASE_URL -ErrorAction SilentlyContinue
     Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName 'MCP-for-MCP-Gateway' -Confirm:$false -ErrorAction SilentlyContinue
     Get-Process -Name 'mcp-for-mcp' -ErrorAction SilentlyContinue | Stop-Process -Force
 }
-Write-Output 'PASS: the one-liner installs, starts the gateway and leads on to setup.'
+Write-Output 'PASS: the one-liner installs, starts the gateway and leads on to setup, and -Service adds the task.'

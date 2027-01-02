@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The one-line install for Windows works.** It stopped with a PowerShell error before it installed
   anything.
+- **`mcp-for-mcp setup` gives the right advice on Windows.** It said to run setup again to keep the
+  gateway in the background, which does not work there. It now shows the command that starts the
+  gateway whenever you sign in.
 
 ## [1.0.0] - 2026-12-31
 

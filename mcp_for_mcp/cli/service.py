@@ -280,6 +280,13 @@ def render_launchd_plist(command: str, service_env: Mapping[str, str], work_dir:
     ).decode("utf-8")
 
 
+# Reinstalls nothing when MCP for MCP is already installed; it only adds the scheduled task.
+WINDOWS_SERVICE_COMMAND = (
+    "& ([scriptblock]::Create((irm https://github.com/samosa-ai-com/mcp-for-mcp/releases/latest"
+    "/download/install.ps1))) -Service"
+)
+
+
 def service_definition_path(platform: str, home: Path, env: Mapping[str, str]) -> Path:
     if platform == "darwin":
         return home / "Library" / "LaunchAgents" / f"{LAUNCHD_LABEL}.plist"
@@ -371,7 +378,7 @@ def install_service(
     if not (plat == "darwin" or plat.startswith("linux")):
         raise ServiceError(
             "Automatic background service setup is only available on Linux and macOS. "
-            "On Windows, run install.ps1 -Service."
+            f"On Windows, run this in PowerShell: {WINDOWS_SERVICE_COMMAND}"
         )
     if is_temporary_install(cli):
         raise ServiceError(
@@ -516,6 +523,7 @@ def _start_launchd(run: CommandRunner, path: Path) -> None:
 __all__ = [
     "LAUNCHD_LABEL",
     "SYSTEMD_UNIT_NAME",
+    "WINDOWS_SERVICE_COMMAND",
     "CommandRunner",
     "LocalGateway",
     "ServiceError",
