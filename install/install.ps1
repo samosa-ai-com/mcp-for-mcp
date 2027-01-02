@@ -526,13 +526,20 @@ if ($DryRun) {
 $uvExe = Install-PinnedUvIfMissing -UvSpec $uvSpec -LocalBinDir $localBinDir
 Ensure-UserPathContains -BinDir $localBinDir
 
+$mcpExe = Join-Path $localBinDir 'mcp-for-mcp.exe'
+$alreadyInstalled = $false
+if ($sourceSpec.Kind -eq 'github-release' -and -not $Upgrade -and (Test-Path -LiteralPath $mcpExe -PathType Leaf)) {
+    # uv would install the same version again, and that fails while the gateway runs: Windows locks its files.
+    $alreadyInstalled = (& $mcpExe --version | Select-Object -Last 1) -eq "mcp-for-mcp $Version"
+}
+
 $releaseTempRoot = $null
 $releaseWheelPath = $null
 try {
     $installTarget = $sourceSpec.Target
     $installKind = $sourceSpec.Kind
 
-    if ($sourceSpec.Kind -eq 'github-release') {
+    if ($sourceSpec.Kind -eq 'github-release' -and -not $alreadyInstalled) {
         # Windows PowerShell 5.1 defaults may omit TLS 1.2 even when uv was already installed.
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $releaseTempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("mfm-whl-" + [System.Guid]::NewGuid().ToString('N'))
@@ -558,22 +565,27 @@ try {
         }
     }
 
-    $installArgs = @('tool', 'install', '--python', '3.12')
-    if ($Upgrade) {
-        $installArgs += '--force'
+    if ($alreadyInstalled) {
+        Write-Output "mcp-for-mcp $Version is already installed; skipping."
     }
-    $installArgs += $installTarget
+    else {
+        $installArgs = @('tool', 'install', '--python', '3.12')
+        if ($Upgrade) {
+            $installArgs += '--force'
+        }
+        $installArgs += $installTarget
 
-    Write-Output "Installing mcp-for-mcp ($installKind) via uv $($installArgs -join ' ')..."
-    & $uvExe @installArgs
-    if ($LASTEXITCODE -ne 0) {
-        if ($installKind -eq 'pypi') {
-            throw "uv tool install failed for '$installTarget' from PyPI after GitHub Release wheel fallback (exit code $LASTEXITCODE). Verify release availability on GitHub Releases or PyPI, build a local wheel, or pass -WheelPath."
+        Write-Output "Installing mcp-for-mcp ($installKind) via uv $($installArgs -join ' ')..."
+        & $uvExe @installArgs
+        if ($LASTEXITCODE -ne 0) {
+            if ($installKind -eq 'pypi') {
+                throw "uv tool install failed for '$installTarget' from PyPI after GitHub Release wheel fallback (exit code $LASTEXITCODE). Verify release availability on GitHub Releases or PyPI, build a local wheel, or pass -WheelPath."
+            }
+            if (-not $Upgrade) {
+                throw "uv tool install failed with exit code $LASTEXITCODE. For upgrades or reinstalls, re-run with -Upgrade."
+            }
+            throw "uv tool install failed with exit code $LASTEXITCODE."
         }
-        if (-not $Upgrade) {
-            throw "uv tool install failed with exit code $LASTEXITCODE. For upgrades or reinstalls, re-run with -Upgrade."
-        }
-        throw "uv tool install failed with exit code $LASTEXITCODE."
     }
 }
 finally {
@@ -582,7 +594,6 @@ finally {
     }
 }
 
-$mcpExe = Join-Path $localBinDir 'mcp-for-mcp.exe'
 if (-not (Test-Path -LiteralPath $mcpExe -PathType Leaf)) {
     $cmd = Get-Command mcp-for-mcp -ErrorAction SilentlyContinue
     if ($null -ne $cmd) {
