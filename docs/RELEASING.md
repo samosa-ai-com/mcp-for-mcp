@@ -4,7 +4,7 @@ For maintainers. Pushing a version tag runs [`release.yml`](../.github/workflows
 
 1. checks the tag, versions and changelog, then runs lint, type checks and the backend tests;
 2. builds the web UI, the wheel, the source package and `SHA256SUMS`;
-3. pushes the Docker image to `ghcr.io/samosa-ai-com/mcp-for-mcp` (`1.0.0`, `1.0`, `latest`);
+3. pushes the Docker image to `ghcr.io/samosa-ai-com/mcp-for-mcp` (`1.0.1`, `1.0`, `latest`);
 4. publishes to PyPI and checks that the new version installs from there;
 5. creates the GitHub Release with the packages, installers and Compose file.
 
@@ -48,7 +48,8 @@ download the image until then.
    - `pyproject.toml`, `mcp_for_mcp/__init__.py` and `web/package.json`
    - `install/install.sh` and `install/install.ps1` (the parameter and its help text)
    - `docker-compose.yml`
-   - the version checks in `tests/test_config.py` and `tests/integration/test_cli_connect.py`
+   - the version checks in `tests/test_config.py`, `tests/integration/test_cli_connect.py` and
+     `tests/integration/test_validation_regressions.py`
    - the examples in `README.md` and `docs/`
 2. Refresh the generated files:
 
@@ -71,8 +72,8 @@ download the image until then.
 
    ```bash
    git switch main && git pull
-   git tag -a v1.0.0 -m "v1.0.0"
-   git push origin v1.0.0
+   git tag -a v1.0.1 -m "v1.0.1"
+   git push origin v1.0.1
    ```
 
 6. Approve the `pypi` step when GitHub asks.
@@ -83,6 +84,6 @@ download the image until then.
 - **A step failed.** Fix the cause and choose **Re-run failed jobs**. Files already on PyPI are
   skipped.
 - **The fix needs a code change, and nothing is on PyPI yet.** Delete the tag
-  (`git push --delete origin v1.0.0` and `git tag -d v1.0.0`), merge the fix and tag again.
+  (`git push --delete origin v1.0.1` and `git tag -d v1.0.1`), merge the fix and tag again.
 - **A broken version is on PyPI.** A version number can never be uploaded twice, so release a new
   patch version. Then yank the broken one on PyPI, which stops new installs from choosing it.

@@ -45,7 +45,7 @@ Install MCP for MCP on this machine and configure it as an MCP server for every 
    - Source-build fallback (requires network access to clone and fetch dependencies unless the
      repository and build/install artifacts are already preinstalled locally): clone
      `https://github.com/samosa-ai-com/mcp-for-mcp.git`, run `bash scripts/build_dist.sh`,
-     then `MFM_WHEEL=dist/mcp_for_mcp-1.0.0-py3-none-any.whl ./install/install.sh` (or
+     then `MFM_WHEEL=dist/mcp_for_mcp-1.0.1-py3-none-any.whl ./install/install.sh` (or
      `install/install.ps1 -WheelPath ...` on Windows).
 2. Start the gateway and connect your apps using guided setup (starts the background service,
    moves local MCP servers and secrets into the vault, connects detected apps, and verifies):
@@ -93,7 +93,7 @@ Connect this machine to my existing MCP for MCP gateway. Do not start a new gate
    - Source-build fallback (requires network access to clone and fetch dependencies unless the
      repository and build/install artifacts are already preinstalled locally): clone the
      repository, run `bash scripts/build_dist.sh`, and install the wheel with
-     `MFM_WHEEL=dist/mcp_for_mcp-1.0.0-py3-none-any.whl ./install/install.sh`.
+     `MFM_WHEEL=dist/mcp_for_mcp-1.0.1-py3-none-any.whl ./install/install.sh`.
 2. Run ONE of these modes (never pass credentials as CLI flags):
    - Provisioning (admin PAT — creates/reuses machine, agents, client tokens, and wildcard rules
      where no rules exist yet):

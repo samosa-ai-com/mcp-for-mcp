@@ -52,7 +52,7 @@ powershell -ExecutionPolicy Bypass -c "irm https://github.com/samosa-ai-com/mcp-
 git clone https://github.com/samosa-ai-com/mcp-for-mcp.git
 cd mcp-for-mcp
 bash scripts/build_dist.sh
-MFM_WHEEL=dist/mcp_for_mcp-1.0.0-py3-none-any.whl ./install/install.sh
+MFM_WHEEL=dist/mcp_for_mcp-1.0.1-py3-none-any.whl ./install/install.sh
 ```
 
 ### Docker Compose
@@ -400,7 +400,7 @@ writes. Full recipes: [`docs/AGENT_SETUP.md`](./docs/AGENT_SETUP.md).
 | `MFM_IN_CONTAINER` | auto | Container mode (`/data` default data dir) |
 | `MFM_ADMIN_PASSWORD` | unset | Docker **first boot only**: seeds the admin password hash, then unset by the entrypoint and never logged |
 | `MFM_ALLOW_LOOPBACK_ONLY` | unset | Docker: permit first boot without a password when bound to loopback |
-| `MFM_VERSION` | `1.0.0` | `install.sh` version pin for the release wheel/PyPI fallback (`install.ps1 -Version` on Windows) |
+| `MFM_VERSION` | `1.0.1` | `install.sh` version pin for the release wheel/PyPI fallback (`install.ps1 -Version` on Windows) |
 | `MFM_RELEASE_REPO` | `samosa-ai-com/mcp-for-mcp` | Installers: `owner/repo` for the release-wheel fallback |
 | `MFM_RELEASE_BASE_URL` | GitHub releases download base | Installers: release download base-URL override |
 
@@ -481,7 +481,7 @@ accepted under the same licence; no DCO or CLA signature is required.
 
 ## Project status
 
-**`v1.0.0` · Apache-2.0.** Core build complete and verified locally on Linux plus a fresh
+**`v1.0.1` · Apache-2.0.** Core build complete and verified locally on Linux plus a fresh
 Debian 13 VM end-to-end run with real MCP servers, OpenCode, Codex, Claude Code, the MCP
 Inspector CLI and Docker Compose; automated suites cover unit, security, API, integration,
 conformance, soak, browser E2E and packaging/licence checks. The backend suites and installer

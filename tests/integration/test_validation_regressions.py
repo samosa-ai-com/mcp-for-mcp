@@ -229,14 +229,14 @@ def _make_wired_app(
 
 
 # ---------------------------------------------------------------------------
-# VAL-F-01 & VAL-F-10: OpenAPI 1.0.0 & explicit snake_case operation_ids
+# VAL-F-01 & VAL-F-10: OpenAPI 1.0.1 & explicit snake_case operation_ids
 # ---------------------------------------------------------------------------
 
 
 def test_openapi_version_and_explicit_snake_case_operation_ids() -> None:
-    """VAL-F-01 & VAL-F-10: version is 1.0.0 and owned /api/v1 routes declare operationId."""
+    """VAL-F-01 & VAL-F-10: version is 1.0.1 and owned /api/v1 routes declare operationId."""
     schema = json.loads(DEFAULT_OUTPUT_PATH.read_text(encoding="utf-8"))
-    assert schema["info"]["version"] == "1.0.0"
+    assert schema["info"]["version"] == "1.0.1"
 
     snake_case_re = re.compile(r"^[a-z][a-z0-9_]*$")
     seen: set[str] = set()
