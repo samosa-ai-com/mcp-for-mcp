@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The one-line install for Windows works.** It stopped with a PowerShell error before it installed
+  anything.
+
 ## [1.0.0] - 2026-12-31
 
 First production release (`v1.0.0`) of **MCP for MCP** — a single-endpoint LAN MCP proxy/gateway

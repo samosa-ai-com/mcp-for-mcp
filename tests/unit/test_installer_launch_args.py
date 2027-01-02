@@ -29,3 +29,17 @@ def test_install_ps1_task_and_start_use_bare_serve() -> None:
     )
     assert start_matches == ["@('serve')"]
     assert not re.search(r"serve[^\r\n]*--(host|port)", script)
+
+
+def test_install_ps1_is_plain_ascii_without_a_byte_order_mark() -> None:
+    """`irm ... | iex` runs the text as is: a byte-order mark stops PowerShell from parsing it, and
+    Windows PowerShell 5.1 misreads other non-ASCII characters."""
+    (REPO_ROOT / "install" / "install.ps1").read_bytes().decode("ascii")
+
+
+def test_install_ps1_uv_function_outputs_only_the_path() -> None:
+    """Anything written with Write-Output would become part of the command the caller runs."""
+    script = (REPO_ROOT / "install" / "install.ps1").read_text(encoding="utf-8")
+    body = script.split("function Install-PinnedUvIfMissing {", 1)[1].split("\nfunction ", 1)[0]
+    assert "return $targetUvExe" in body
+    assert "Write-Output" not in body
