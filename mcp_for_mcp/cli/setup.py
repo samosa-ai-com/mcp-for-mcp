@@ -3,7 +3,8 @@
 Runs on the machine that hosts the gateway. It starts the gateway as a background service,
 moves the MCP servers already configured in local apps into it, connects those apps, checks that
 the tools show up, and then removes the original entries (with a backup) so tools are not listed
-twice. Nothing changes before the user agrees, and it is safe to run again.
+twice. Under ``uvx`` it first installs itself for good, because the gateway has to keep running.
+Nothing changes before the user agrees, and it is safe to run again.
 
 Exit codes:
     0: Set up, or nothing changed because the user declined or used ``--dry-run``.
@@ -61,10 +62,14 @@ from mcp_for_mcp.cli.service import (
     LocalGateway,
     ServiceError,
     fetch_gateway_version,
+    install_for_user,
     install_service,
+    is_temporary_install,
     logs_hint,
+    resolve_cli_command,
     resolve_local_gateway,
     service_definition_path,
+    start_windows_gateway,
     wait_until_healthy,
 )
 from mcp_for_mcp.config import EnvConfig, ensure_data_dir
@@ -143,7 +148,19 @@ class _Setup:
 
     # -- background service -------------------------------------------------
 
-    def start_service(self, *, port_was_given: bool, start: bool = True) -> None:
+    def lasting_command(self) -> str:
+        """The command the gateway can keep running from; installs it when this is ``uvx``."""
+        command = resolve_cli_command()
+        if not is_temporary_install(command):
+            return command
+        self.say("  Installing mcp-for-mcp for your user…")
+        installed = install_for_user(self.env, runner=self.runner)
+        self.say(f"✓ Installed {installed}")
+        if str(installed.parent) not in self.env.get("PATH", "").split(os.pathsep):
+            self.say("  To use the command in new terminals, run: uv tool update-shell")
+        return str(installed)
+
+    def _prepare_port(self, *, port_was_given: bool, start: bool = True) -> None:
         if start and _port_in_use(self.gateway):
             raise SetupError(
                 f"Port {self.gateway.port} is already used by another program. "
@@ -151,12 +168,29 @@ class _Setup:
             )
         if port_was_given:
             asyncio.run(_save_port(self.cfg, self.gateway.port))
+
+    def start_on_windows(self, *, port_was_given: bool) -> None:
+        self._prepare_port(port_was_given=port_was_given)
+        try:
+            start_windows_gateway(self.lasting_command(), env=self.env, home=self.roots.home_dir)
+        except (ServiceError, OSError) as exc:
+            raise SetupError(f"The gateway could not be started: {exc}") from exc
+        if not wait_until_healthy(self.gateway.base_url):
+            raise SetupError(
+                f"The gateway was started but does not answer at {self.gateway.base_url}. "
+                "Run `mcp-for-mcp serve` to see why."
+            )
+        self.say(f"✓ Gateway running in the background at {self.gateway.base_url}")
+
+    def start_service(self, *, port_was_given: bool, start: bool = True) -> None:
+        self._prepare_port(port_was_given=port_was_given, start=start)
         try:
             result = install_service(
                 self.cfg,
                 env=self.env,
                 home=self.roots.home_dir,
                 platform=self.roots.platform,
+                command=self.lasting_command(),
                 start=start,
                 runner=self.runner,
             )
@@ -325,7 +359,12 @@ class _Setup:
 
         steps: list[str] = []
         if running_version is None:
-            steps.append("start the gateway in the background, now and whenever this computer runs")
+            if is_temporary_install(resolve_cli_command()):
+                steps.append("install mcp-for-mcp for your user")
+            step = "start the gateway in the background"
+            if self.roots.platform != "win32":
+                step += ", now and whenever this computer runs"
+            steps.append(step)
         if found.planned:
             steps.append("test these servers and move them into the gateway")
         if targets:
@@ -575,6 +614,7 @@ def _restart_service(setup: _Setup, *, port_was_given: bool = False) -> None:
             env=setup.env,
             home=setup.roots.home_dir,
             platform=setup.roots.platform,
+            command=setup.lasting_command(),
             runner=setup.runner,
         )
     except (ServiceError, OSError) as exc:
@@ -633,7 +673,10 @@ def _run_full_setup(
                 "The gateway is not running. Start it with `mcp-for-mcp serve`, or leave out "
                 "--no-service."
             )
-        setup.start_service(port_was_given=port_was_given)
+        if setup.roots.platform == "win32":
+            setup.start_on_windows(port_was_given=port_was_given)
+        else:
+            setup.start_service(port_was_given=port_was_given)
     elif args.refresh_service:
         if not _service_file(setup).is_file():
             raise SetupError(
@@ -673,7 +716,7 @@ def _run_full_setup(
         setup.say("No supported apps were found to connect.")
 
     setup.say()
-    if version is not None and setup.roots.platform == "win32":
+    if setup.roots.platform == "win32":
         setup.say(
             "To have the gateway start whenever you sign in, run this in PowerShell "
             "(not needed if you installed it with -Service):"

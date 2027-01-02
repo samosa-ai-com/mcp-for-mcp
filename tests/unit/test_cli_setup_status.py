@@ -5,12 +5,15 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import os
+import subprocess
 from argparse import Namespace
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from mcp_for_mcp.cli import service as service_mod
 from mcp_for_mcp.cli import setup as setup_mod
 from mcp_for_mcp.cli import status as status_mod
 from mcp_for_mcp.cli.client_servers import ClientEntry, PlannedServer
@@ -115,6 +118,112 @@ def test_setup_says_how_to_keep_the_gateway_running(
     assert rc == EXIT_OK
     assert (WINDOWS_SERVICE_COMMAND in out.getvalue()) == (platform == "win32")
     assert ("started by hand" in out.getvalue()) == (platform == "linux")
+
+
+def _fresh_machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str) -> Namespace:
+    """No gateway runs yet, no apps are found, and setup itself runs as ``command``."""
+    monkeypatch.setattr(setup_mod, "fetch_gateway_version", lambda _url: None)
+    monkeypatch.setattr(setup_mod, "_port_in_use", lambda _gateway: False)
+    monkeypatch.setattr(setup_mod, "wait_until_healthy", lambda _url: True)
+    monkeypatch.setattr(setup_mod, "detect_clients", lambda *_a, **_kw: [])
+    monkeypatch.setattr(setup_mod, "resolve_cli_command", lambda: command)
+
+    async def _no_import(self, _planned):
+        return ImportOutcome()
+
+    monkeypatch.setattr(_Setup, "import_servers", _no_import)
+    return Namespace(
+        port=None,
+        machine_slug="laptop",
+        clients=None,
+        yes=True,
+        dry_run=False,
+        service_only=False,
+        no_start=False,
+        no_service=False,
+        refresh_service=False,
+        keep_originals=False,
+    )
+
+
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_setup_from_uvx_installs_itself_and_runs_the_gateway_from_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
+    args = _fresh_machine(tmp_path, monkeypatch, "/home/u/.cache/uv/archive-v0/x/bin/mcp-for-mcp")
+    installed = tmp_path / "bin" / "mcp-for-mcp"
+    started: list[str] = []
+    monkeypatch.setattr(setup_mod, "install_for_user", lambda _env, **_kw: installed)
+    monkeypatch.setattr(
+        setup_mod, "start_windows_gateway", lambda command, **_kw: started.append(command)
+    )
+
+    def _install_service(*_a, command: str, **_kw) -> ServiceInstallResult:
+        started.append(command)
+        return ServiceInstallResult("systemd", tmp_path / "unit")
+
+    monkeypatch.setattr(setup_mod, "install_service", _install_service)
+    out, err = io.StringIO(), io.StringIO()
+
+    def _run(**changes: bool) -> int:
+        return run_setup(
+            Namespace(**{**vars(args), **changes}),
+            env={"MFM_DATA_DIR": str(tmp_path / "data"), "PATH": ""},
+            roots=replace(_roots(tmp_path), platform=platform),
+            stdout=out,
+            stderr=err,
+        )
+
+    assert _run(dry_run=True) == EXIT_OK
+    assert "install mcp-for-mcp for your user" in out.getvalue()
+    assert started == []
+
+    assert _run() == EXIT_OK, err.getvalue()
+    assert started == [str(installed)]
+    assert "uv tool update-shell" in out.getvalue()
+    assert ("whenever this computer runs" in out.getvalue()) == (platform == "linux")
+    assert (WINDOWS_SERVICE_COMMAND in out.getvalue()) == (platform == "win32")
+
+
+def test_setup_runs_the_gateway_from_an_existing_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    args = _fresh_machine(tmp_path, monkeypatch, "/home/u/.local/bin/mcp-for-mcp")
+    started: list[str] = []
+    monkeypatch.setattr(
+        setup_mod, "start_windows_gateway", lambda command, **_kw: started.append(command)
+    )
+    out = io.StringIO()
+    rc = run_setup(
+        args,
+        env={"MFM_DATA_DIR": str(tmp_path / "data")},
+        roots=replace(_roots(tmp_path), platform="win32"),
+        stdout=out,
+        stderr=io.StringIO(),
+    )
+    assert rc == EXIT_OK
+    assert started == ["/home/u/.local/bin/mcp-for-mcp"]
+    assert "for your user" not in out.getvalue()
+
+
+def test_windows_gateway_is_detached_and_does_not_look_in_the_uvx_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[list[str], dict]] = []
+    monkeypatch.setattr(
+        service_mod.subprocess, "Popen", lambda cmd, **kwargs: calls.append((cmd, kwargs))
+    )
+    uvx_bin = str(Path("cache") / "archive-v0" / "x" / "Scripts")
+    service_mod.start_windows_gateway(
+        "mcp-for-mcp.exe",
+        env={"PATH": os.pathsep.join([uvx_bin, "node"]), "MFM_PORT": "9000"},
+        home=tmp_path,
+    )
+    (cmd, kwargs) = calls[0]
+    assert cmd == ["mcp-for-mcp.exe", "serve"]
+    assert kwargs["env"] == {"PATH": "node", "MFM_PORT": "9000"}
+    assert kwargs["cwd"] == tmp_path
+    assert {kwargs[name] for name in ("stdin", "stdout", "stderr")} == {subprocess.DEVNULL}
 
 
 @pytest.mark.parametrize("mode", ["service_only", "refresh_service"])
