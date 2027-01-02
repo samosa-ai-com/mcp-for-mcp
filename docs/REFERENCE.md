@@ -21,7 +21,8 @@ mcp-for-mcp setup
 
 It shows what it found, asks before changing anything, and then:
 
-1. runs the gateway in the background (systemd on Linux, launchd on macOS);
+1. runs the gateway in the background (systemd on Linux, launchd on macOS, a hidden process on
+   Windows);
 2. tests the MCP servers already configured in your apps and moves the working ones into the
    gateway, with their keys encrypted in the vault;
 3. connects your apps and checks that the tools show up;
@@ -32,7 +33,10 @@ Each app gets its own process of a moved local server, so two apps never share, 
 page. Idle processes close after 15 minutes.
 Servers that cannot be moved faithfully (app-specific variables, tool limits, OAuth logins,
 project-only entries) stay where they are, and setup says why. Preview with `--dry-run`; running
-it again is safe. On Windows, start the gateway first with `install.ps1 -Service`.
+it again is safe.
+
+On Windows, the gateway stops when you sign out. To start it whenever you sign in, run the command that
+setup shows at the end.
 
 Check on it, or undo it, at any time:
 
@@ -49,8 +53,6 @@ that exact agent slug).
 
 `uninstall` restores exactly the entries setup moved and leaves later edits to your app configs
 alone. The gateway's data is kept unless you add `--purge`.
-
-The macOS background service has only been tested with simulated commands so far.
 
 ## Start by hand
 
@@ -282,7 +284,7 @@ writes. Full recipes: [`AGENT_SETUP.md`](./AGENT_SETUP.md).
 | `MFM_IN_CONTAINER` | auto | Container mode (`/data` default data dir) |
 | `MFM_ADMIN_PASSWORD` | unset | Docker **first boot only**: seeds the admin password hash, then unset by the entrypoint and never logged |
 | `MFM_ALLOW_LOOPBACK_ONLY` | unset | Docker: permit first boot without a password when bound to loopback |
-| `MFM_VERSION` | `1.0.1` | `install.sh` version pin for the release wheel/PyPI fallback (`install.ps1 -Version` on Windows) |
+| `MFM_VERSION` | `1.1.0` | `install.sh` version pin for the release wheel/PyPI fallback (`install.ps1 -Version` on Windows) |
 | `MFM_RELEASE_REPO` | `samosa-ai-com/mcp-for-mcp` | Installers: `owner/repo` for the release-wheel fallback |
 | `MFM_RELEASE_BASE_URL` | GitHub releases download base | Installers: release download base-URL override |
 

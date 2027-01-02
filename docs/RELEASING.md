@@ -4,7 +4,7 @@ For maintainers. Pushing a version tag runs [`release.yml`](../.github/workflows
 
 1. checks the tag, versions and changelog, then runs lint, type checks and the backend tests;
 2. builds the web UI, the wheel, the source package and `SHA256SUMS`;
-3. pushes the Docker image to `ghcr.io/samosa-ai-com/mcp-for-mcp` (`1.0.1`, `1.0`, `latest`);
+3. pushes the Docker image to `ghcr.io/samosa-ai-com/mcp-for-mcp` (`1.1.0`, `1.1`, `latest`);
 4. publishes to PyPI and checks that the new version installs from there;
 5. creates the GitHub Release with the packages, installers and Compose file.
 
@@ -72,8 +72,8 @@ download the image until then.
 
    ```bash
    git switch main && git pull
-   git tag -a v1.0.1 -m "v1.0.1"
-   git push origin v1.0.1
+   git tag -a v1.1.0 -m "v1.1.0"
+   git push origin v1.1.0
    ```
 
 6. Approve the `pypi` step when GitHub asks.
@@ -82,21 +82,22 @@ download the image until then.
 ## The npm package
 
 [`npm/`](../npm/) holds the launcher for `npx mcp-for-mcp`. It contains the installers and no application
-code. **It is not published yet**, and `"private": true` in its `package.json` makes `npm publish` refuse.
+code. The release workflow does not publish it. After the GitHub Release is out, publish it by hand from
+the tagged commit. Not before, because the installers in the package download that release:
 
-To publish it:
+```bash
+cd npm
+npm login
+npm publish
+```
 
-1. Choose the npm account or organisation that owns `mcp-for-mcp`, and turn on two-factor login.
-2. Remove `"private": true`.
-3. After the GitHub Release of the same version is out, run `npm publish` in `npm/`. The installers in
-   the package download that release.
-4. Only then put `npx mcp-for-mcp` in the README and on the website.
+**It is not published yet.** After the first time, put `npx mcp-for-mcp` in the README and on the website.
 
 ## If something goes wrong
 
 - **A step failed.** Fix the cause and choose **Re-run failed jobs**. Files already on PyPI are
   skipped.
 - **The fix needs a code change, and nothing is on PyPI yet.** Delete the tag
-  (`git push --delete origin v1.0.1` and `git tag -d v1.0.1`), merge the fix and tag again.
+  (`git push --delete origin v1.1.0` and `git tag -d v1.1.0`), merge the fix and tag again.
 - **A broken version is on PyPI.** A version number can never be uploaded twice, so release a new
   patch version. Then yank the broken one on PyPI, which stops new installs from choosing it.

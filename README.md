@@ -53,15 +53,15 @@ the [stdio bridge](./docs/REFERENCE.md#connect-a-client).
 
 ## How it works
 
-1. **Install the gateway.** It runs on your own computer, or on one that is always on.
-2. **Run setup.** It finds the MCP servers your agents already use, moves them into the gateway and
-   connects the agents.
+1. **Install it with one command.** The gateway runs on your own computer, or on one that is always on.
+2. **Let setup move your servers in.** It finds the MCP servers your agents already use, moves them into
+   the gateway and connects the agents.
 3. **Manage it in the browser.** Set access for each agent, test servers, try tools and look back at
    every call.
 
 ## Get started
 
-**1. Install it.** On Linux and macOS:
+One command installs the gateway and runs setup. On Linux and macOS:
 
 ```bash
 curl -fsSL https://github.com/samosa-ai-com/mcp-for-mcp/releases/latest/download/install.sh | sh
@@ -73,16 +73,16 @@ On Windows, in PowerShell:
 powershell -ExecutionPolicy Bypass -c "irm https://github.com/samosa-ai-com/mcp-for-mcp/releases/latest/download/install.ps1 | iex"
 ```
 
-Or with [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer. On Windows, then run
-`mcp-for-mcp serve` and leave it open during step 2.
+On any system with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv tool install mcp-for-mcp
+uvx mcp-for-mcp setup
 ```
 
-**2. Move your MCP servers in and connect your agents:**
+Or with pip and Python 3.12 or newer, in a virtual environment that you keep:
 
 ```bash
+pip install mcp-for-mcp
 mcp-for-mcp setup
 ```
 
@@ -90,7 +90,7 @@ Setup asks before it changes anything and keeps a backup. Every agent it connect
 servers it moves, until you limit that under **Clients** in the web UI at <http://127.0.0.1:8765>. To
 undo it, run `mcp-for-mcp uninstall`.
 
-To let your coding agent do both steps, paste a prompt from
+To let your coding agent do it, paste a prompt from
 [docs/INSTALL_WITH_AGENT.md](./docs/INSTALL_WITH_AGENT.md). For Docker Compose, follow the
 [Docker guide](./docs/DOCKER_GUIDE.md).
 

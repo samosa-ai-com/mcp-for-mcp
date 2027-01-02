@@ -73,18 +73,18 @@ The file names the image version it was released with. Set `MFM_VERSION` to use 
 Without Compose:
 
 ```bash
-docker pull ghcr.io/samosa-ai-com/mcp-for-mcp:1.0.1
+docker pull ghcr.io/samosa-ai-com/mcp-for-mcp:1.1.0
 
 docker run -d --name mcp-for-mcp --restart unless-stopped \
   -p 127.0.0.1:8765:8765 \
   -e MFM_ADMIN_PASSWORD='choose-a-strong-password' \
   -v mfm-data:/data \
-  ghcr.io/samosa-ai-com/mcp-for-mcp:1.0.1
+  ghcr.io/samosa-ai-com/mcp-for-mcp:1.1.0
 
 curl -fsS http://127.0.0.1:8765/healthz
 ```
 
-Tags published per release are `1.0.1` (semver), `1.0` (major.minor), `sha-<commit>` and `latest`,
+Tags published per release are `1.1.0` (semver), `1.1` (major.minor), `sha-<commit>` and `latest`,
 which is always the newest release. The entrypoint, seeding rules (§3), `/data` layout (§5) and
 healthcheck are identical to path A — it is the same image the compose file builds.
 

@@ -15,7 +15,7 @@ set -eu
 # ---------------------------------------------------------------------------
 # Source resolution order: MFM_WHEEL -> ./dist/*.whl (or ../dist/*.whl) ->
 # GitHub Release wheel (v<VERSION>) -> PyPI pin (mcp-for-mcp==<VERSION>).
-VERSION="${MFM_VERSION:-1.0.1}"
+VERSION="${MFM_VERSION:-1.1.0}"
 DEFAULT_RELEASE_REPO="samosa-ai-com/mcp-for-mcp"
 RELEASE_REPO="${MFM_RELEASE_REPO:-$DEFAULT_RELEASE_REPO}"
 RELEASE_WHEEL_NAME="mcp_for_mcp-${VERSION}-py3-none-any.whl"

@@ -1751,7 +1751,7 @@ export interface components {
             uptime_s: number;
             /**
              * Version
-             * @default 1.0.1
+             * @default 1.1.0
              */
             version: string;
         };
