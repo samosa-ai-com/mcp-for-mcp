@@ -11,6 +11,7 @@
 [Website](https://samosa-ai.com/mcp-for-mcp) · [Documentation](#documentation) · [Releases](https://github.com/samosa-ai-com/mcp-for-mcp/releases) · [Feedback](https://github.com/samosa-ai-com/mcp-for-mcp/issues/new/choose)
 
 [![PyPI](https://img.shields.io/pypi/v/mcp-for-mcp?style=flat-square&color=2563eb)](https://pypi.org/project/mcp-for-mcp/)
+[![npm](https://img.shields.io/npm/v/mcp-for-mcp?style=flat-square&color=2563eb)](https://www.npmjs.com/package/mcp-for-mcp)
 [![Python](https://img.shields.io/pypi/pyversions/mcp-for-mcp?style=flat-square&color=2563eb)](https://pypi.org/project/mcp-for-mcp/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-10b981?style=flat-square)](./LICENSE)
 
@@ -19,6 +20,13 @@
 MCP for MCP is an open source, self-hosted MCP gateway and proxy. It puts all your Model Context
 Protocol (MCP) servers behind one endpoint, so Claude Code, Cursor, Codex, VS Code and your other AI
 agents can share them, on one computer or across your network.
+
+```bash
+npx mcp-for-mcp
+```
+
+One command installs it, moves your MCP servers in and connects your agents. No Node.js? There are
+[other ways to install](#get-started).
 
 ![MCP for MCP web UI showing MCP server health, which AI agent can reach which server, and recent tool calls](docs/screenshots/dashboard-dark-desktop.png)
 
@@ -61,7 +69,28 @@ the [stdio bridge](./docs/REFERENCE.md#connect-a-client).
 
 ## Get started
 
-One command installs the gateway and runs setup. On Linux and macOS:
+Pick one. They all install the same gateway and run the same setup, on Linux, macOS and Windows.
+
+**npm**, with [Node.js](https://nodejs.org/) 18 or newer:
+
+```bash
+npx mcp-for-mcp
+```
+
+**pip**, with Python 3.12 or newer, in a virtual environment that you keep:
+
+```bash
+pip install mcp-for-mcp
+mcp-for-mcp setup
+```
+
+**[uv](https://docs.astral.sh/uv/):**
+
+```bash
+uvx mcp-for-mcp setup
+```
+
+**Nothing installed yet?** On Linux and macOS:
 
 ```bash
 curl -fsSL https://github.com/samosa-ai-com/mcp-for-mcp/releases/latest/download/install.sh | sh
@@ -71,19 +100,6 @@ On Windows, in PowerShell:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -c "irm https://github.com/samosa-ai-com/mcp-for-mcp/releases/latest/download/install.ps1 | iex"
-```
-
-On any system with [uv](https://docs.astral.sh/uv/):
-
-```bash
-uvx mcp-for-mcp setup
-```
-
-Or with pip and Python 3.12 or newer, in a virtual environment that you keep:
-
-```bash
-pip install mcp-for-mcp
-mcp-for-mcp setup
 ```
 
 Setup asks before it changes anything and keeps a backup. Every agent it connects can use all the

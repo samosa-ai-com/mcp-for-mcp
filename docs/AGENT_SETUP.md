@@ -270,7 +270,16 @@ Never print, log or commit tokens. Secret values stay write-only; use ${secret:N
 
 ### 1. Install
 
-If `uv` is already there, this is the shortest way on every system:
+With Node.js 18 or newer, one command installs the gateway and runs `mcp-for-mcp setup`, on every system:
+
+```bash
+npx mcp-for-mcp
+```
+
+The gateway is installed with `uv`, not with npm. Later, `npx mcp-for-mcp <command>` and
+`mcp-for-mcp <command>` do the same.
+
+To only install, and if `uv` is already there:
 
 ```bash
 uv tool install mcp-for-mcp
