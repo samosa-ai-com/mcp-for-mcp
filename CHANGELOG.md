@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **One command installs and sets up everything.** The Linux, macOS and Windows installers now run
+  `mcp-for-mcp setup` at the end when you run them in a terminal. Setup still asks before it changes
+  anything. To only install, use `--no-setup`, or `-NoSetup` on Windows.
+- **`uvx mcp-for-mcp setup` works on a new machine.** After you agree, setup installs itself with
+  `uv tool install`. Before, it stopped and told you to install it first.
+- **Setup starts the gateway on Windows.** You no longer need to run `mcp-for-mcp serve` first. To have
+  it start whenever you sign in, run the command that setup shows at the end.
+
 ## [1.0.1] - 2027-01-02
 
 ### Fixed

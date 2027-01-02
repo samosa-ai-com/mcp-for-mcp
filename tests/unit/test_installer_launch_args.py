@@ -27,7 +27,7 @@ def test_install_ps1_task_and_start_use_bare_serve() -> None:
         r"Start-Process\s+-FilePath\s+\$mcpExe\s+-ArgumentList\s+(@\([^)]*\))",
         script,
     )
-    assert start_matches == ["@('serve')"]
+    assert start_matches == ["@('serve')", "@('setup')"]
     assert not re.search(r"serve[^\r\n]*--(host|port)", script)
 
 
