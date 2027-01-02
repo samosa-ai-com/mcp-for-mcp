@@ -50,7 +50,7 @@ download the image until then.
    - `docker-compose.yml`
    - the version checks in `tests/test_config.py`, `tests/integration/test_cli_connect.py` and
      `tests/integration/test_validation_regressions.py`
-   - the examples in `README.md` and `docs/`
+   - the examples in `docs/`
 2. Refresh the generated files:
 
    ```bash

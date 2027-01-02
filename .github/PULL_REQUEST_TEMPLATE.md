@@ -41,7 +41,8 @@
 
 ## Documentation updated
 
-- [ ] `README.md` — user-facing behaviour or install steps
+- [ ] `README.md` — features, supported clients or install steps
+- [ ] `docs/REFERENCE.md` — behaviour, CLI options or `MFM_*` variables
 - [ ] `CHANGELOG.md` — release note for the change
 - [ ] Product guides under `docs/` — when the change affects them
 - [ ] `docs/openapi.json` / `web/src/lib/api-types.d.ts` — when the API changes

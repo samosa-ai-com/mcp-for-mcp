@@ -176,7 +176,7 @@ Notes:
 
 **Nothing from the host is mounted by default.** A stdio MCP server that runs inside the
 container sees *the container's* filesystem — this is the container form of the
-filesystem-locality rule (see the callout in the [`README`](../README.md#filesystem-locality)).
+filesystem-locality rule (see [`REFERENCE.md`](./REFERENCE.md#filesystem-locality)).
 
 Mount only the directories a specific server needs, read-only where possible:
 
