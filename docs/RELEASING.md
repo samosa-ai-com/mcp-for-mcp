@@ -91,7 +91,7 @@ npm login
 npm publish
 ```
 
-**It is not published yet.** After the first time, put `npx mcp-for-mcp` in the README and on the website.
+npm can take a few minutes to show the new version. Then try `npx mcp-for-mcp@latest` as a new user.
 
 ## If something goes wrong
 

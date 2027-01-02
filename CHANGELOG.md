@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **One command installs and sets up everything.** The Linux, macOS and Windows installers now run
   `mcp-for-mcp setup` at the end when you run them in a terminal. Setup still asks before it changes
   anything. To only install, use `--no-setup`, or `-NoSetup` on Windows.
+- **`npx mcp-for-mcp` installs and sets up everything.** MCP for MCP is now on npm as well. The package
+  runs the same installers, and needs Node.js 18 or newer.
 - **`uvx mcp-for-mcp setup` works on a new machine.** After you agree, setup installs itself with
   `uv tool install`. Before, it stopped and told you to install it first.
 - **Setup starts the gateway on Windows.** You no longer need to run `mcp-for-mcp serve` first. To have
